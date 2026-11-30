@@ -57,6 +57,9 @@ internal sealed class SessionView : UserControl
     private readonly GaugesPane _gaugesPane;
     private readonly HashSet<string> _closedByUser = new(StringComparer.Ordinal);
     private readonly DockPanel _root;
+    private readonly Border _toolbar;
+    private readonly Button _toolbarPill;
+    private const string ToolbarOption = "ipad.toolbar";
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
@@ -110,7 +113,7 @@ internal sealed class SessionView : UserControl
         {
             Content = left, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         });
-        var toolbarBorder = new Border
+        var toolbarBorder = _toolbar = new Border
         {
             Child = toolbarRow,
             Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x29)),
@@ -205,7 +208,21 @@ internal sealed class SessionView : UserControl
         _root.Children.Add(toolbarBorder);
         _root.Children.Add(statusBar);
         _root.Children.Add(new Panel { Children = { _dockControl, _overlay } });
-        Content = _root;
+        // The pill that hides and shows the toolbar: centred on the toolbar's bottom edge, or at the top when it is hidden.
+        _toolbarPill = new Button
+        {
+            Width = 56, Height = 22, Padding = new Thickness(0), CornerRadius = new CornerRadius(11),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x3A, 0x3A, 0x40)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
+            Opacity = 0.75,
+            ZIndex = 10,
+        };
+        _toolbarPill.Click += (_, _) => SetToolbarVisible(!_toolbar.IsVisible);
+        _toolbar.SizeChanged += (_, _) => PlacePill();
+        Content = new Panel { Children = { _root, _toolbarPill } };
+        SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
 
@@ -258,6 +275,24 @@ internal sealed class SessionView : UserControl
         ShowStatus($"Connecting to {Session.Profile.Host}:{Session.Profile.Port}…");
         Session.Connect(Session.Profile.Host, Session.Profile.Port);
     }
+
+    /// <summary>Shows or hides the toolbar (the pill, More › Hide Toolbar); remembered with the session.</summary>
+    private void SetToolbarVisible(bool visible, bool save = true)
+    {
+        _toolbar.IsVisible = visible;
+        _toolbarPill.Content = new PathIcon { Data = visible ? Icons.ChevronUp : Icons.ChevronDown, Width = 14, Height = 14 };
+        ToolTip.SetTip(_toolbarPill, visible ? "Hide the toolbar" : "Show the toolbar");
+        PlacePill();
+        if (!save) return;
+        if (visible) Session.Profile.Options.Remove(ToolbarOption);
+        else Session.Profile.Options[ToolbarOption] = "hidden";
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    // On the toolbar's bottom edge (half over it) while it shows; at the very top while it is hidden.
+    private void PlacePill() =>
+        _toolbarPill.Margin = new Thickness(0, _toolbar.IsVisible ? Math.Max(0, _toolbar.Bounds.Height - 11) : 2, 0, 0);
 
     /// <summary>A short message at the right of the status bar, gone after a few seconds.</summary>
     private void ShowStatus(string text)
@@ -344,6 +379,7 @@ internal sealed class SessionView : UserControl
                 Item("Larger Text", () => ChangeTextSize(+1)),
                 Item("Smaller Text", () => ChangeTextSize(-1)),
                 moves,
+                Item("Hide Toolbar", () => SetToolbarVisible(false)),
                 new Separator(),
                 Item("Stop All Scripts", () => Session.AbortScripts()),
                 Item("Close Session", () => _main.Close(this)),

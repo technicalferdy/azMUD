@@ -25,5 +25,10 @@ internal static class Icons
     /// <summary>More: three dots.</summary>
     public static readonly Geometry More = Parse("M3.5,12 A2,2 0 1 0 7.5,12 A2,2 0 1 0 3.5,12 Z M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z M16.5,12 A2,2 0 1 0 20.5,12 A2,2 0 1 0 16.5,12 Z");
 
+    /// <summary>Chevrons for the toolbar's show/hide pill.</summary>
+    public static readonly Geometry ChevronUp = Parse("M12,7.6 L19.4,15 L17.6,16.8 L12,11.2 L6.4,16.8 L4.6,15 Z");
+
+    public static readonly Geometry ChevronDown = Parse("M12,16.4 L4.6,9 L6.4,7.2 L12,12.8 L17.6,7.2 L19.4,9 Z");
+
     private static Geometry Parse(string data) => StreamGeometry.Parse(data);
 }

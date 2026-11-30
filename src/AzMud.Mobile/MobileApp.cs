@@ -32,6 +32,9 @@ public sealed class MobileApp : Application
         // window" layer) instead of in a window of their own, which iOS cannot create (NotSupportedException).
         Dock.Settings.DockSettings.UseManagedWindows = true;
         Dock.Settings.DockSettings.UseFloatingDockAdorner = false;
+        // The drag preview is the pane's title only: a picture of its content would need the content itself, which is on
+        // screen in its place (see PaneHost).
+        Dock.Settings.DockSettings.ShowDockablePreviewOnDrag = false;
         AvaloniaScriptDispatcher.Shared.UnhandledException += (_, ex) => CrashLog.Write("Unhandled exception in a script-thread action", ex);
         KeepAlive.RestoreChoice();
         var main = new MainView(new MobileSessionFactory(new MobileProfileStore(MobilePaths.Home)));

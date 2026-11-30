@@ -129,8 +129,8 @@ public sealed class PaneDockFactory : Factory
 }
 
 /// <summary>
-/// Shows a pane's own view (registered in the app's data templates). The view moves into a new shell whenever Dock asks
-/// for it again (the pane moved to another dock), so it is never rebuilt.
+/// Shows a pane's own view (registered in the app's data templates): each time Dock asks, a new
+/// <see cref="PaneHost"/> for it, which takes the view while it is on screen.
 /// </summary>
 public sealed class PaneViewLocator : IDataTemplate
 {
@@ -138,14 +138,49 @@ public sealed class PaneViewLocator : IDataTemplate
 
     public Control? Build(object? data) => data switch
     {
-        Pane pane => Shell(pane.View),
-        OutputPane output => Shell(output.View),
+        Pane pane => new PaneHost(pane.View),
+        OutputPane output => new PaneHost(output.View),
         _ => null,
     };
+}
 
-    private static Decorator Shell(Control view)
+/// <summary>
+/// Where a pane's single view is shown. Dock can ask for a pane's content more than once at a time (a drag preview,
+/// the old and the new place while it rearranges the layout), and a view can only be in one place: the host shown last
+/// holds it, and when that host goes, the view moves back to the newest host of it that is still on screen. Without
+/// this, the output and the command line could stay behind in a host Dock threw away.
+/// </summary>
+public sealed class PaneHost : Decorator
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, List<PaneHost>> Hosts = new();
+
+    private readonly Control _view;
+
+    public PaneHost(Control view) => _view = view;
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
-        if (view.Parent is Decorator old) old.Child = null;
-        return new Decorator { Child = view };
+        base.OnAttachedToVisualTree(e);
+        var hosts = Hosts.GetOrCreateValue(_view);
+        hosts.Remove(this);
+        hosts.Add(this);
+        Take();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        var hosts = Hosts.GetOrCreateValue(_view);
+        hosts.Remove(this);
+        if (!ReferenceEquals(Child, _view)) return;
+        Child = null;
+        hosts.LastOrDefault()?.Take();
+    }
+
+    private void Take()
+    {
+        if (ReferenceEquals(Child, _view)) return;
+        if (_view.Parent is Decorator other) other.Child = null;
+        Child = _view;
     }
 }

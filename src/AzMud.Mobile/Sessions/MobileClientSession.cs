@@ -36,6 +36,8 @@ internal sealed class MobileClientSession : IMudSession
         _session.EchoModeChanged += (_, password) => EchoModeChanged?.Invoke(this, password);
         _session.StatusChanged += (_, text) => StatusChanged?.Invoke(this, text);
         _session.Bell += (_, _) => Bell?.Invoke();
+        _session.BeepRequested += (_, _) => Beep?.Invoke();
+        _session.SoundRequested += (_, path) => { if (string.IsNullOrEmpty(path)) Beep?.Invoke(); };
     }
 
     /// <summary>Scripts' windows, status items and gauges (see <see cref="MobileClientUi"/>).</summary>
@@ -55,6 +57,9 @@ internal sealed class MobileClientSession : IMudSession
 
     /// <summary>The MUD sent a bell (the "chime", BEL), on the script thread.</summary>
     public event Action? Bell;
+
+    /// <summary>A script beeped (#BEEP, or #PLAY without a file).</summary>
+    public event Action? Beep;
 
     public void Connect(string host, int port)
     {

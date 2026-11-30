@@ -82,11 +82,18 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("LogOnConnect", value ? "1" : "0");
     }
 
-    /// <summary>Notify of tells (and other matching lines) while azMUD is in the background.</summary>
+    /// <summary>Notify of tells (and other matching lines) while azMUD is in the background. On by default.</summary>
     public bool NotifyTells
     {
-        get => Get("NotifyTells") == "1";
+        get => Get("NotifyTells") != "0";
         set => Set("NotifyTells", value ? "1" : "0");
+    }
+
+    /// <summary>Play the MUD's bell (and #BEEP) while azMUD is in front, as the desktop does. On by default.</summary>
+    public bool PlayBell
+    {
+        get => Get("PlayBell") != "0";
+        set => Set("PlayBell", value ? "1" : "0");
     }
 
     /// <summary>Only when the MUD sends its chime (a bell) with the line: tells ring, channel chatter does not.</summary>

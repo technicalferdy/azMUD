@@ -258,6 +258,7 @@ internal sealed class SessionView : UserControl
         if (session is MobileClientSession logged)
         {
             logged.Bell += () => Ui(OnBell);
+            logged.Beep += () => Ui(PlayChime);
             logged.LoggingChanged += () => Ui(() =>
             {
                 _logIndicator.IsVisible = logged.IsLogging;
@@ -299,6 +300,8 @@ internal sealed class SessionView : UserControl
         }
         UpdateConnection();
         ApplyPreferences();
+        // Tell notifications are on by default: iOS asks once whether azMUD may show them.
+        if (_prefs.NotifyTells && session is MobileClientSession) Notifications.Platform?.RequestPermission();
         CrashLog.Logged += message => Ui(() => Note(message));
     }
 
@@ -527,10 +530,17 @@ internal sealed class SessionView : UserControl
     /// <summary>The MUD's chime: rings for a tell that came just before it, and counts for one that comes just after.</summary>
     private void OnBell()
     {
+        PlayChime();
         _lastBell = DateTime.UtcNow;
         if (_pendingTell is { } text && DateTime.UtcNow - _pendingTellAt <= ChimeWindow && Notifications.Platform is { IsInBackground: true })
             PostNotification(text);
         _pendingTell = null;
+    }
+
+    /// <summary>The bell while azMUD is in front (in the background the notification has its own sound).</summary>
+    private void PlayChime()
+    {
+        if (_prefs.PlayBell && Notifications.Platform is { IsInBackground: false } notifier) notifier.Chime();
     }
 
     private void PostNotification(string text)

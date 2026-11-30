@@ -22,7 +22,7 @@ internal sealed class PreferencesView : UserControl
     private readonly Action _changed;
     private readonly ComboBox _font;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
-    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime;
+    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime, _playBell;
     private readonly TextBox _notifyPatterns;
     private readonly TextBlock _notifyProblem;
     private readonly ComboBox _logFormat;
@@ -90,6 +90,8 @@ internal sealed class PreferencesView : UserControl
             if (_notify.IsChecked == true) Notifications.Platform?.RequestPermission();
             Changed();
         };
+        _playBell = new CheckBox { Content = "Play the MUD's bell while azMUD is in front" };
+        _playBell.IsCheckedChanged += (_, _) => Changed();
         _notifyChime = new CheckBox { Content = "Only when the MUD sends its chime with the line" };
         _notifyChime.IsCheckedChanged += (_, _) => Changed();
         _notifyPatterns = new TextBox
@@ -135,7 +137,8 @@ internal sealed class PreferencesView : UserControl
                     _logTimestamps,
                     _logOnConnect,
                     Note("More › Start Log and Stop Log. Logs are kept in Files › On My iPad › azMUD › sessions › (session) › logs; More › Save Log As… puts a copy anywhere else (iCloud Drive, AirDrop…)."),
-                    Section("Notifications"),
+                    Section("Bell and notifications"),
+                    _playBell,
                     _notify,
                     _notifyChime,
                     Row("Lines to notify of (one regular expression per line; ^\\S+ tells you is \"<anyone> tells you\")", _notifyPatterns),
@@ -167,6 +170,7 @@ internal sealed class PreferencesView : UserControl
         _notify.IsChecked = _prefs.NotifyTells;
         _notifyPatterns.Text = _prefs.NotifyPatterns;
         _notifyChime.IsChecked = _prefs.NotifyNeedsChime;
+        _playBell.IsChecked = _prefs.PlayBell;
         _spamLimit.Value = _prefs.SpamLimit;
         _spamLength.Value = _prefs.SpamMinLength;
         _spamCommand.Text = _prefs.SpamCommand;
@@ -189,6 +193,7 @@ internal sealed class PreferencesView : UserControl
         _prefs.NotifyTells = _notify.IsChecked == true;
         _prefs.NotifyPatterns = _notifyPatterns.Text ?? "";
         _prefs.NotifyNeedsChime = _notifyChime.IsChecked == true;
+        _prefs.PlayBell = _playBell.IsChecked == true;
         Notifications.Compile(_prefs.NotifyPatterns, out var invalid);
         _notifyProblem.Text = invalid.Count == 0 ? "" : "Not valid, so not used: " + string.Join(", ", invalid);
         _notifyProblem.IsVisible = invalid.Count > 0;

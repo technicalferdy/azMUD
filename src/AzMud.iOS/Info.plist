@@ -9,6 +9,16 @@
 		<integer>1</integer>
 		<integer>2</integer>
 	</array>
+	<!--
+		The UIKit scene life cycle, which apps built with the iOS 27 SDK must use (Apple TN3187; the build checks it, MT7199).
+		Avalonia 12's AvaloniaAppDelegate supplies the scene delegate itself and ignores named configurations, so there
+		are none here: one scene, no multiple windows.
+	-->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
 	<!-- A launch screen, so the app gets the whole screen rather than an old-style letterbox. -->
 	<key>UILaunchScreen</key>
 	<dict/>

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Runs the touch app (AzMud.Mobile) on the Mac, Windows or Linux in an iPad-sized window: a quick way to try the iOS
-    UI without Xcode, the iOS workload or a simulator.  dotnet run --project src/AzMud.Mobile.Desktop
+    UI without Xcode, the iOS workload or a simulator.  dotnet run (project src/AzMud.Mobile.Desktop)
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

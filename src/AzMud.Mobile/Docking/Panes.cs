@@ -19,6 +19,7 @@ public static class PaneIds
     public const string StatusStrip = "status";
     public const string Editor = "editor";
     public const string Preferences = "preferences";
+    public const string StatusWindow = "statuswindow";
     public const string WindowPrefix = "window:";
 
     public static string Window(string name) => WindowPrefix + name.Trim().ToLowerInvariant();
@@ -57,6 +58,9 @@ public abstract class Pane : Tool
 public sealed class GaugesPane(Control view) : Pane(PaneIds.Gauges, "Gauges", view);
 
 public sealed class EditorPane(Control view) : Pane(PaneIds.Editor, "Package Editor", view);
+
+/// <summary>The status window (cMUD's #STWIN): lines of status items with their colours.</summary>
+public sealed class StatusWindowPane(Control view) : Pane(PaneIds.StatusWindow, "Status Window", view);
 
 /// <summary>Prefs (the iPad's own pane: the desktop has a Preferences window instead).</summary>
 public sealed class PreferencesPane(Control view) : Pane(PaneIds.Preferences, "Preferences", view);

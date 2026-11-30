@@ -15,7 +15,9 @@ using AzMud.Core.Text;
 using AzMud.App.Docking;
 using AzMud.Mobile.Docking;
 using AzMud.Mobile.Sessions;
+using AzMud.ZScript.Runtime;
 using DockControl = Dock.Avalonia.Controls.DockControl;
+using StyledTextBlock = AzMud.App.Controls.StyledTextBlock;
 using Button = Avalonia.Controls.Button;
 using MenuItem = Avalonia.Controls.MenuItem;
 
@@ -43,7 +45,10 @@ internal sealed class SessionView : UserControl
     private readonly Dictionary<string, (ProgressBar Bar, TextBlock Caption, TextBlock Percent)> _gaugeViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Text)> _statusItems = [];
-    private readonly TextBlock _connection, _statusText, _status;
+    private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
+    private StatusWindowPane? _statusWindowPane;
+    private readonly TextBlock _connection, _status;
     private readonly Ellipse _connectionDot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 6, 0) };
     private readonly ToolButton _connectButton;
     private readonly SessionDock _dock;
@@ -163,7 +168,6 @@ internal sealed class SessionView : UserControl
 
         // ---- status bar
         _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        _statusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(16, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 };
         var statusRow = new DockPanel { Margin = new Thickness(10, 4) };
         DockPanel.SetDock(_connectionDot, Avalonia.Controls.Dock.Left);
@@ -172,7 +176,7 @@ internal sealed class SessionView : UserControl
         statusRow.Children.Add(_connectionDot);
         statusRow.Children.Add(_connection);
         statusRow.Children.Add(_status);
-        statusRow.Children.Add(_statusText);
+        statusRow.Children.Add(_statusItemsPanel);
         var statusBar = new Border { Child = statusRow, Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2E)) };
 
         _root = new DockPanel();
@@ -211,7 +215,7 @@ internal sealed class SessionView : UserControl
             ui.WindowClosed += CloseWindow;
             ui.StatusItem += SetStatusItem;
             ui.Gauge += UpdateGauge;
-            ui.Message += text => _status.Text = text;
+            ui.Message += text => _status.Text = DisplayText.StripAnsi(text);
             ui.CommandLine += (text, _) => SetInput(text);
             ui.UrlRequested += OpenUrl;
             ui.SaveRequested += () => _main.Save(Session.Profile);
@@ -371,6 +375,11 @@ internal sealed class SessionView : UserControl
     /// <summary>A pane named by a saved layout that has not been made yet: a named window gets its (empty) window.</summary>
     private Pane? MakePane(LayoutItem item)
     {
+        if (item.Id == PaneIds.StatusWindow)
+        {
+            _statusWindowPane ??= new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = Brushes.Black });
+            return _statusWindowPane;
+        }
         if (!item.Id.StartsWith(PaneIds.WindowPrefix, StringComparison.Ordinal)) return null;
         var name = item.Name ?? item.Id[PaneIds.WindowPrefix.Length..];
         return EnsureWindow(name).Pane;
@@ -499,8 +508,17 @@ internal sealed class SessionView : UserControl
         if (_windowViews.TryGetValue(name, out var window)) _dock.Hide(window.Pane);
     }
 
+    /// <summary>
+    /// A status item (#STATUS): its text with its colours in the status bar; empty text removes it. The status window's
+    /// joined lines (#STWIN, id "stwin") go to the Status Window pane instead, as on the desktop.
+    /// </summary>
     private void SetStatusItem(string id, string text)
     {
+        if (string.Equals(id, "stwin", StringComparison.OrdinalIgnoreCase))
+        {
+            SetStatusWindow(text);
+            return;
+        }
         var index = _statusItems.FindIndex(i => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
         if (text.Length == 0)
         {
@@ -508,8 +526,36 @@ internal sealed class SessionView : UserControl
         }
         else if (index >= 0) _statusItems[index] = (id, text);
         else _statusItems.Add((id, text));
-        _statusText.Text = string.Join("   ", _statusItems.Select(i => i.Text));
+        _statusItemsPanel.Children.Clear();
+        foreach (var (_, itemText) in _statusItems)
+            _statusItemsPanel.Children.Add(Styled(DisplayText.ToLine(OneLine(itemText))));
     }
+
+    private void SetStatusWindow(string text)
+    {
+        _statusWindowLines.Children.Clear();
+        foreach (var line in DisplayText.ToLines(text)) _statusWindowLines.Children.Add(Styled(line, wrap: true));
+        if (_statusWindowPane is null)
+        {
+            _statusWindowPane = new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = Brushes.Black });
+            _dock.Register(_statusWindowPane);
+        }
+        if (text.Length > 0 && !_dock.IsShown(_statusWindowPane) && !_closedByUser.Contains(_statusWindowPane.Id)) _dock.Show(_statusWindowPane);
+    }
+
+    /// <summary>A line with its ANSI colours (and tappable links), in the output's font.</summary>
+    private StyledTextBlock Styled(StyledLine line, bool wrap = false) => new()
+    {
+        Line = line,
+        LinkCommand = _linkCommand,
+        FontFamily = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace"),
+        Foreground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0)),
+        VerticalAlignment = VerticalAlignment.Center,
+        TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+        MinHeight = wrap ? 16 : 0,
+    };
+
+    private static string OneLine(string text) => text.Replace("\r\n", "  ").Replace('\r', ' ').Replace('\n', ' ');
 
     private void UpdateGauge(string id, string caption, double value, double max, string? color)
     {
@@ -523,7 +569,7 @@ internal sealed class SessionView : UserControl
             _gaugeViews[id] = gauge;
             if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
         }
-        gauge.Caption.Text = caption.Length > 0 ? caption : id;
+        gauge.Caption.Text = caption.Length > 0 ? DisplayText.StripAnsi(caption) : id;
         gauge.Bar.Maximum = max > 0 ? max : 100;
         gauge.Bar.Value = Math.Clamp(value, 0, gauge.Bar.Maximum);
         var share = max > 0 ? value / max : 0;

@@ -41,14 +41,15 @@ internal sealed class SessionView : UserControl
     private readonly OutputView _output;
     private readonly TextBox _input;
     private readonly Control _quickRow;
-    private readonly WrapPanel _gauges = new() { Margin = new Thickness(8, 0, 8, 4) };
+    private readonly Grid _gauges = new() { Margin = new Thickness(12, 8), ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
     private readonly Dictionary<string, (ProgressBar Bar, TextBlock Caption, TextBlock Percent)> _gaugeViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Text)> _statusItems = [];
     private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
     private StatusWindowPane? _statusWindowPane;
-    private readonly TextBlock _connection, _status;
+    private readonly TextBlock _connection, _status, _size;
+    private readonly DispatcherTimer _statusTimer;
     private readonly Ellipse _connectionDot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 6, 0) };
     private readonly ToolButton _connectButton;
     private readonly SessionDock _dock;
@@ -167,18 +168,36 @@ internal sealed class SessionView : UserControl
         _dock.RootChanged += () => _dockControl.Layout = _dock.Root;
         RestoreLayout();
 
-        // ---- status bar
-        _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(16, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 };
-        var statusRow = new DockPanel { Margin = new Thickness(10, 4) };
-        DockPanel.SetDock(_connectionDot, Avalonia.Controls.Dock.Left);
-        DockPanel.SetDock(_connection, Avalonia.Controls.Dock.Left);
-        DockPanel.SetDock(_status, Avalonia.Controls.Dock.Right);
-        statusRow.Children.Add(_connectionDot);
-        statusRow.Children.Add(_connection);
+        // ---- status bar: connection | status items | messages, window size
+        _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.85 };
+        _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320, Margin = new Thickness(12, 0, 0, 0) };
+        _size = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, Margin = new Thickness(12, 0, 0, 0) };
+        var connection = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _connectionDot, _connection } };
+        var items = new Border { Child = _statusItemsPanel, ClipToBounds = true, Margin = new Thickness(0, 0, 0, 0) };
+        var statusRow = new Grid { Margin = new Thickness(10, 5), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto") };
+        var divider = new Border { Width = 1, Margin = new Thickness(12, 2), Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)) };
+        Grid.SetColumn(divider, 1);
+        Grid.SetColumn(items, 2);
+        Grid.SetColumn(_status, 3);
+        Grid.SetColumn(_size, 4);
+        statusRow.Children.Add(connection);
+        statusRow.Children.Add(divider);
+        statusRow.Children.Add(items);
         statusRow.Children.Add(_status);
-        statusRow.Children.Add(_statusItemsPanel);
-        var statusBar = new Border { Child = statusRow, Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2E)) };
+        statusRow.Children.Add(_size);
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _statusTimer.Tick += (_, _) =>
+        {
+            _statusTimer.Stop();
+            _status.Text = "";
+        };
+        var statusBar = new Border
+        {
+            Child = statusRow,
+            Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x29)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+        };
 
         _root = new DockPanel();
         DockPanel.SetDock(toolbarBorder, Avalonia.Controls.Dock.Top);
@@ -198,9 +217,11 @@ internal sealed class SessionView : UserControl
         session.Disconnected += (_, reason) => Ui(() =>
         {
             UpdateConnection();
-            _status.Text = reason is { Length: > 0 } ? $"Disconnected: {reason}" : "Disconnected";
+            ShowStatus(reason is { Length: > 0 } ? $"Disconnected: {reason}" : "Disconnected");
         });
-        session.StatusChanged += (_, text) => Ui(() => _status.Text = text);
+        // A real session's #STATUS items come through its UI (SetStatusItem); its status event repeats them, so only the
+        // demo's (which has no UI) are shown from here.
+        if (session is not MobileClientSession) session.StatusChanged += (_, text) => Ui(() => ShowStatus(text));
         session.EchoModeChanged += (_, password) => Ui(() =>
         {
             _password = password;
@@ -216,7 +237,7 @@ internal sealed class SessionView : UserControl
             ui.WindowClosed += CloseWindow;
             ui.StatusItem += SetStatusItem;
             ui.Gauge += UpdateGauge;
-            ui.Message += text => _status.Text = DisplayText.StripAnsi(text);
+            ui.Message += text => ShowStatus(DisplayText.StripAnsi(text));
             ui.CommandLine += (text, _) => SetInput(text);
             ui.UrlRequested += OpenUrl;
             ui.SaveRequested += () => _main.Save(Session.Profile);
@@ -234,8 +255,16 @@ internal sealed class SessionView : UserControl
 
     public void Connect()
     {
-        _status.Text = $"Connecting to {Session.Profile.Host}:{Session.Profile.Port}…";
+        ShowStatus($"Connecting to {Session.Profile.Host}:{Session.Profile.Port}…");
         Session.Connect(Session.Profile.Host, Session.Profile.Port);
+    }
+
+    /// <summary>A short message at the right of the status bar, gone after a few seconds.</summary>
+    private void ShowStatus(string text)
+    {
+        _status.Text = text.ReplaceLineEndings(" ");
+        _statusTimer.Stop();
+        if (text.Length > 0) _statusTimer.Start();
     }
 
     private static void Ui(Action action) => Dispatcher.UIThread.Post(action);
@@ -258,9 +287,8 @@ internal sealed class SessionView : UserControl
         var connected = Session.IsConnected;
         _connectButton.Label = connected ? "Disconnect" : "Connect";
         _connectionDot.Fill = connected ? Brushes.LimeGreen : Brushes.Gray;
-        _connection.Text = connected
-            ? $"{Session.Profile.Name} — connected to {Session.Profile.Host}:{Session.Profile.Port}"
-            : $"{Session.Profile.Name} — not connected";
+        // The dot says whether it is connected; the text says where to.
+        _connection.Text = $"{Session.Profile.Host}:{Session.Profile.Port}";
     }
 
     private void OpenEditor(SettingKind? kind)
@@ -329,7 +357,7 @@ internal sealed class SessionView : UserControl
     private void Note(string text)
     {
         _output.AddLine(new StyledLine(text, new TextStyle(new RgbColor(0x5F, 0xD7, 0xFF), RgbColor.Default)) { IsLocal = true });
-        _status.Text = text;
+        ShowStatus(text);
     }
 
     /// <summary>Toolbar › Windows: each pane with a check mark (shown or not), keep-alive, and Reset Layout.</summary>
@@ -686,10 +714,20 @@ internal sealed class SessionView : UserControl
     {
         if (!_gaugeViews.TryGetValue(id, out var gauge))
         {
-            var label = new TextBlock { FontFamily = OutputView.Mono, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            var bar = new ProgressBar { Width = 140, MinHeight = 14, Height = 14, Minimum = 0, VerticalAlignment = VerticalAlignment.Center };
-            var percent = new TextBlock { FontFamily = OutputView.Mono, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 18, 0), MinWidth = 44 };
-            _gauges.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2), Children = { label, bar, percent } });
+            // One row per gauge: caption, a bar filling the pane's width, the percentage.
+            var row = _gauges.RowDefinitions.Count;
+            _gauges.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var label = new TextBlock { FontFamily = OutputView.Mono, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 10, 3) };
+            var bar = new ProgressBar { MinHeight = 16, Height = 16, Minimum = 0, MinWidth = 60, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(3) };
+            var percent = new TextBlock { FontFamily = OutputView.Mono, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, Margin = new Thickness(10, 3, 0, 3), MinWidth = 48 };
+            Grid.SetRow(label, row);
+            Grid.SetRow(bar, row);
+            Grid.SetRow(percent, row);
+            Grid.SetColumn(bar, 1);
+            Grid.SetColumn(percent, 2);
+            _gauges.Children.Add(label);
+            _gauges.Children.Add(bar);
+            _gauges.Children.Add(percent);
             gauge = (bar, label, percent);
             _gaugeViews[id] = gauge;
             if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
@@ -777,6 +815,7 @@ internal sealed class SessionView : UserControl
         var rows = Math.Max(5, (int)(size.Height / (_output.TextSize * 1.2)));
         if (columns == _columns && rows == _rows) return;
         (_columns, _rows) = (columns, rows);
+        _size.Text = $"{columns}×{rows}";
         Session.SetWindowSize(columns, rows);
     }
 

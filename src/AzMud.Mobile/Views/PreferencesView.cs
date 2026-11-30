@@ -22,7 +22,7 @@ internal sealed class PreferencesView : UserControl
     private readonly Action _changed;
     private readonly ComboBox _font;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
-    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify;
+    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime;
     private readonly TextBox _notifyPatterns;
     private readonly TextBlock _notifyProblem;
     private readonly ComboBox _logFormat;
@@ -90,6 +90,8 @@ internal sealed class PreferencesView : UserControl
             if (_notify.IsChecked == true) Notifications.Platform?.RequestPermission();
             Changed();
         };
+        _notifyChime = new CheckBox { Content = "Only when the MUD sends its chime with the line" };
+        _notifyChime.IsCheckedChanged += (_, _) => Changed();
         _notifyPatterns = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 90, FontFamily = OutputView.Mono,
@@ -135,7 +137,8 @@ internal sealed class PreferencesView : UserControl
                     Note("More › Start Log and Stop Log. Logs are kept in Files › On My iPad › azMUD › sessions › (session) › logs; More › Save Log As… puts a copy anywhere else (iCloud Drive, AirDrop…)."),
                     Section("Notifications"),
                     _notify,
-                    Row("Lines to notify of (one regular expression per line)", _notifyPatterns),
+                    _notifyChime,
+                    Row("Lines to notify of (one regular expression per line; ^\\S+ tells you is \"<anyone> tells you\")", _notifyPatterns),
                     _notifyProblem,
                     Note("Each match comes as a notification with the system's chime. azMUD has to keep running in the background for this: turn on Windows › Keep Connection Alive in Background (iOS suspends other apps and their connections soon after they leave the screen)."),
                     Section("Anti-spam"),
@@ -163,6 +166,7 @@ internal sealed class PreferencesView : UserControl
         _logOnConnect.IsChecked = _prefs.LogOnConnect;
         _notify.IsChecked = _prefs.NotifyTells;
         _notifyPatterns.Text = _prefs.NotifyPatterns;
+        _notifyChime.IsChecked = _prefs.NotifyNeedsChime;
         _spamLimit.Value = _prefs.SpamLimit;
         _spamLength.Value = _prefs.SpamMinLength;
         _spamCommand.Text = _prefs.SpamCommand;
@@ -184,6 +188,7 @@ internal sealed class PreferencesView : UserControl
         _prefs.LogOnConnect = _logOnConnect.IsChecked == true;
         _prefs.NotifyTells = _notify.IsChecked == true;
         _prefs.NotifyPatterns = _notifyPatterns.Text ?? "";
+        _prefs.NotifyNeedsChime = _notifyChime.IsChecked == true;
         Notifications.Compile(_prefs.NotifyPatterns, out var invalid);
         _notifyProblem.Text = invalid.Count == 0 ? "" : "Not valid, so not used: " + string.Join(", ", invalid);
         _notifyProblem.IsVisible = invalid.Count > 0;
@@ -197,7 +202,7 @@ internal sealed class PreferencesView : UserControl
     private void UpdateControls()
     {
         _autoWrap.IsEnabled = _wordWrap.IsChecked == true;
-        _notifyPatterns.IsEnabled = _notify.IsChecked == true;
+        _notifyPatterns.IsEnabled = _notifyChime.IsEnabled = _notify.IsChecked == true;
         _wrapColumn.IsEnabled = _wordWrap.IsChecked == true && _autoWrap.IsChecked != true;
         _sample.FontFamily = new FontFamily(_prefs.FontName);
         _sample.FontSize = _prefs.FontSize;

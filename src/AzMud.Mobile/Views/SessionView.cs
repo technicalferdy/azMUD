@@ -256,11 +256,14 @@ internal sealed class SessionView : UserControl
             if (_prefs.LogOnConnect && Session is MobileClientSession { IsLogging: false } client) client.StartLog();
         });
         if (session is MobileClientSession logged)
+        {
+            logged.Bell += () => Ui(OnBell);
             logged.LoggingChanged += () => Ui(() =>
             {
                 _logIndicator.IsVisible = logged.IsLogging;
                 ToolTip.SetTip(_logIndicator, logged.LogPath);
             });
+        }
         session.Disconnected += (_, reason) => Ui(() =>
         {
             UpdateConnection();
@@ -491,7 +494,7 @@ internal sealed class SessionView : UserControl
     /// </summary>
     private void NotifyIfWanted(StyledLine line)
     {
-        if (!_prefs.NotifyTells || line.IsLocal || Notifications.Platform is not { IsInBackground: true } notifier) return;
+        if (!_prefs.NotifyTells || line.IsLocal || Notifications.Platform is not { IsInBackground: true }) return;
         var text = line.Text.Trim();
         if (text.Length == 0) return;
         if (!ReferenceEquals(_notifyPatternsSource, _prefs.NotifyPatterns))
@@ -507,7 +510,34 @@ internal sealed class SessionView : UserControl
         {
             return;
         }
+        // With "only with a chime": the MUD's bell may come just before the line or just after it.
+        if (_prefs.NotifyNeedsChime && DateTime.UtcNow - _lastBell > ChimeWindow)
+        {
+            _pendingTell = text;
+            _pendingTellAt = DateTime.UtcNow;
+            return;
+        }
+        PostNotification(text);
+    }
+
+    private static readonly TimeSpan ChimeWindow = TimeSpan.FromSeconds(1.5);
+    private DateTime _lastBell = DateTime.MinValue, _pendingTellAt;
+    private string? _pendingTell;
+
+    /// <summary>The MUD's chime: rings for a tell that came just before it, and counts for one that comes just after.</summary>
+    private void OnBell()
+    {
+        _lastBell = DateTime.UtcNow;
+        if (_pendingTell is { } text && DateTime.UtcNow - _pendingTellAt <= ChimeWindow && Notifications.Platform is { IsInBackground: true })
+            PostNotification(text);
+        _pendingTell = null;
+    }
+
+    private void PostNotification(string text)
+    {
+        if (Notifications.Platform is not { } notifier) return;
         var now = DateTime.UtcNow;
+        _pendingTell = null;
         if (text == _lastNotified && now - _lastNotifiedAt < TimeSpan.FromSeconds(3)) return;
         _lastNotified = text;
         _lastNotifiedAt = now;

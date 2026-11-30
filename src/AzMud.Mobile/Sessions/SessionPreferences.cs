@@ -89,6 +89,13 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("NotifyTells", value ? "1" : "0");
     }
 
+    /// <summary>Only when the MUD sends its chime (a bell) with the line: tells ring, channel chatter does not.</summary>
+    public bool NotifyNeedsChime
+    {
+        get => Get("NotifyNeedsChime") != "0";
+        set => Set("NotifyNeedsChime", value ? "1" : "0");
+    }
+
     /// <summary>What to notify of: one regular expression per line (case ignored); empty: <see cref="Notifications.DefaultPatterns"/>.</summary>
     public string NotifyPatterns
     {

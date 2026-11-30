@@ -35,6 +35,7 @@ internal sealed class MobileClientSession : IMudSession
         _session.Disconnected += (_, e) => Disconnected?.Invoke(this, e.Error?.Message ?? e.Reason.ToString());
         _session.EchoModeChanged += (_, password) => EchoModeChanged?.Invoke(this, password);
         _session.StatusChanged += (_, text) => StatusChanged?.Invoke(this, text);
+        _session.Bell += (_, _) => Bell?.Invoke();
     }
 
     /// <summary>Scripts' windows, status items and gauges (see <see cref="MobileClientUi"/>).</summary>
@@ -51,6 +52,9 @@ internal sealed class MobileClientSession : IMudSession
     public event EventHandler<string?>? Disconnected;
     public event EventHandler<bool>? EchoModeChanged;
     public event EventHandler<string>? StatusChanged;
+
+    /// <summary>The MUD sent a bell (the "chime", BEL), on the script thread.</summary>
+    public event Action? Bell;
 
     public void Connect(string host, int port)
     {

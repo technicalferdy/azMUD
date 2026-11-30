@@ -355,7 +355,7 @@ internal sealed class SettingsEditorView : UserControl
                 break;
         }
         if (item is Variable variable) variable.Value = _value.Text ?? "";
-        if (item is PathSetting path) path.Speedwalk = (_value.Text ?? "").Trim();
+        if (item is PathSetting walk) walk.Speedwalk = (_value.Text ?? "").Trim();
         if (item is ScriptedSetting scripted)
         {
             scripted.Script = (_script.Text ?? "").ReplaceLineEndings("\n");

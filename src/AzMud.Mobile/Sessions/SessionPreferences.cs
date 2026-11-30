@@ -41,6 +41,16 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("OutputFontSize", Math.Round(value).ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// cMUD's Auto-clear command line (<c>pref.AutoClear</c>): on, the command line empties after Enter; off (the
+    /// default), the command stays there selected, so typing replaces it and Enter sends it again.
+    /// </summary>
+    public bool AutoClear
+    {
+        get => Get("AutoClear") == "1";
+        set => Set("AutoClear", value ? "1" : "0");
+    }
+
     /// <summary>Off: long lines run past the right edge (the output scrolls sideways).</summary>
     public bool WordWrap
     {

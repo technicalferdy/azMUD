@@ -821,8 +821,18 @@ internal sealed class SessionView : UserControl
     private void SubmitInput()
     {
         var text = _input.Text ?? "";
-        _input.Text = "";
         Send(text, remember: !_password);
+        // cMUD's way (Prefs › Command line): the command stays, selected, so typing replaces it and Enter repeats it;
+        // a password never stays, and Auto-clear empties the line.
+        if (_password || _prefs.AutoClear) _input.Text = "";
+        else SelectInput();
+    }
+
+    private void SelectInput()
+    {
+        _input.SelectionStart = 0;
+        _input.SelectionEnd = _input.Text?.Length ?? 0;
+        _input.Focus();
     }
 
     private void Send(string text, bool remember)

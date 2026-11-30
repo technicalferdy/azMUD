@@ -22,7 +22,7 @@ internal sealed class PreferencesView : UserControl
     private readonly Action _changed;
     private readonly ComboBox _font;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
-    private readonly CheckBox _wordWrap, _autoWrap;
+    private readonly CheckBox _wordWrap, _autoWrap, _autoClear;
     private readonly TextBox _spamCommand;
     private readonly TextBlock _sample;
     private bool _loading;
@@ -67,6 +67,10 @@ internal sealed class PreferencesView : UserControl
         _autoWrap.IsCheckedChanged += (_, _) => Changed();
         _wrapColumn = Number(20, 1000, 1);
 
+        // ---- Command line
+        _autoClear = new CheckBox { Content = "Clear the command line after sending" };
+        _autoClear.IsCheckedChanged += (_, _) => Changed();
+
         // ---- Anti-spam
         _spamLimit = Number(0, 1000, 1);
         _spamLength = Number(0, 1000, 1);
@@ -93,6 +97,9 @@ internal sealed class PreferencesView : UserControl
                     _autoWrap,
                     Row("Wrap column", _wrapColumn),
                     Note("Scripts can change wrapping for the session with #WRAP."),
+                    Section("Command line"),
+                    _autoClear,
+                    Note("Off (cMUD's way): the last command stays there, selected: typing replaces it, Return sends it again."),
                     Section("Anti-spam"),
                     Note("When the same command is sent many times in a row, some MUDs disconnect you. Anti-spam sends another command in between."),
                     Row("Repeats before it steps in (0: off)", _spamLimit),
@@ -112,6 +119,7 @@ internal sealed class PreferencesView : UserControl
         _wordWrap.IsChecked = _prefs.WordWrap;
         _autoWrap.IsChecked = _prefs.AutoWrap;
         _wrapColumn.Value = _prefs.WrapColumn;
+        _autoClear.IsChecked = _prefs.AutoClear;
         _spamLimit.Value = _prefs.SpamLimit;
         _spamLength.Value = _prefs.SpamMinLength;
         _spamCommand.Text = _prefs.SpamCommand;
@@ -127,6 +135,7 @@ internal sealed class PreferencesView : UserControl
         _prefs.WordWrap = _wordWrap.IsChecked == true;
         _prefs.AutoWrap = _autoWrap.IsChecked == true;
         if (_wrapColumn.Value is { } column) _prefs.WrapColumn = (int)column;
+        _prefs.AutoClear = _autoClear.IsChecked == true;
         if (_spamLimit.Value is { } limit) _prefs.SpamLimit = (int)limit;
         if (_spamLength.Value is { } length) _prefs.SpamMinLength = (int)length;
         _prefs.SpamCommand = _spamCommand.Text ?? "";

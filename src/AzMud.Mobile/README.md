@@ -11,7 +11,8 @@ files of the desktop app (linked in `AzMud.Mobile.csproj`), and has its own smal
   (connection, #STATUS items, messages), and a dock layout between them (Dock, as on the desktop): the output and
   command line in the centre, and panes around it (the gauges, named windows from #CAPTURE, #WINDOW and MXP <DEST>, the
   package editor) that can be dragged to other docks or into each other's tabs, resized and closed. Toolbar › Windows
-  shows and hides each pane, resets the layout, and turns Keep Connection Alive in Background on and off (iOS: silent
+  shows and hides each pane, saves the layout (Save Layout, Save Layout As…, Load Layout, Save as Default Layout, Reset
+  Layout; named layouts in `sessions/<name>/layouts/`, the default in `layouts/default.json`, as on the desktop), and turns Keep Connection Alive in Background on and off (iOS: silent
   audio; fine for personal and TestFlight builds, not for the App Store). The layout is saved as
   `sessions/<name>/layout.ipad.json`; a session folder copied from the desktop starts from its `layout.json` (floating
   windows docked on the right, panes the iPad lacks left out).

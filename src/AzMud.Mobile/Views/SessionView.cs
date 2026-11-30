@@ -56,6 +56,7 @@ internal sealed class SessionView : UserControl
     private readonly GaugesPane _gaugesPane;
     private readonly HashSet<string> _closedByUser = new(StringComparer.Ordinal);
     private readonly DockPanel _root;
+    private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
     private EditorPane? _editorPane;
@@ -184,7 +185,7 @@ internal sealed class SessionView : UserControl
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         _root.Children.Add(toolbarBorder);
         _root.Children.Add(statusBar);
-        _root.Children.Add(_dockControl);
+        _root.Children.Add(new Panel { Children = { _dockControl, _overlay } });
         Content = _root;
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
@@ -364,9 +365,38 @@ internal sealed class SessionView : UserControl
                 keepAlive.Click += (_, _) => KeepAlive.Enabled = !KeepAlive.Enabled;
                 flyout.Items.Add(keepAlive);
             }
-            var reset = new MenuItem { Header = "Reset Layout" };
-            reset.Click += (_, _) => ResetLayout();
-            flyout.Items.Add(reset);
+            flyout.Items.Add(new Separator());
+            flyout.Items.Add(Command("Save Layout", () =>
+            {
+                Note(SaveLayout() ? "Layout saved." : "The layout could not be saved.");
+            }));
+            flyout.Items.Add(Command("Save Layout As…", () => Prompt("Save Layout As", "Layout name", name =>
+            {
+                var state = _dock.Capture();
+                state.Name = name;
+                Note(WriteLayout(_main.Store.NamedLayoutFile(Session.Profile, name), state)
+                    ? $"Layout saved as \"{name}\"."
+                    : "The layout could not be saved.");
+            })));
+            var load = new MenuItem { Header = "Load Layout" };
+            foreach (var (name, file) in NamedLayouts())
+                load.Items.Add(Command(name, () => LoadLayout(file, name)));
+            if (File.Exists(_main.Store.DefaultLayoutFile))
+            {
+                if (load.Items.Count > 0) load.Items.Add(new Separator());
+                load.Items.Add(Command("Default Layout", () => LoadLayout(_main.Store.DefaultLayoutFile, "the default layout")));
+            }
+            if (load.Items.Count == 0) load.Items.Add(new MenuItem { Header = "No saved layouts", IsEnabled = false });
+            flyout.Items.Add(load);
+            flyout.Items.Add(Command("Save as Default Layout", () =>
+            {
+                var state = _dock.Capture();
+                state.Name = "Default";
+                Note(WriteLayout(_main.Store.DefaultLayoutFile, state)
+                    ? "Saved as the default layout: sessions without a layout of their own start with it."
+                    : "The layout could not be saved.");
+            }));
+            flyout.Items.Add(Command("Reset Layout", ResetLayout));
         };
         flyout.Items.Add(new MenuItem { Header = "…" });
         return new ToolButton(Icons.Windows, "Windows", static () => { }) { Flyout = flyout };
@@ -385,36 +415,131 @@ internal sealed class SessionView : UserControl
         return EnsureWindow(name).Pane;
     }
 
-    /// <summary>The iPad's own layout of the session, else the desktop's (its folder copied from the Mac), else the default.</summary>
+    private static MenuItem Command(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    /// <summary>
+    /// The iPad's own layout of the session, else the desktop's (its folder copied from the Mac), else the default layout
+    /// (Save as Default Layout), else the built-in one.
+    /// </summary>
     private void RestoreLayout()
     {
         var store = _main.Store;
-        foreach (var file in new[] { store.LayoutFile(Session.Profile), store.DesktopLayoutFile(Session.Profile) })
+        foreach (var file in new[] { store.LayoutFile(Session.Profile), store.DesktopLayoutFile(Session.Profile), store.DefaultLayoutFile })
+            if (ReadLayout(file) is { } state && _dock.Restore(state)) return;
+    }
+
+    private static LayoutState? ReadLayout(string file)
+    {
+        try
         {
-            try
-            {
-                if (File.Exists(file) && LayoutSerializer.Deserialize(File.ReadAllText(file)) is { } state && _dock.Restore(state)) return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                System.Diagnostics.Trace.WriteLine($"azMUD: could not read the layout {file}: {ex.Message}");
-            }
+            return File.Exists(file) ? LayoutSerializer.Deserialize(File.ReadAllText(file)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"azMUD: could not read the layout {file}: {ex.Message}");
+            return null;
         }
     }
 
-    /// <summary>Saves the layout (with the session: going back to the list, closing it).</summary>
-    public void SaveLayout()
+    private static bool WriteLayout(string file, LayoutState state)
     {
-        var file = _main.Store.LayoutFile(Session.Profile);
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, LayoutSerializer.Serialize(_dock.Capture()));
+            var temp = file + ".tmp";
+            File.WriteAllText(temp, LayoutSerializer.Serialize(state));
+            File.Move(temp, file, overwrite: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.WriteLine($"azMUD: could not save the layout {file}: {ex.Message}");
+            return false;
         }
+    }
+
+    /// <summary>Saves the layout as the session's own (also done when going back to the list or closing the session).</summary>
+    public bool SaveLayout() => WriteLayout(_main.Store.LayoutFile(Session.Profile), _dock.Capture());
+
+    /// <summary>The session's named layouts: (name, file), by name. A layout's own name is used when it has one.</summary>
+    private IEnumerable<(string Name, string File)> NamedLayouts()
+    {
+        var folder = _main.Store.NamedLayoutsFolder(Session.Profile);
+        if (!Directory.Exists(folder)) return [];
+        try
+        {
+            return Directory.EnumerateFiles(folder, "*.json")
+                .Select(f => (Name: ReadLayout(f)?.Name ?? System.IO.Path.GetFileNameWithoutExtension(f), File: f))
+                .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private void LoadLayout(string file, string name)
+    {
+        if (ReadLayout(file) is { } state && _dock.Restore(state))
+        {
+            _closedByUser.Clear();
+            Note($"Loaded {(name.StartsWith("the ", StringComparison.Ordinal) ? name : $"the layout \"{name}\"")}.");
+        }
+        else Note($"The layout {name} could not be loaded.");
+    }
+
+    /// <summary>A small question over the session (a name to save under): <paramref name="ok"/> gets the trimmed answer.</summary>
+    private void Prompt(string title, string placeholder, Action<string> ok)
+    {
+        var box = new TextBox { PlaceholderText = placeholder, MinWidth = 280 };
+        TextInputOptions.SetReturnKeyType(box, TextInputReturnKeyType.Done);
+        var save = new Button { Content = "Save", IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var panel = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 24, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            BoxShadow = BoxShadows.Parse("0 8 24 0 #80000000"),
+            Child = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    box,
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { save, cancel } },
+                },
+            },
+        };
+        void Close() => _overlay.Children.Remove(panel);
+        void Accept()
+        {
+            var answer = box.Text?.Trim() ?? "";
+            if (answer.Length == 0) return;
+            Close();
+            ok(answer);
+        }
+        save.Click += (_, _) => Accept();
+        cancel.Click += (_, _) => Close();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { Accept(); e.Handled = true; }
+            else if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+        };
+        _overlay.Children.Add(panel);
+        Dispatcher.UIThread.Post(() => box.Focus());
     }
 
     /// <summary>Windows › Reset Layout: the output alone, then the gauges below it and the windows on the right.</summary>

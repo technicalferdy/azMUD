@@ -31,8 +31,26 @@ public static class CrashLog
         };
     }
 
+    private static string? _lastKey;
+    private static DateTime _lastTime;
+    private static int _repeats;
+
     public static void Write(string what, Exception? exception)
     {
+        // The same error over and over (once per touch move, say): logged and shown once, then counted.
+        var key = $"{exception?.GetType().FullName}|{exception?.Message}|{exception?.StackTrace?.Split('\n').FirstOrDefault()}";
+        var now = DateTime.UtcNow;
+        if (key == _lastKey && now - _lastTime < TimeSpan.FromSeconds(30))
+        {
+            _repeats++;
+            _lastTime = now;
+            return;
+        }
+        if (_repeats > 0) Console.Error.WriteLine($"azMUD: the previous error happened {_repeats} more time{(_repeats == 1 ? "" : "s")}.");
+        _lastKey = key;
+        _lastTime = now;
+        _repeats = 0;
+
         var text = $"azMUD {DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}: {what}{Environment.NewLine}{exception}";
         Console.Error.WriteLine(text);
         System.Diagnostics.Trace.WriteLine(text);

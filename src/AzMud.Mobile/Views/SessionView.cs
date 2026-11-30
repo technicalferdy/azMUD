@@ -167,7 +167,12 @@ internal sealed class SessionView : UserControl
         {
             if (e.Dockable is Pane pane) _closedByUser.Add(pane.Id);
         };
-        _dockControl = new DockControl { InitializeLayout = false, InitializeFactory = false, Factory = _dock.Factory, Layout = _dock.Root };
+        _dockControl = new DockControl
+        {
+            InitializeLayout = false, InitializeFactory = false, Factory = _dock.Factory, Layout = _dock.Root,
+            // Dock draws its drag preview in this layer (DockSettings.UseManagedWindows, set by MobileApp).
+            EnableManagedWindowLayer = true,
+        };
         _dock.RootChanged += () => _dockControl.Layout = _dock.Root;
         RestoreLayout();
 

@@ -28,6 +28,10 @@ public sealed class MobileApp : Application
         // Sessions run their scripts on the UI thread, as in the desktop app (see AvaloniaScriptDispatcher).
         AvaloniaScriptDispatcher.UiDispatcher = Dispatcher.UIThread;
         CrashLog.Install();
+        // iOS has no separate windows: Dock's drag preview and drop targets are drawn inside the app (its "managed
+        // window" layer) instead of in a window of their own, which iOS cannot create (NotSupportedException).
+        Dock.Settings.DockSettings.UseManagedWindows = true;
+        Dock.Settings.DockSettings.UseFloatingDockAdorner = false;
         AvaloniaScriptDispatcher.Shared.UnhandledException += (_, ex) => CrashLog.Write("Unhandled exception in a script-thread action", ex);
         KeepAlive.RestoreChoice();
         var main = new MainView(new MobileSessionFactory(new MobileProfileStore(MobilePaths.Home)));

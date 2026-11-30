@@ -4,7 +4,7 @@ namespace AzMud.Mobile.Views;
 
 /// <summary>
 /// The toolbar's icons: single-colour silhouettes on a 24×24 grid, drawn with the button's foreground. Sessions, Settings,
-/// Triggers, Prefs and the power symbol are the desktop app's (AzMud.App/Styles/ToolbarIcons.axaml); the others are
+/// Triggers, Paths, Macros, Buttons, Prefs and the power symbol are the desktop app's (AzMud.App/Styles/ToolbarIcons.axaml); the others are
 /// drawn in the same style.
 /// </summary>
 internal static class Icons
@@ -14,6 +14,12 @@ internal static class Icons
     public static readonly Geometry Settings = Parse("F0 M19.32,9.97 L21.87,10.39 L21.87,13.61 L19.32,14.03 L18.61,15.75 L20.12,17.84 L17.84,20.12 L15.75,18.61 L14.03,19.32 L13.61,21.87 L10.39,21.87 L9.97,19.32 L8.25,18.61 L6.16,20.12 L3.88,17.84 L5.39,15.75 L4.68,14.03 L2.13,13.61 L2.13,10.39 L4.68,9.97 L5.39,8.25 L3.88,6.16 L6.16,3.88 L8.25,5.39 L9.97,4.68 L10.39,2.13 L13.61,2.13 L14.03,4.68 L15.75,5.39 L17.84,3.88 L20.12,6.16 L18.61,8.25 Z M12,8.6 A3.4,3.4 0 1 0 12,15.4 A3.4,3.4 0 1 0 12,8.6 Z");
 
     public static readonly Geometry Triggers = Parse("M14,1.5 L4.5,13.5 H11 L9.5,22.5 L19.5,9.5 H13 Z");
+
+    public static readonly Geometry Paths = Parse("M4.9,14.5 A2.6,4 0 1 0 10.1,14.5 A2.6,4 0 1 0 4.9,14.5 Z M5.7,20.6 A1.8,1.5 0 1 0 9.3,20.6 A1.8,1.5 0 1 0 5.7,20.6 Z M13.9,6.5 A2.6,4 0 1 0 19.1,6.5 A2.6,4 0 1 0 13.9,6.5 Z M14.7,12.6 A1.8,1.5 0 1 0 18.3,12.6 A1.8,1.5 0 1 0 14.7,12.6 Z");
+
+    public static readonly Geometry Macros = Parse("F0 M4,4 H20 A3,3 0 0 1 23,7 V17 A3,3 0 0 1 20,20 H4 A3,3 0 0 1 1,17 V7 A3,3 0 0 1 4,4 Z M8.8,16.5 L11.1,7.5 H12.9 L15.2,16.5 H13.5 L13,14.3 H11 L10.5,16.5 Z M11.4,12.8 H12.6 L12,10.2 Z");
+
+    public static readonly Geometry Buttons = Parse("F0 M4,6 H20 A3,3 0 0 1 23,9 V15 A3,3 0 0 1 20,18 H4 A3,3 0 0 1 1,15 V9 A3,3 0 0 1 4,6 Z M6.5,11 H17.5 V13 H6.5 Z");
 
     public static readonly Geometry Prefs = Parse("M3,5.2 H21 V6.8 H3 Z M3,11.2 H21 V12.8 H3 Z M3,17.2 H21 V18.8 H3 Z M5.6,6 A2.4,2.4 0 1 0 10.4,6 A2.4,2.4 0 1 0 5.6,6 Z M13.6,12 A2.4,2.4 0 1 0 18.4,12 A2.4,2.4 0 1 0 13.6,12 Z M8.6,18 A2.4,2.4 0 1 0 13.4,18 A2.4,2.4 0 1 0 8.6,18 Z");
 

@@ -30,7 +30,8 @@ internal sealed class SettingsEditorView : UserControl
 
     /// <summary>The kinds that can be created here (the others come from imports and the desktop app).</summary>
     public static readonly SettingKind[] Creatable =
-        [SettingKind.Alias, SettingKind.Trigger, SettingKind.Variable, SettingKind.Event, SettingKind.Function];
+        [SettingKind.Alias, SettingKind.Trigger, SettingKind.Variable, SettingKind.Event, SettingKind.Function,
+         SettingKind.Path, SettingKind.Macro, SettingKind.Button];
 
     private readonly IMudSession _session;
     private readonly Func<bool> _save;
@@ -221,7 +222,8 @@ internal sealed class SettingsEditorView : UserControl
         {
             Trigger => "Pattern",
             EventSetting => "Event",
-            AzMud.Core.Model.MenuItem => "Caption",
+            AzMud.Core.Model.MenuItem or AzMud.Core.Model.Button => "Caption",
+            Macro => "Key (e.g. F1, CTRL-A, ALT-F2, KEY_PAD8)",
             _ => "Name",
         };
         _name.Text = item switch
@@ -229,12 +231,19 @@ internal sealed class SettingsEditorView : UserControl
             Trigger t => t.Pattern,
             EventSetting e => e.EventName,
             AzMud.Core.Model.MenuItem m => m.Caption,
+            AzMud.Core.Model.Button b => b.Caption,
             _ => item.Name,
         };
         _regex.IsVisible = item is Trigger;
         _regex.IsChecked = item is Trigger { PatternType: TriggerPatternType.Regex };
-        _valueLabel.IsVisible = _value.IsVisible = item is Variable;
-        _value.Text = (item as Variable)?.Value ?? "";
+        _valueLabel.IsVisible = _value.IsVisible = item is Variable or PathSetting;
+        _valueLabel.Text = item is PathSetting ? "Speedwalk (e.g. 3n2e.s)" : "Value";
+        _value.Text = item switch
+        {
+            Variable v => v.Value,
+            PathSetting p => p.Speedwalk,
+            _ => "",
+        };
         var scripted = item as ScriptedSetting;
         _scriptLabel.IsVisible = _script.IsVisible = _language.IsVisible = scripted is not null;
         _script.Text = scripted?.Script ?? "";
@@ -266,11 +275,15 @@ internal sealed class SettingsEditorView : UserControl
             case AzMud.Core.Model.MenuItem m:
                 m.Caption = name;
                 break;
+            case AzMud.Core.Model.Button b:
+                b.Caption = name;
+                break;
             default:
                 item.Name = name;
                 break;
         }
         if (item is Variable variable) variable.Value = _value.Text ?? "";
+        if (item is PathSetting path) path.Speedwalk = (_value.Text ?? "").Trim();
         if (item is ScriptedSetting scripted)
         {
             scripted.Script = (_script.Text ?? "").ReplaceLineEndings("\n");
@@ -314,6 +327,9 @@ internal sealed class SettingsEditorView : UserControl
         SettingKind.Variable => new Variable(),
         SettingKind.Event => new EventSetting(),
         SettingKind.Function => new FunctionSetting(),
+        SettingKind.Path => new PathSetting(),
+        SettingKind.Macro => new Macro(),
+        SettingKind.Button => new AzMud.Core.Model.Button(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not created in the touch editor."),
     };
 
@@ -324,6 +340,9 @@ internal sealed class SettingsEditorView : UserControl
         Variable => "A variable holds a value scripts use as @name.",
         EventSetting => "An event runs its script when the event is raised: onConnect, onLoad, gmcp.Char.Vitals, or your own #RAISE name.",
         FunctionSetting => "A function returns a value with #RETURN and is called as @name(…).",
+        PathSetting => "A path is a named speedwalk: type .name (or #PATH name) to walk it. 3n2e.s means north three times, east twice, south once.",
+        Macro => "A macro runs its script when its key is pressed on a hardware keyboard: F1, CTRL-A, ALT-F2, KEY_PAD8…",
+        AzMud.Core.Model.Button => "A button runs its script when it is clicked; the caption is the text on it.",
         _ => "",
     };
 
@@ -352,6 +371,8 @@ internal sealed class SettingsEditorView : UserControl
         Trigger t => t.Pattern.Length > 0 ? t.Pattern : t.Name,
         EventSetting e => e.EventName,
         Variable v => $"{v.Name} = {v.Value.ReplaceLineEndings(" ")}",
+        PathSetting p => $"{p.Name} = {p.Speedwalk}",
+        AzMud.Core.Model.Button b => b.Caption.Length > 0 ? b.Caption : b.Name,
         AzMud.Core.Model.MenuItem m => m.Caption.Length > 0 ? m.Caption : m.Name,
         _ => item.Name,
     };

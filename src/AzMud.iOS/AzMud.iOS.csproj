@@ -22,16 +22,22 @@
   </ItemGroup>
 
   <!--
-    KeraLua's iOS Lua library (liblua54.framework) is built for devices only, so the simulator cannot link it. NuGet
-    restores once for all builds (before the simulator or device is known), so the package's own copy is always left out
-    and device builds add it back here. The simulator runs without Lua (MobileScripting.LuaAvailable, set in
+    KeraLua's iOS assembly (lib/net9.0-ios11.0/KeraLua.dll) carries its Lua library, liblua54.framework, built for
+    devices only, so the simulator cannot link it. NuGet restores once for all builds (before the simulator or device is
+    known), so this project takes none of the package's assets and picks the assembly itself: the iOS one for devices,
+    the plain one (no native library) for the simulator, which runs without Lua (MobileScripting.LuaAvailable, set in
     AppDelegate). Keep the version in step with AzMud.Lua.csproj.
   -->
+  <PropertyGroup>
+    <KeraLuaVersion>1.4.9</KeraLuaVersion>
+    <KeraLuaLib Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator'))">net8.0</KeraLuaLib>
+    <KeraLuaLib Condition="'$(KeraLuaLib)' == ''">net9.0-ios11.0</KeraLuaLib>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="KeraLua" Version="1.4.9" ExcludeAssets="native" />
-  </ItemGroup>
-  <ItemGroup Condition="!$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator'))">
-    <NativeReference Include="$(NuGetPackageRoot)keralua/1.4.9/runtimes/ios/native/liblua54.framework" Kind="Framework" />
+    <PackageReference Include="KeraLua" Version="$(KeraLuaVersion)" ExcludeAssets="all" />
+    <Reference Include="KeraLua">
+      <HintPath>$(NuGetPackageRoot)keralua/$(KeraLuaVersion)/lib/$(KeraLuaLib)/KeraLua.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

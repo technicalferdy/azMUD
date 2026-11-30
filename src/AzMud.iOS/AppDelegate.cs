@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.iOS;
 using AzMud.Mobile;
+using AzMud.Mobile.Sessions;
 using Foundation;
+using ObjCRuntime;
 
 namespace AzMud.iOS;
 
@@ -9,6 +11,10 @@ namespace AzMud.iOS;
 [Register("AppDelegate")]
 public partial class AppDelegate : AvaloniaAppDelegate<MobileApp>
 {
-    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder) =>
-        base.CustomizeAppBuilder(builder).WithInterFont();
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        // The simulator build has no Lua library (see AzMud.iOS.csproj).
+        MobileScripting.LuaAvailable = Runtime.Arch != Arch.SIMULATOR;
+        return base.CustomizeAppBuilder(builder).WithInterFont();
+    }
 }

@@ -10,9 +10,15 @@ namespace AzMud.Mobile.Sessions;
 /// processor and trigger patterns) and Lua, whose <c>zs</c> object reaches zScript through a <see cref="ZScriptBridge"/>.
 /// Files go to <c>&lt;data&gt;/sessions/&lt;name&gt;/</c> (<c>scripts/</c> for Lua modules, <c>data/</c> for zScript).
 /// </summary>
-internal sealed class MobileScripting : IDisposable
+public sealed class MobileScripting : IDisposable
 {
     private bool _disposed;
+
+    /// <summary>
+    /// Whether Lua can run here. The iOS app turns it off in the simulator: KeraLua's iOS library is built for devices only,
+    /// so the simulator build leaves it out (see AzMud.iOS.csproj). zScript works everywhere.
+    /// </summary>
+    public static bool LuaAvailable { get; set; } = true;
 
     public MobileScripting(ClientSession session, string dataRoot)
     {
@@ -21,10 +27,14 @@ internal sealed class MobileScripting : IDisposable
         var scripts = Directory.CreateDirectory(Path.Combine(Folder, "scripts")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(Folder, "data")).FullName;
         ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = data, GlobalsFile = Path.Combine(dataRoot, "globals.ini") });
-        Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = scripts }) { Bridge = new ZScriptBridge(ZScript) };
         // zScript first: it becomes the command processor and the pattern compiler.
         session.RegisterEngine(ZScript);
-        session.RegisterEngine(Lua);
+        if (LuaAvailable)
+        {
+            Lua = new LuaScriptEngine(new LuaEngineOptions { ScriptsDirectory = scripts }) { Bridge = new ZScriptBridge(ZScript) };
+            session.RegisterEngine(Lua);
+        }
+        else session.Post(() => session.Echo("Lua is not available in the iOS simulator (zScript is); it works on a real iPhone or iPad."));
     }
 
     public ClientSession Session { get; }
@@ -34,7 +44,8 @@ internal sealed class MobileScripting : IDisposable
 
     public ZScriptEngine ZScript { get; }
 
-    public LuaScriptEngine Lua { get; }
+    /// <summary>The Lua engine, or null where Lua cannot run (<see cref="LuaAvailable"/>).</summary>
+    public LuaScriptEngine? Lua { get; }
 
     private static string SafeName(string name)
     {
@@ -49,6 +60,6 @@ internal sealed class MobileScripting : IDisposable
         if (_disposed) return;
         _disposed = true;
         Session.AbortScripts();
-        Lua.Dispose();
+        Lua?.Dispose();
     }
 }

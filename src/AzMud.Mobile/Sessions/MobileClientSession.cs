@@ -18,7 +18,7 @@ internal sealed class MobileClientSession : IMudSession
     private readonly MobileScripting _scripting;
     private bool _loaded;
 
-    public MobileClientSession(ClientSession session, MobileScripting scripting)
+    internal MobileClientSession(ClientSession session, MobileScripting scripting)
     {
         _session = session;
         _scripting = scripting;

@@ -21,6 +21,14 @@
     <PackageReference Include="Avalonia.iOS" Version="12.1.3" />
   </ItemGroup>
 
+  <!--
+    KeraLua's iOS Lua library (liblua54.framework) is built for devices only, so the simulator cannot link it. Simulator
+    builds leave it out and run without Lua (MobileScripting.LuaAvailable, set in AppDelegate); device builds keep it.
+  -->
+  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator'))">
+    <PackageReference Include="KeraLua" Version="1.4.9" ExcludeAssets="native" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Mobile\AzMud.Mobile.csproj" />
   </ItemGroup>

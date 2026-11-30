@@ -412,6 +412,7 @@ internal sealed class SessionView : UserControl
                 Item("Functions…", () => OpenEditor(SettingKind.Function)),
                 new Separator(),
                 Item("Import Settings…", ImportSettings),
+                Item("Remove All Packages…", RemoveAllPackages),
                 Item("Export as cMUD XML…", () => Export(false)),
                 Item("Export as cMUD Package…", () => Export(true)),
                 new Separator(),
@@ -625,6 +626,9 @@ internal sealed class SessionView : UserControl
                     ? "Saved as the default layout: sessions without a layout of their own start with it."
                     : "The layout could not be saved.");
             }));
+            flyout.Items.Add(new Separator());
+            flyout.Items.Add(Command("Export Layout to File…", ExportLayoutToFile));
+            flyout.Items.Add(Command("Import Layout from File…", ImportLayoutFromFile));
             flyout.Items.Add(Command("Reset Layout", ResetLayout));
         };
         flyout.Items.Add(new MenuItem { Header = "…" });
@@ -721,6 +725,144 @@ internal sealed class SessionView : UserControl
             Note($"Loaded {(name.StartsWith("the ", StringComparison.Ordinal) ? name : $"the layout \"{name}\"")}.");
         }
         else Note($"The layout {name} could not be loaded.");
+    }
+
+    // ------------------------------------------------------------------ layouts as files
+
+    /// <summary>Windows › Export Layout to File…: the arrangement as a layout file (the desktop's format), anywhere.</summary>
+    private async void ExportLayoutToFile()
+    {
+        try
+        {
+            if (TopLevel.GetTopLevel(this) is not { } top) return;
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export Layout",
+                SuggestedFileName = $"{MobileProfileStore.SafeName(Session.Profile.Name)} layout.json",
+                DefaultExtension = "json",
+                ShowOverwritePrompt = true,
+                FileTypeChoices = [new FilePickerFileType("azMUD layout") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"], MimeTypes = ["application/json"] }],
+            });
+            if (file is null) return;
+            var state = _dock.Capture();
+            state.Name ??= Session.Profile.Name;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(LayoutSerializer.Serialize(state));
+            await using (var stream = await file.OpenWriteAsync())
+            {
+                stream.SetLength(0);
+                await stream.WriteAsync(bytes);
+            }
+            Note($"Layout exported to {file.Name}.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Note($"The layout could not be exported: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Windows › Import Layout from File…: a layout file (this app's or the desktop's layout.json) becomes the session's
+    /// arrangement; panes it names that the session does not have yet are made empty, those the iPad lacks are left out.
+    /// </summary>
+    private async void ImportLayoutFromFile()
+    {
+        try
+        {
+            if (TopLevel.GetTopLevel(this) is not { } top) return;
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import Layout",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("azMUD layout") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"], MimeTypes = ["application/json"] },
+                    FilePickerFileTypes.All,
+                ],
+            });
+            if (files.Count == 0) return;
+            string json;
+            await using (var stream = await files[0].OpenReadAsync())
+            using (var reader = new StreamReader(stream))
+                json = await reader.ReadToEndAsync();
+            if (LayoutSerializer.Deserialize(json) is { } state && _dock.Restore(state))
+            {
+                _closedByUser.Clear();
+                SaveLayout();
+                Note($"Layout imported from {files[0].Name}.");
+            }
+            else Note($"{files[0].Name} is not an azMUD layout (or has nothing this session can show).");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Note($"The layout could not be imported: {ex.Message}");
+        }
+    }
+
+    // ------------------------------------------------------------------ packages
+
+    /// <summary>
+    /// More › Remove All Packages…: every setting of the session (its classes and everything in them, the imported cMUD
+    /// data with them) goes, after asking; the connection, preferences and layout stay. Export first to keep a copy.
+    /// </summary>
+    private void RemoveAllPackages()
+    {
+        var root = Session.Profile.Root;
+        var count = root.Descendants().Count(s => s is not ClassFolder);
+        var classes = root.Descendants().Count(s => s is ClassFolder);
+        if (count == 0 && classes == 0)
+        {
+            Note("This session has no settings to remove.");
+            return;
+        }
+        Confirm("Remove All Packages",
+            $"This removes all {count} setting{(count == 1 ? "" : "s")} and {classes} class{(classes == 1 ? "" : "es")} of {Session.Profile.Name}. " +
+            "The connection, preferences and layout stay. It cannot be undone: More › Export first to keep a copy.",
+            "Remove All", () =>
+            {
+                foreach (var item in root.Children.ToList()) root.Remove(item);
+                AzMud.Import.Cmud.CmudProfileDataExtensions.SetCmudData(Session.Profile, new AzMud.Import.Cmud.CmudProfileData());
+                Session.NotifySettingsChanged();
+                _main.Save(Session.Profile);
+                _editor?.Refresh();
+                Note($"Removed {count} setting{(count == 1 ? "" : "s")} and {classes} class{(classes == 1 ? "" : "es")}.");
+            });
+    }
+
+    /// <summary>A yes-or-no question over the session; <paramref name="yes"/> runs only on the confirming button.</summary>
+    private void Confirm(string title, string message, string confirm, Action yes)
+    {
+        var ok = new Button { Content = confirm, Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
+        var panel = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 24, 0, 0),
+            MaxWidth = 460,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            BoxShadow = BoxShadows.Parse("0 8 24 0 #80000000"),
+            Child = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 },
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } },
+                },
+            },
+        };
+        ok.Click += (_, _) =>
+        {
+            _overlay.Children.Remove(panel);
+            yes();
+        };
+        cancel.Click += (_, _) => _overlay.Children.Remove(panel);
+        _overlay.Children.Add(panel);
     }
 
     /// <summary>A small question over the session (a name to save under): <paramref name="ok"/> gets the trimmed answer.</summary>

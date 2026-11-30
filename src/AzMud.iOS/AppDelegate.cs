@@ -15,6 +15,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<MobileApp>
     {
         // The simulator build has no Lua library (see AzMud.iOS.csproj).
         MobileScripting.LuaAvailable = Runtime.Arch != Arch.SIMULATOR;
+        KeepAlive.Platform = new SilentAudioKeepAlive();
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }
 }

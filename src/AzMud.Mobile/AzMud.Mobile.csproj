@@ -12,6 +12,10 @@
     <PackageReference Include="Avalonia" Version="12.1.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <!-- Docking, as the desktop app (keep the versions in step with AzMud.App.csproj). -->
+    <PackageReference Include="Dock.Avalonia" Version="12.1.0.6" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.1.0.6" />
+    <PackageReference Include="Dock.Model.Mvvm" Version="12.1.0.6" />
   </ItemGroup>
 
   <!--
@@ -27,6 +31,7 @@
     <Compile Include="..\AzMud.App\Session\AvaloniaScriptDispatcher.cs" Link="Shared\AvaloniaScriptDispatcher.cs" />
     <Compile Include="..\AzMud.App\Scripting\ZScriptBridge.cs" Link="Shared\ZScriptBridge.cs" />
     <Compile Include="..\AzMud.App\Controls\StyledTextBlock.cs" Link="Shared\StyledTextBlock.cs" />
+    <Compile Include="..\AzMud.App\Docking\LayoutState.cs" Link="Shared\LayoutState.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -19,6 +19,15 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<!--
+		Windows › Keep Connection Alive in Background plays silent audio so iOS does not suspend the app (and drop the MUD
+		connection). Fine for personal and TestFlight builds; App Store review rejects background audio used only to keep an
+		app running (guideline 2.5.4).
+	-->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<!-- A launch screen, so the app gets the whole screen rather than an old-style letterbox. -->
 	<key>UILaunchScreen</key>
 	<dict/>

@@ -12,17 +12,21 @@ using Avalonia.Threading;
 using AzMud.App.Session;
 using AzMud.Core.Model;
 using AzMud.Core.Text;
+using AzMud.App.Docking;
+using AzMud.Mobile.Docking;
 using AzMud.Mobile.Sessions;
+using DockControl = Dock.Avalonia.Controls.DockControl;
 using Button = Avalonia.Controls.Button;
 using MenuItem = Avalonia.Controls.MenuItem;
 
 namespace AzMud.Mobile.Views;
 
 /// <summary>
-/// One session, laid out like the desktop app: a toolbar (Sessions, the settings editors, view and connection buttons),
-/// the output with the command line and gauges below it, the named windows (#CAPTURE, #WINDOW, MXP &lt;DEST&gt;) as tabs
-/// on the right, and the status bar along the bottom. The package editor opens in the right-hand panel. On a narrow
-/// screen (an iPhone, or an iPad in Split View) the right-hand panel takes the whole screen instead.
+/// One session, laid out like the desktop app: a toolbar (Sessions, the settings editors, import and export, view and
+/// connection buttons), the status bar along the bottom, and between them a dock layout (<see cref="SessionDock"/>):
+/// the output with the command line in the centre and the panes around it (gauges, named windows from #CAPTURE,
+/// #WINDOW and MXP &lt;DEST&gt;, the package editor), which can be dragged to other docks or into each other's tabs,
+/// resized and closed. Toolbar › Windows shows and hides them. The layout is saved with the session.
 /// </summary>
 internal sealed class SessionView : UserControl
 {
@@ -37,20 +41,19 @@ internal sealed class SessionView : UserControl
     private readonly Control _quickRow;
     private readonly WrapPanel _gauges = new() { Margin = new Thickness(8, 0, 8, 4) };
     private readonly Dictionary<string, (ProgressBar Bar, TextBlock Caption, TextBlock Percent)> _gaugeViews = new(StringComparer.OrdinalIgnoreCase);
-    private readonly TabControl _windows = new() { TabStripPlacement = Dock.Bottom };
-    private readonly Dictionary<string, (TabItem Tab, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Text)> _statusItems = [];
     private readonly TextBlock _connection, _statusText, _status;
     private readonly Ellipse _connectionDot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 6, 0) };
     private readonly ToolButton _connectButton;
-    private readonly Grid _body;
-    private readonly ContentControl _side = new();
-    private readonly GridSplitter _splitter;
+    private readonly SessionDock _dock;
+    private readonly DockControl _dockControl;
+    private readonly GaugesPane _gaugesPane;
+    private readonly HashSet<string> _closedByUser = new(StringComparer.Ordinal);
     private readonly DockPanel _root;
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
-    private bool _editorOpen, _windowsOpen = true;
-    private double _sideWidth = 420;
+    private EditorPane? _editorPane;
     private int _historyIndex;
     private bool _password;
     private int _columns, _rows;
@@ -84,7 +87,7 @@ internal sealed class SessionView : UserControl
                 new ToolButton("⇩", "Import", ImportSettings),
                 ExportButton(),
                 Divider(),
-                new ToolButton("▥", "Windows", ToggleWindows),
+                WindowsButton(),
                 new ToolButton("✥", "Moves", ToggleQuickRow),
                 new ToolButton("A−", "Smaller", () => ChangeTextSize(-1)),
                 new ToolButton("A+", "Larger", () => ChangeTextSize(+1)),
@@ -100,7 +103,7 @@ internal sealed class SessionView : UserControl
             Margin = new Thickness(12, 0), TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var toolbarRow = new DockPanel();
-        DockPanel.SetDock(title, Dock.Right);
+        DockPanel.SetDock(title, Avalonia.Controls.Dock.Right);
         toolbarRow.Children.Add(title);
         toolbarRow.Children.Add(new ScrollViewer
         {
@@ -134,38 +137,38 @@ internal sealed class SessionView : UserControl
         var sendButton = new Button { Content = "Send", Margin = new Thickness(6, 0, 0, 0) };
         sendButton.Click += (_, _) => SubmitInput();
         var inputRow = new DockPanel { Margin = new Thickness(8, 6, 8, 6) };
-        DockPanel.SetDock(sendButton, Dock.Right);
+        DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
         inputRow.Children.Add(sendButton);
         inputRow.Children.Add(_input);
 
-        // ---- the output column: output, movement buttons, command line, gauges
+        // ---- the output pane: output, movement buttons, command line
         var mainColumn = new DockPanel();
-        DockPanel.SetDock(_gauges, Dock.Bottom);
-        DockPanel.SetDock(inputRow, Dock.Bottom);
-        DockPanel.SetDock(_quickRow, Dock.Bottom);
-        mainColumn.Children.Add(_gauges);
+        DockPanel.SetDock(inputRow, Avalonia.Controls.Dock.Bottom);
+        DockPanel.SetDock(_quickRow, Avalonia.Controls.Dock.Bottom);
         mainColumn.Children.Add(inputRow);
         mainColumn.Children.Add(_quickRow);
         mainColumn.Children.Add(_output);
 
-        // ---- body: output column | splitter | right-hand panel (windows or package editor)
-        _splitter = new GridSplitter { Width = 6, ResizeDirection = GridResizeDirection.Columns, Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2E)) };
-        _body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,0") };
-        Grid.SetColumn(mainColumn, 0);
-        Grid.SetColumn(_splitter, 1);
-        Grid.SetColumn(_side, 2);
-        _body.Children.Add(mainColumn);
-        _body.Children.Add(_splitter);
-        _body.Children.Add(_side);
+        // ---- the dock layout: the output in the centre, the panes around it
+        _dock = new SessionDock(new OutputPane(mainColumn)) { Resolve = MakePane };
+        _gaugesPane = new GaugesPane(new ScrollViewer { Content = _gauges });
+        _dock.Register(_gaugesPane);
+        _dock.Factory.DockableClosed += (_, e) =>
+        {
+            if (e.Dockable is Pane pane) _closedByUser.Add(pane.Id);
+        };
+        _dockControl = new DockControl { InitializeLayout = false, InitializeFactory = false, Factory = _dock.Factory, Layout = _dock.Root };
+        _dock.RootChanged += () => _dockControl.Layout = _dock.Root;
+        RestoreLayout();
 
         // ---- status bar
         _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         _statusText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(16, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 };
         var statusRow = new DockPanel { Margin = new Thickness(10, 4) };
-        DockPanel.SetDock(_connectionDot, Dock.Left);
-        DockPanel.SetDock(_connection, Dock.Left);
-        DockPanel.SetDock(_status, Dock.Right);
+        DockPanel.SetDock(_connectionDot, Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(_connection, Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(_status, Avalonia.Controls.Dock.Right);
         statusRow.Children.Add(_connectionDot);
         statusRow.Children.Add(_connection);
         statusRow.Children.Add(_status);
@@ -173,15 +176,14 @@ internal sealed class SessionView : UserControl
         var statusBar = new Border { Child = statusRow, Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2E)) };
 
         _root = new DockPanel();
-        DockPanel.SetDock(toolbarBorder, Dock.Top);
-        DockPanel.SetDock(statusBar, Dock.Bottom);
+        DockPanel.SetDock(toolbarBorder, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         _root.Children.Add(toolbarBorder);
         _root.Children.Add(statusBar);
-        _root.Children.Add(_body);
+        _root.Children.Add(_dockControl);
         Content = _root;
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
-        SizeChanged += (_, _) => LayoutPanels();
 
         // Session events can come from any thread (the demo raises them on its own); handle them in order on the UI thread.
         session.LineAdded += (_, line) => Ui(() => _output.AddLine(line));
@@ -215,7 +217,6 @@ internal sealed class SessionView : UserControl
             ui.SaveRequested += () => _main.Save(Session.Profile);
         }
         UpdateConnection();
-        LayoutPanels();
     }
 
     public IMudSession Session { get; }
@@ -253,17 +254,15 @@ internal sealed class SessionView : UserControl
 
     private void OpenEditor(SettingKind? kind)
     {
-        _editor ??= new SettingsEditorView(Session, () => _main.Save(Session.Profile), CloseEditor);
+        if (_editor is null)
+        {
+            _editor = new SettingsEditorView(Session, () => _main.Save(Session.Profile), () => { if (_editorPane is not null) _dock.Hide(_editorPane); });
+            _editorPane = new EditorPane(_editor);
+            _dock.Register(_editorPane);
+        }
         _editor.ShowKind(kind);
         _editor.Refresh();
-        _editorOpen = true;
-        LayoutPanels();
-    }
-
-    private void CloseEditor()
-    {
-        _editorOpen = false;
-        LayoutPanels();
+        _dock.Show(_editorPane!);
     }
 
     // File › Import Settings / Export Settings, through the system's file picker.
@@ -299,11 +298,103 @@ internal sealed class SessionView : UserControl
         _status.Text = text;
     }
 
-    private void ToggleWindows()
+    /// <summary>Toolbar › Windows: each pane with a check mark (shown or not), keep-alive, and Reset Layout.</summary>
+    private Control WindowsButton()
     {
-        if (_editorOpen) _editorOpen = false;
-        else _windowsOpen = !_windowsOpen;
-        LayoutPanels();
+        var flyout = new MenuFlyout();
+        flyout.Opening += (_, _) =>
+        {
+            flyout.Items.Clear();
+            foreach (var pane in _dock.Panes)
+            {
+                var shown = _dock.IsShown(pane);
+                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = shown };
+                item.Click += (_, _) =>
+                {
+                    if (shown) _dock.Hide(pane);
+                    else
+                    {
+                        _closedByUser.Remove(pane.Id);
+                        _dock.Show(pane, pane is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
+                    }
+                };
+                flyout.Items.Add(item);
+            }
+            if (flyout.Items.Count == 0) flyout.Items.Add(new MenuItem { Header = "No windows yet", IsEnabled = false });
+            flyout.Items.Add(new Separator());
+            if (KeepAlive.Platform is not null)
+            {
+                var keepAlive = new MenuItem
+                {
+                    Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox, IsChecked = KeepAlive.Enabled,
+                };
+                keepAlive.Click += (_, _) => KeepAlive.Enabled = !KeepAlive.Enabled;
+                flyout.Items.Add(keepAlive);
+            }
+            var reset = new MenuItem { Header = "Reset Layout" };
+            reset.Click += (_, _) => ResetLayout();
+            flyout.Items.Add(reset);
+        };
+        flyout.Items.Add(new MenuItem { Header = "…" });
+        return new ToolButton("▥", "Windows", static () => { }) { Flyout = flyout };
+    }
+
+    /// <summary>A pane named by a saved layout that has not been made yet: a named window gets its (empty) window.</summary>
+    private Pane? MakePane(LayoutItem item)
+    {
+        if (!item.Id.StartsWith(PaneIds.WindowPrefix, StringComparison.Ordinal)) return null;
+        var name = item.Name ?? item.Id[PaneIds.WindowPrefix.Length..];
+        return EnsureWindow(name).Pane;
+    }
+
+    /// <summary>The iPad's own layout of the session, else the desktop's (its folder copied from the Mac), else the default.</summary>
+    private void RestoreLayout()
+    {
+        var store = _main.Store;
+        foreach (var file in new[] { store.LayoutFile(Session.Profile), store.DesktopLayoutFile(Session.Profile) })
+        {
+            try
+            {
+                if (File.Exists(file) && LayoutSerializer.Deserialize(File.ReadAllText(file)) is { } state && _dock.Restore(state)) return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.WriteLine($"azMUD: could not read the layout {file}: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Saves the layout (with the session: going back to the list, closing it).</summary>
+    public void SaveLayout()
+    {
+        var file = _main.Store.LayoutFile(Session.Profile);
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, LayoutSerializer.Serialize(_dock.Capture()));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"azMUD: could not save the layout {file}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Windows › Reset Layout: the output alone, then the gauges below it and the windows on the right.</summary>
+    private void ResetLayout()
+    {
+        _closedByUser.Clear();
+        _dock.Restore(new LayoutState
+        {
+            Root = new LayoutNode
+            {
+                Type = LayoutNode.SplitType,
+                Id = SessionDock.MainId,
+                Orientation = "horizontal",
+                Children = [new LayoutNode { Type = LayoutNode.DocumentsType, Id = SessionDock.DocumentsId }],
+            },
+        });
+        if (_gaugeViews.Count > 0) _dock.Show(_gaugesPane, SessionDock.BottomId);
+        foreach (var (pane, _) in _windowViews.Values) _dock.Show(pane);
     }
 
     private void ToggleQuickRow() => _quickRow.IsVisible = !_quickRow.IsVisible;
@@ -314,58 +405,30 @@ internal sealed class SessionView : UserControl
         foreach (var (_, view) in _windowViews.Values) view.TextSize = _output.TextSize;
     }
 
-    /// <summary>
-    /// The right-hand panel: the package editor while it is open, else the named windows (when there are any and they are
-    /// shown). Wide screens show it beside the output; narrow ones show it instead of the output.
-    /// </summary>
-    private void LayoutPanels()
-    {
-        Control? side = _editorOpen ? _editor : _windowsOpen && _windowViews.Count > 0 ? _windows : null;
-        var columns = _body.ColumnDefinitions;
-        if (_side.Content is not null && columns[2].ActualWidth > 100 && Bounds.Width >= WideLayout) _sideWidth = columns[2].ActualWidth;
-        _side.Content = side;
-        if (side is null)
-        {
-            columns[0].Width = GridLength.Star;
-            columns[2].Width = new GridLength(0);
-            _splitter.IsVisible = false;
-        }
-        else if (Bounds.Width >= WideLayout || Bounds.Width == 0)
-        {
-            columns[0].Width = GridLength.Star;
-            columns[2].Width = new GridLength(Math.Min(_sideWidth, Math.Max(300, Bounds.Width * 0.6)));
-            _splitter.IsVisible = true;
-        }
-        else
-        {
-            columns[0].Width = new GridLength(0);
-            columns[2].Width = GridLength.Star;
-            _splitter.IsVisible = false;
-        }
-    }
-
     // ------------------------------------------------------------------ named windows, status bar, gauges
+
+    private (WindowPane Pane, OutputView View) EnsureWindow(string name)
+    {
+        if (_windowViews.TryGetValue(name, out var window)) return window;
+        var view = new OutputView(_linkCommand) { TextSize = _output.TextSize };
+        var pane = new WindowPane(name, view);
+        _dock.Register(pane);
+        window = (pane, view);
+        _windowViews[name] = window;
+        return window;
+    }
 
     private void WindowLine(string name, StyledLine? line)
     {
-        if (!_windowViews.TryGetValue(name, out var window))
-        {
-            var view = new OutputView(_linkCommand) { TextSize = _output.TextSize };
-            var tab = new TabItem { Header = name, Content = view, FontSize = 14 };
-            _windows.Items.Add(tab);
-            window = (tab, view);
-            _windowViews[name] = window;
-            if (_windows.SelectedItem is null) _windows.SelectedItem = tab;
-            LayoutPanels();
-        }
+        var window = EnsureWindow(name);
+        // A window opens on the right the first time it gets text, unless the layout has it or the user closed it.
+        if (!_dock.IsShown(window.Pane) && !_closedByUser.Contains(window.Pane.Id)) _dock.Show(window.Pane);
         if (line is not null) window.View.AddLine(line);
     }
 
     private void CloseWindow(string name)
     {
-        if (!_windowViews.Remove(name, out var window)) return;
-        _windows.Items.Remove(window.Tab);
-        LayoutPanels();
+        if (_windowViews.TryGetValue(name, out var window)) _dock.Hide(window.Pane);
     }
 
     private void SetStatusItem(string id, string text)
@@ -390,6 +453,7 @@ internal sealed class SessionView : UserControl
             _gauges.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2), Children = { label, bar, percent } });
             gauge = (bar, label, percent);
             _gaugeViews[id] = gauge;
+            if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
         }
         gauge.Caption.Text = caption.Length > 0 ? caption : id;
         gauge.Bar.Maximum = max > 0 ? max : 100;

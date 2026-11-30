@@ -69,6 +69,7 @@ public sealed class MainView : UserControl
 
     internal void ShowList()
     {
+        if (Content is SessionView current) current.SaveLayout();
         _list.Refresh();
         Content = _list;
     }
@@ -92,6 +93,7 @@ public sealed class MainView : UserControl
     internal void Close(SessionView view)
     {
         Save(view.Session.Profile);
+        view.SaveLayout();
         _open.Remove(view);
         view.Session.Dispose();
         ShowList();

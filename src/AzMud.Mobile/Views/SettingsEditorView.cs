@@ -68,8 +68,8 @@ internal sealed class SettingsEditorView : UserControl
         var done = new Button { Content = "Done" };
         done.Click += (_, _) => close();
         var header = new DockPanel { Margin = new Thickness(10, 8) };
-        DockPanel.SetDock(done, Dock.Right);
-        DockPanel.SetDock(newButton, Dock.Right);
+        DockPanel.SetDock(done, Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(newButton, Avalonia.Controls.Dock.Right);
         header.Children.Add(done);
         header.Children.Add(newButton);
         header.Children.Add(new TextBlock
@@ -84,7 +84,7 @@ internal sealed class SettingsEditorView : UserControl
         NoAutoCorrect(_search);
         _search.TextChanged += (_, _) => Refresh();
         var filterRow = new DockPanel { Margin = new Thickness(10, 0, 10, 6) };
-        DockPanel.SetDock(_filter, Dock.Left);
+        DockPanel.SetDock(_filter, Avalonia.Controls.Dock.Left);
         filterRow.Children.Add(_filter);
         filterRow.Children.Add(_search);
 
@@ -128,7 +128,7 @@ internal sealed class SettingsEditorView : UserControl
         _delete.Click += (_, _) => Delete();
         _message = new TextBlock { Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
         var scriptRow = new DockPanel();
-        DockPanel.SetDock(_language, Dock.Right);
+        DockPanel.SetDock(_language, Avalonia.Controls.Dock.Right);
         scriptRow.Children.Add(_language);
         scriptRow.Children.Add(_scriptLabel);
         _editor = new StackPanel

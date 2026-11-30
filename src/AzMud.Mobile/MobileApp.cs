@@ -2,9 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using AzMud.App.Session;
+using AzMud.Mobile.Docking;
 using AzMud.Mobile.Sessions;
 using AzMud.Mobile.Views;
 
@@ -18,7 +18,8 @@ public sealed class MobileApp : Application
 {
     public override void Initialize()
     {
-        Styles.Add(new FluentTheme());
+        Styles.Add(new MobileStyles());
+        DataTemplates.Add(new PaneViewLocator());
         RequestedThemeVariant = ThemeVariant.Dark;
     }
 
@@ -26,6 +27,7 @@ public sealed class MobileApp : Application
     {
         // Sessions run their scripts on the UI thread, as in the desktop app (see AvaloniaScriptDispatcher).
         AvaloniaScriptDispatcher.UiDispatcher = Dispatcher.UIThread;
+        KeepAlive.RestoreChoice();
         var main = new MainView(new MobileSessionFactory(new MobileProfileStore(MobilePaths.Home)));
         switch (ApplicationLifetime)
         {

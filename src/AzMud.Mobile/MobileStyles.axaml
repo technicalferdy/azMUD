@@ -1,0 +1,7 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AzMud.Mobile.MobileStyles">
+  <!-- The app's themes: Fluent, and Dock's for the panes (as the desktop app's App.axaml). -->
+  <FluentTheme />
+  <DockFluentTheme />
+</Styles>

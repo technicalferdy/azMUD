@@ -20,6 +20,12 @@ public sealed class MobileProfileStore(string dataRoot)
     /// <summary>The session folder of <paramref name="profile"/>: Lua scripts, zScript data and the saved profile.</summary>
     public string FolderOf(Profile profile) => Path.Combine(SessionsDirectory, SafeName(profile.Name));
 
+    /// <summary>The iPad's layout of the session (the desktop app's <c>layout.json</c> is left as it is).</summary>
+    public string LayoutFile(Profile profile) => Path.Combine(FolderOf(profile), "layout.ipad.json");
+
+    /// <summary>The desktop app's layout of the session, when its folder came from the desktop: the iPad starts from it.</summary>
+    public string DesktopLayoutFile(Profile profile) => Path.Combine(FolderOf(profile), "layout.json");
+
     public bool IsSaved(Profile profile) => File.Exists(Path.Combine(FolderOf(profile), ProfileFileName));
 
     /// <summary>A session name no saved session has yet (<c>Name</c>, <c>Name (2)</c>…).</summary>

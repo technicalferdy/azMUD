@@ -34,6 +34,9 @@ public sealed class MobileClientUi : IClientUi
 
     public event Action? SaveRequested;
 
+    /// <summary>#WRAP: on or off, and the column (0: the window's width).</summary>
+    public event Action<bool, int>? WordWrap;
+
     public void WindowText(string window, StyledLine? line)
     {
         _windows.Add(window);
@@ -60,4 +63,6 @@ public sealed class MobileClientUi : IClientUi
     public void OpenUrl(string url) => UrlRequested?.Invoke(url);
 
     public void SaveSettings() => SaveRequested?.Invoke();
+
+    public void SetWordWrap(bool enabled, int column) => WordWrap?.Invoke(enabled, column);
 }

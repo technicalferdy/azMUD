@@ -81,6 +81,14 @@ internal sealed class MobileClientSession : IMudSession
 
     public void AbortScripts() => _session.AbortScripts();
 
+    /// <summary>cMUD's anti-spam (Prefs): <see cref="AzMud.Client.ClientSessionOptions.SpamLimit"/> and the rest.</summary>
+    public void SetAntiSpam(int limit, int minLength, string command)
+    {
+        _session.Options.SpamLimit = limit;
+        _session.Options.SpamMinLength = minLength;
+        _session.Options.SpamCommand = command;
+    }
+
     /// <summary>
     /// A tapped output link: MXP send links run their first command, other text is sent as a command. Returns the URL to
     /// open instead, for MXP &lt;A&gt; links (as ClientMudSession.ActivateLink).

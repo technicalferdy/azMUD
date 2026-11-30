@@ -4,4 +4,56 @@
   <!-- The app's themes: Fluent, and Dock's for the panes (as the desktop app's App.axaml). -->
   <FluentTheme />
   <DockFluentTheme />
+
+  <!-- Toolbar buttons: an icon over a short label, flat until touched, with room for a finger. -->
+  <Style Selector="Button.toolbar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinWidth" Value="62" />
+    <Setter Property="MinHeight" Value="50" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.toolbar PathIcon">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+  </Style>
+  <Style Selector="Button.toolbar TextBlock.label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Margin" Value="0,3,0,0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+  <Style Selector="Button.toolbar TextBlock.glyph">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Menus: items a finger can hit, with some air around them. -->
+  <Style Selector="MenuFlyoutPresenter">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="MinWidth" Value="260" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem">
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter Separator">
+    <Setter Property="Margin" Value="8,4" />
+  </Style>
+
+  <!-- Preferences: section headings. -->
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Opacity" Value="0.6" />
+    <Setter Property="Margin" Value="0,16,0,2" />
+  </Style>
 </Styles>

@@ -1,0 +1,29 @@
+using Avalonia.Media;
+
+namespace AzMud.Mobile.Views;
+
+/// <summary>
+/// The toolbar's icons: single-colour silhouettes on a 24×24 grid, drawn with the button's foreground. Sessions, Settings,
+/// Triggers, Prefs and the power symbol are the desktop app's (AzMud.App/Styles/ToolbarIcons.axaml); the others are
+/// drawn in the same style.
+/// </summary>
+internal static class Icons
+{
+    public static readonly Geometry Sessions = Parse("M2,6.5 A2,2 0 0 1 4,4.5 H9 L11,6.5 H20 A2,2 0 0 1 22,8.5 V17.5 A2,2 0 0 1 20,19.5 H4 A2,2 0 0 1 2,17.5 Z");
+
+    public static readonly Geometry Settings = Parse("F0 M19.32,9.97 L21.87,10.39 L21.87,13.61 L19.32,14.03 L18.61,15.75 L20.12,17.84 L17.84,20.12 L15.75,18.61 L14.03,19.32 L13.61,21.87 L10.39,21.87 L9.97,19.32 L8.25,18.61 L6.16,20.12 L3.88,17.84 L5.39,15.75 L4.68,14.03 L2.13,13.61 L2.13,10.39 L4.68,9.97 L5.39,8.25 L3.88,6.16 L6.16,3.88 L8.25,5.39 L9.97,4.68 L10.39,2.13 L13.61,2.13 L14.03,4.68 L15.75,5.39 L17.84,3.88 L20.12,6.16 L18.61,8.25 Z M12,8.6 A3.4,3.4 0 1 0 12,15.4 A3.4,3.4 0 1 0 12,8.6 Z");
+
+    public static readonly Geometry Triggers = Parse("M14,1.5 L4.5,13.5 H11 L9.5,22.5 L19.5,9.5 H13 Z");
+
+    public static readonly Geometry Prefs = Parse("M3,5.2 H21 V6.8 H3 Z M3,11.2 H21 V12.8 H3 Z M3,17.2 H21 V18.8 H3 Z M5.6,6 A2.4,2.4 0 1 0 10.4,6 A2.4,2.4 0 1 0 5.6,6 Z M13.6,12 A2.4,2.4 0 1 0 18.4,12 A2.4,2.4 0 1 0 13.6,12 Z M8.6,18 A2.4,2.4 0 1 0 13.4,18 A2.4,2.4 0 1 0 8.6,18 Z");
+
+    public static readonly Geometry Power = Parse("M16.25,5.64 A8.5,8.5 0 1 1 7.75,5.64 L8.75,7.37 A6.5,6.5 0 1 0 15.25,7.37 Z M11,2 H13 V12 H11 Z");
+
+    /// <summary>Windows: a window split into panes.</summary>
+    public static readonly Geometry Windows = Parse("F0 M3,4 H21 A1,1 0 0 1 22,5 V19 A1,1 0 0 1 21,20 H3 A1,1 0 0 1 2,19 V5 A1,1 0 0 1 3,4 Z M4,6 V18 H13 V6 Z M15,6 V11 H20 V6 Z M15,13 V18 H20 V13 Z");
+
+    /// <summary>More: three dots.</summary>
+    public static readonly Geometry More = Parse("M3.5,12 A2,2 0 1 0 7.5,12 A2,2 0 1 0 3.5,12 Z M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z M16.5,12 A2,2 0 1 0 20.5,12 A2,2 0 1 0 16.5,12 Z");
+
+    private static Geometry Parse(string data) => StreamGeometry.Parse(data);
+}

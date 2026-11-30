@@ -54,6 +54,9 @@ internal sealed class SessionView : UserControl
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
     private EditorPane? _editorPane;
+    private readonly SessionPreferences _prefs;
+    private readonly DispatcherTimer _saveTimer;
+    private PreferencesPane? _prefsPane;
     private int _historyIndex;
     private bool _password;
     private int _columns, _rows;
@@ -63,53 +66,50 @@ internal sealed class SessionView : UserControl
     {
         _main = main;
         Session = session;
+        _prefs = new SessionPreferences(session.Profile);
+        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _saveTimer.Tick += (_, _) =>
+        {
+            _saveTimer.Stop();
+            _main.Save(Session.Profile);
+        };
         _linkCommand = new DelegateCommand(p => { if (p is string link) ActivateLink(link); });
         _output = new OutputView(_linkCommand);
 
-        // ---- toolbar
-        _connectButton = new ToolButton("⏻", "Connect", ToggleConnection);
-        var toolbar = new StackPanel
+        // ---- toolbar: the main things in reach, the rest under More
+        _connectButton = new ToolButton(Icons.Power, "Connect", ToggleConnection);
+        var left = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 2,
-            Margin = new Thickness(6, 4),
             Children =
             {
-                new ToolButton("☰", "Sessions", _main.ShowList),
+                new ToolButton(Icons.Sessions, "Sessions", _main.ShowList),
                 Divider(),
-                new ToolButton("⚙", "Settings", () => OpenEditor(null)),
+                new ToolButton(Icons.Settings, "Settings", () => OpenEditor(null)),
                 new ToolButton("abc", "Aliases", () => OpenEditor(SettingKind.Alias)),
                 new ToolButton("@A", "Variables", () => OpenEditor(SettingKind.Variable)),
-                new ToolButton("⚡", "Triggers", () => OpenEditor(SettingKind.Trigger)),
-                new ToolButton("✦", "Events", () => OpenEditor(SettingKind.Event)),
-                new ToolButton("ƒ", "Functions", () => OpenEditor(SettingKind.Function)),
+                new ToolButton(Icons.Triggers, "Triggers", () => OpenEditor(SettingKind.Trigger)),
                 Divider(),
-                new ToolButton("⇩", "Import", ImportSettings),
-                ExportButton(),
-                Divider(),
+                new ToolButton(Icons.Prefs, "Prefs", OpenPreferences),
                 WindowsButton(),
-                new ToolButton("✥", "Moves", ToggleQuickRow),
-                new ToolButton("A−", "Smaller", () => ChangeTextSize(-1)),
-                new ToolButton("A+", "Larger", () => ChangeTextSize(+1)),
-                Divider(),
-                _connectButton,
-                new ToolButton("■", "Stop", () => Session.AbortScripts()),
-                new ToolButton("✕", "Close", () => _main.Close(this)),
             },
         };
-        var title = new TextBlock
-        {
-            Text = $"{session.Profile.Name} — azMUD", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0), TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-        var toolbarRow = new DockPanel();
-        DockPanel.SetDock(title, Avalonia.Controls.Dock.Right);
-        toolbarRow.Children.Add(title);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _connectButton, MoreButton() } };
+        var toolbarRow = new DockPanel { Margin = new Thickness(6, 3) };
+        DockPanel.SetDock(right, Avalonia.Controls.Dock.Right);
+        toolbarRow.Children.Add(right);
         toolbarRow.Children.Add(new ScrollViewer
         {
-            Content = toolbar, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = left, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         });
-        var toolbarBorder = new Border { Child = toolbarRow, Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2E)) };
+        var toolbarBorder = new Border
+        {
+            Child = toolbarRow,
+            Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x29)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+        };
 
         // ---- movement buttons
         var quick = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(8, 6, 8, 0) };
@@ -215,8 +215,14 @@ internal sealed class SessionView : UserControl
             ui.CommandLine += (text, _) => SetInput(text);
             ui.UrlRequested += OpenUrl;
             ui.SaveRequested += () => _main.Save(Session.Profile);
+            // #WRAP: for this session until the next change in Prefs (not saved).
+            ui.WordWrap += (enabled, column) =>
+            {
+                foreach (var view in OutputViews()) view.SetWordWrap(enabled, column);
+            };
         }
         UpdateConnection();
+        ApplyPreferences();
     }
 
     public IMudSession Session { get; }
@@ -231,7 +237,7 @@ internal sealed class SessionView : UserControl
 
     private static Control Divider() => new Border
     {
-        Width = 1, Margin = new Thickness(6, 8), Background = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)),
+        Width = 1, Margin = new Thickness(6, 12), Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)),
     };
 
     // ------------------------------------------------------------------ toolbar actions
@@ -248,8 +254,8 @@ internal sealed class SessionView : UserControl
         _connectButton.Label = connected ? "Disconnect" : "Connect";
         _connectionDot.Fill = connected ? Brushes.LimeGreen : Brushes.Gray;
         _connection.Text = connected
-            ? $"Connected — {Session.Profile.Host}:{Session.Profile.Port}"
-            : "Not connected";
+            ? $"{Session.Profile.Name} — connected to {Session.Profile.Host}:{Session.Profile.Port}"
+            : $"{Session.Profile.Name} — not connected";
     }
 
     private void OpenEditor(SettingKind? kind)
@@ -275,20 +281,43 @@ internal sealed class SessionView : UserControl
         _editor?.Refresh();
     }
 
-    private Control ExportButton()
+    /// <summary>Toolbar › More: the less used things (other editors, import and export, view, scripts, closing).</summary>
+    private Control MoreButton()
     {
-        var flyout = new MenuFlyout();
-        foreach (var (header, package) in new[] { ("cMUD XML (.xml)…", false), ("cMUD package (.pkg)…", true) })
+        MenuItem Item(string header, Action action)
         {
             var item = new MenuItem { Header = header };
-            item.Click += async (_, _) =>
-            {
-                if (TopLevel.GetTopLevel(this) is not { } top) return;
-                if (await SettingsFiles.ExportAsync(top, Session, package) is { } summary) Note(summary);
-            };
-            flyout.Items.Add(item);
+            item.Click += (_, _) => action();
+            return item;
         }
-        return new ToolButton("⇧", "Export", static () => { }) { Flyout = flyout };
+        async void Export(bool package)
+        {
+            if (TopLevel.GetTopLevel(this) is not { } top) return;
+            if (await SettingsFiles.ExportAsync(top, Session, package) is { } summary) Note(summary);
+        }
+        var moves = new MenuItem { Header = "Movement Buttons", ToggleType = MenuItemToggleType.CheckBox, IsChecked = true };
+        moves.Click += (_, _) => ToggleQuickRow();
+        var flyout = new MenuFlyout
+        {
+            Items =
+            {
+                Item("Events…", () => OpenEditor(SettingKind.Event)),
+                Item("Functions…", () => OpenEditor(SettingKind.Function)),
+                new Separator(),
+                Item("Import Settings…", ImportSettings),
+                Item("Export as cMUD XML…", () => Export(false)),
+                Item("Export as cMUD Package…", () => Export(true)),
+                new Separator(),
+                Item("Larger Text", () => ChangeTextSize(+1)),
+                Item("Smaller Text", () => ChangeTextSize(-1)),
+                moves,
+                new Separator(),
+                Item("Stop All Scripts", () => Session.AbortScripts()),
+                Item("Close Session", () => _main.Close(this)),
+            },
+        };
+        flyout.Opening += (_, _) => moves.IsChecked = _quickRow.IsVisible;
+        return new ToolButton(Icons.More, "More", static () => { }) { Flyout = flyout };
     }
 
     /// <summary>A message from the app (not the MUD): shown in the output and the status bar.</summary>
@@ -336,7 +365,7 @@ internal sealed class SessionView : UserControl
             flyout.Items.Add(reset);
         };
         flyout.Items.Add(new MenuItem { Header = "…" });
-        return new ToolButton("▥", "Windows", static () => { }) { Flyout = flyout };
+        return new ToolButton(Icons.Windows, "Windows", static () => { }) { Flyout = flyout };
     }
 
     /// <summary>A pane named by a saved layout that has not been made yet: a named window gets its (empty) window.</summary>
@@ -401,16 +430,55 @@ internal sealed class SessionView : UserControl
 
     private void ChangeTextSize(int delta)
     {
-        _output.TextSize += delta;
-        foreach (var (_, view) in _windowViews.Values) view.TextSize = _output.TextSize;
+        _prefs.FontSize = Math.Clamp(_prefs.FontSize + delta, 8, 32);
+        PreferencesChanged();
     }
+
+    // ------------------------------------------------------------------ preferences
+
+    private void OpenPreferences()
+    {
+        if (_prefsPane is null)
+        {
+            _prefsPane = new PreferencesPane(new PreferencesView(_prefs, PreferencesChanged, () => _dock.Hide(_prefsPane!)));
+            _dock.Register(_prefsPane);
+        }
+        _dock.Show(_prefsPane);
+    }
+
+    /// <summary>A preference changed: apply them, and save the session a moment later (not on every keystroke).</summary>
+    private void PreferencesChanged()
+    {
+        ApplyPreferences();
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    /// <summary>The font, size and wrapping of the output, the windows and the command line, and the anti-spam.</summary>
+    private void ApplyPreferences()
+    {
+        var font = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace");
+        foreach (var view in OutputViews()) ApplyTo(view);
+        _input.FontFamily = font;
+        if (Session is MobileClientSession client) client.SetAntiSpam(_prefs.SpamLimit, _prefs.SpamMinLength, _prefs.SpamCommand);
+    }
+
+    private void ApplyTo(OutputView view)
+    {
+        view.Font = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace");
+        view.TextSize = _prefs.FontSize;
+        view.SetWordWrap(_prefs.WordWrap, _prefs.AutoWrap ? 0 : _prefs.WrapColumn);
+    }
+
+    private IEnumerable<OutputView> OutputViews() => _windowViews.Values.Select(w => w.View).Prepend(_output);
 
     // ------------------------------------------------------------------ named windows, status bar, gauges
 
     private (WindowPane Pane, OutputView View) EnsureWindow(string name)
     {
         if (_windowViews.TryGetValue(name, out var window)) return window;
-        var view = new OutputView(_linkCommand) { TextSize = _output.TextSize };
+        var view = new OutputView(_linkCommand);
+        ApplyTo(view);
         var pane = new WindowPane(name, view);
         _dock.Register(pane);
         window = (pane, view);
@@ -564,27 +632,26 @@ internal sealed class SessionView : UserControl
         _output.ScrollToEnd();
     }
 
-    /// <summary>A toolbar button: a symbol over a short label, as in the desktop app's toolbar.</summary>
+    /// <summary>A toolbar button: an icon over a short label, as in the desktop app's toolbar (styled in MobileStyles.axaml).</summary>
     private sealed class ToolButton : Button
     {
         private readonly TextBlock _label;
 
-        public ToolButton(string glyph, string label, Action action)
+        /// <summary>A drawn icon (<see cref="Icons"/>).</summary>
+        public ToolButton(Geometry icon, string label, Action action) : this(new PathIcon { Data = icon }, label, action)
         {
-            _label = new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
-            Content = new StackPanel
-            {
-                Spacing = 1,
-                Children =
-                {
-                    new TextBlock { Text = glyph, FontSize = 18, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
-                    _label,
-                },
-            };
-            MinWidth = 64;
-            Padding = new Thickness(6, 4);
-            Background = Brushes.Transparent;
-            BorderThickness = new Thickness(0);
+        }
+
+        /// <summary>A text icon (the desktop's "abc" for aliases, "@A" for variables).</summary>
+        public ToolButton(string glyph, string label, Action action) : this(new TextBlock { Text = glyph, Classes = { "glyph" } }, label, action)
+        {
+        }
+
+        private ToolButton(Control icon, string label, Action action)
+        {
+            _label = new TextBlock { Text = label, Classes = { "label" } };
+            Content = new StackPanel { Children = { icon, _label } };
+            Classes.Add("toolbar");
             Click += (_, _) => action();
         }
 

@@ -1,0 +1,84 @@
+using System.Globalization;
+using AzMud.Core.Model;
+
+namespace AzMud.Mobile.Sessions;
+
+/// <summary>
+/// The session preferences the iPad has (Prefs): the output's font and size, word wrap and cMUD's anti-spam. They are
+/// kept in <see cref="Profile.Options"/> under the desktop app's keys (<c>pref.OutputFontName</c>, <c>pref.WordWrap</c>,
+/// <c>pref.SpamLimit</c>…, the same values), so a session brought over from the desktop keeps them and takes them back.
+/// </summary>
+public sealed class SessionPreferences(Profile profile)
+{
+    public const string DefaultFont = "Menlo";
+    public const double DefaultFontSize = 14;
+
+    private string? Get(string id) => profile.Options.TryGetValue("pref." + id, out var v) ? v : null;
+
+    private void Set(string id, string? value)
+    {
+        if (value is null) profile.Options.Remove("pref." + id);
+        else profile.Options["pref." + id] = value;
+    }
+
+    private int GetInt(string id, int fallback) =>
+        int.TryParse(Get(id), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : fallback;
+
+    private void SetInt(string id, int value) => Set(id, value.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>The output's and the command line's font (a monospaced one keeps MUD maps and tables aligned).</summary>
+    public string FontName
+    {
+        get => Get("OutputFontName") is { Length: > 0 } name ? name : DefaultFont;
+        set => Set("OutputFontName", value);
+    }
+
+    public double FontSize
+    {
+        get => double.TryParse(Get("OutputFontSize"), NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is >= 6 and <= 72
+            ? size
+            : DefaultFontSize;
+        set => Set("OutputFontSize", Math.Round(value).ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Off: long lines run past the right edge (the output scrolls sideways).</summary>
+    public bool WordWrap
+    {
+        get => Get("WordWrap") != "0";
+        set => Set("WordWrap", value ? "1" : "0");
+    }
+
+    /// <summary>Wrap at the window's width; off: at <see cref="WrapColumn"/>.</summary>
+    public bool AutoWrap
+    {
+        get => Get("AutoWrap") != "0";
+        set => Set("AutoWrap", value ? "1" : "0");
+    }
+
+    public int WrapColumn
+    {
+        get => Math.Clamp(GetInt("WrapCol", 80), 20, 1000);
+        set => SetInt("WrapCol", Math.Clamp(value, 20, 1000));
+    }
+
+    /// <summary>The most times the same command is sent in a row before <see cref="SpamCommand"/> goes in between; 0 is off.</summary>
+    public int SpamLimit
+    {
+        get => Math.Max(0, GetInt("SpamLimit", 0));
+        set => SetInt("SpamLimit", Math.Max(0, value));
+    }
+
+    /// <summary>Commands shorter than this are not counted.</summary>
+    public int SpamMinLength
+    {
+        get => Math.Max(0, GetInt("SpamLen", 0));
+        set => SetInt("SpamLen", Math.Max(0, value));
+    }
+
+    /// <summary>The command sent in between (typically <c>look</c>).</summary>
+    public string SpamCommand
+    {
+        get => Get("SpamCommand") ?? "";
+        set => Set("SpamCommand", value.Trim());
+    }
+}

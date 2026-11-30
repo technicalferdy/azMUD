@@ -18,6 +18,7 @@ public static class PaneIds
     public const string Gauges = "buttons";
     public const string StatusStrip = "status";
     public const string Editor = "editor";
+    public const string Preferences = "preferences";
     public const string WindowPrefix = "window:";
 
     public static string Window(string name) => WindowPrefix + name.Trim().ToLowerInvariant();
@@ -56,6 +57,9 @@ public abstract class Pane : Tool
 public sealed class GaugesPane(Control view) : Pane(PaneIds.Gauges, "Gauges", view);
 
 public sealed class EditorPane(Control view) : Pane(PaneIds.Editor, "Package Editor", view);
+
+/// <summary>Prefs (the iPad's own pane: the desktop has a Preferences window instead).</summary>
+public sealed class PreferencesPane(Control view) : Pane(PaneIds.Preferences, "Preferences", view);
 
 /// <summary>A named window (#CAPTURE, #WINDOW, MXP &lt;DEST&gt;).</summary>
 public sealed class WindowPane(string name, Control view) : Pane(PaneIds.Window(name), name, view)

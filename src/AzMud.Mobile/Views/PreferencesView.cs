@@ -22,7 +22,9 @@ internal sealed class PreferencesView : UserControl
     private readonly Action _changed;
     private readonly ComboBox _font;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
-    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect;
+    private readonly CheckBox _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify;
+    private readonly TextBox _notifyPatterns;
+    private readonly TextBlock _notifyProblem;
     private readonly ComboBox _logFormat;
     private static readonly string[] LogFormats = ["Plain text", "Text with ANSI colour codes", "HTML page with the colours"];
     private readonly TextBox _spamCommand;
@@ -81,6 +83,22 @@ internal sealed class PreferencesView : UserControl
         _logOnConnect = new CheckBox { Content = "Start a log whenever the session connects" };
         _logOnConnect.IsCheckedChanged += (_, _) => Changed();
 
+        // ---- Notifications
+        _notify = new CheckBox { Content = "Notify me of tells while azMUD is in the background" };
+        _notify.IsCheckedChanged += (_, _) =>
+        {
+            if (_notify.IsChecked == true) Notifications.Platform?.RequestPermission();
+            Changed();
+        };
+        _notifyPatterns = new TextBox
+        {
+            AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 90, FontFamily = OutputView.Mono,
+        };
+        TextInputOptions.SetAutoCapitalization(_notifyPatterns, false);
+        TextInputOptions.SetShowSuggestions(_notifyPatterns, false);
+        _notifyPatterns.TextChanged += (_, _) => Changed();
+        _notifyProblem = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x7A)), TextWrapping = TextWrapping.Wrap, IsVisible = false };
+
         // ---- Anti-spam
         _spamLimit = Number(0, 1000, 1);
         _spamLength = Number(0, 1000, 1);
@@ -115,6 +133,11 @@ internal sealed class PreferencesView : UserControl
                     _logTimestamps,
                     _logOnConnect,
                     Note("More › Start Log and Stop Log. Logs are kept in Files › On My iPad › azMUD › sessions › (session) › logs; More › Save Log As… puts a copy anywhere else (iCloud Drive, AirDrop…)."),
+                    Section("Notifications"),
+                    _notify,
+                    Row("Lines to notify of (one regular expression per line)", _notifyPatterns),
+                    _notifyProblem,
+                    Note("Each match comes as a notification with the system's chime. azMUD has to keep running in the background for this: turn on Windows › Keep Connection Alive in Background (iOS suspends other apps and their connections soon after they leave the screen)."),
                     Section("Anti-spam"),
                     Note("When the same command is sent many times in a row, some MUDs disconnect you. Anti-spam sends another command in between."),
                     Row("Repeats before it steps in (0: off)", _spamLimit),
@@ -138,6 +161,8 @@ internal sealed class PreferencesView : UserControl
         _logFormat.SelectedIndex = (int)_prefs.LogFormat;
         _logTimestamps.IsChecked = _prefs.LogTimestamps;
         _logOnConnect.IsChecked = _prefs.LogOnConnect;
+        _notify.IsChecked = _prefs.NotifyTells;
+        _notifyPatterns.Text = _prefs.NotifyPatterns;
         _spamLimit.Value = _prefs.SpamLimit;
         _spamLength.Value = _prefs.SpamMinLength;
         _spamCommand.Text = _prefs.SpamCommand;
@@ -157,6 +182,11 @@ internal sealed class PreferencesView : UserControl
         if (_logFormat.SelectedIndex >= 0) _prefs.LogFormat = (AzMud.Client.Logging.LogFormat)_logFormat.SelectedIndex;
         _prefs.LogTimestamps = _logTimestamps.IsChecked == true;
         _prefs.LogOnConnect = _logOnConnect.IsChecked == true;
+        _prefs.NotifyTells = _notify.IsChecked == true;
+        _prefs.NotifyPatterns = _notifyPatterns.Text ?? "";
+        Notifications.Compile(_prefs.NotifyPatterns, out var invalid);
+        _notifyProblem.Text = invalid.Count == 0 ? "" : "Not valid, so not used: " + string.Join(", ", invalid);
+        _notifyProblem.IsVisible = invalid.Count > 0;
         if (_spamLimit.Value is { } limit) _prefs.SpamLimit = (int)limit;
         if (_spamLength.Value is { } length) _prefs.SpamMinLength = (int)length;
         _prefs.SpamCommand = _spamCommand.Text ?? "";
@@ -167,6 +197,7 @@ internal sealed class PreferencesView : UserControl
     private void UpdateControls()
     {
         _autoWrap.IsEnabled = _wordWrap.IsChecked == true;
+        _notifyPatterns.IsEnabled = _notify.IsChecked == true;
         _wrapColumn.IsEnabled = _wordWrap.IsChecked == true && _autoWrap.IsChecked != true;
         _sample.FontFamily = new FontFamily(_prefs.FontName);
         _sample.FontSize = _prefs.FontSize;

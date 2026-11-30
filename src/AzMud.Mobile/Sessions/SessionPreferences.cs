@@ -82,6 +82,20 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("LogOnConnect", value ? "1" : "0");
     }
 
+    /// <summary>Notify of tells (and other matching lines) while azMUD is in the background.</summary>
+    public bool NotifyTells
+    {
+        get => Get("NotifyTells") == "1";
+        set => Set("NotifyTells", value ? "1" : "0");
+    }
+
+    /// <summary>What to notify of: one regular expression per line (case ignored); empty: <see cref="Notifications.DefaultPatterns"/>.</summary>
+    public string NotifyPatterns
+    {
+        get => Get("NotifyPatterns") is { Length: > 0 } patterns ? patterns : Notifications.DefaultPatterns;
+        set => Set("NotifyPatterns", value.Trim() == Notifications.DefaultPatterns || value.Trim().Length == 0 ? null : value.Replace("\r\n", "\n").Trim());
+    }
+
     /// <summary>Off: long lines run past the right edge (the output scrolls sideways).</summary>
     public bool WordWrap
     {

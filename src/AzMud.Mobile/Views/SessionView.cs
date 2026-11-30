@@ -243,7 +243,11 @@ internal sealed class SessionView : UserControl
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
 
         // Session events can come from any thread (the demo raises them on its own); handle them in order on the UI thread.
-        session.LineAdded += (_, line) => Ui(() => _output.AddLine(line));
+        session.LineAdded += (_, line) => Ui(() =>
+        {
+            _output.AddLine(line);
+            NotifyIfWanted(line);
+        });
         session.PromptUpdated += (_, line) => Ui(() => _output.SetPrompt(line));
         session.OutputCleared += (_, _) => Ui(_output.Clear);
         session.Connected += (_, _) => Ui(() =>
@@ -472,6 +476,42 @@ internal sealed class SessionView : UserControl
         {
             Note($"The log could not be saved: {ex.Message}");
         }
+    }
+
+    // ------------------------------------------------------------------ notifications
+
+    private IReadOnlyList<System.Text.RegularExpressions.Regex>? _notifyPatterns;
+    private string? _notifyPatternsSource, _lastNotified;
+    private DateTime _lastNotifiedAt;
+
+    /// <summary>
+    /// A tell (or another line matching Prefs › Notifications) while azMUD is in the background: a notification with the
+    /// system's chime. The same text twice within a few seconds (a tell shown in the output and a capture window) is
+    /// posted once.
+    /// </summary>
+    private void NotifyIfWanted(StyledLine line)
+    {
+        if (!_prefs.NotifyTells || line.IsLocal || Notifications.Platform is not { IsInBackground: true } notifier) return;
+        var text = line.Text.Trim();
+        if (text.Length == 0) return;
+        if (!ReferenceEquals(_notifyPatternsSource, _prefs.NotifyPatterns))
+        {
+            _notifyPatternsSource = _prefs.NotifyPatterns;
+            _notifyPatterns = Notifications.Compile(_notifyPatternsSource, out _);
+        }
+        try
+        {
+            if (!_notifyPatterns!.Any(p => p.IsMatch(text))) return;
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return;
+        }
+        var now = DateTime.UtcNow;
+        if (text == _lastNotified && now - _lastNotifiedAt < TimeSpan.FromSeconds(3)) return;
+        _lastNotified = text;
+        _lastNotifiedAt = now;
+        notifier.Notify(Session.Profile.Name, text, Session.Profile.Name);
     }
 
     /// <summary>A message from the app (not the MUD): shown in the output and the status bar.</summary>
@@ -779,7 +819,11 @@ internal sealed class SessionView : UserControl
         var window = EnsureWindow(name);
         // A window opens on the right the first time it gets text, unless the layout has it or the user closed it.
         if (!_dock.IsShown(window.Pane) && !_closedByUser.Contains(window.Pane.Id)) _dock.Show(window.Pane);
-        if (line is not null) window.View.AddLine(line);
+        if (line is not null)
+        {
+            window.View.AddLine(line);
+            NotifyIfWanted(line);
+        }
     }
 
     private void CloseWindow(string name)

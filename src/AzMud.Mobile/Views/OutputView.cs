@@ -93,18 +93,16 @@ internal sealed class OutputView : UserControl
             _userScrolling = true;
             DispatcherTimer.RunOnce(() => _userScrolling = false, TimeSpan.FromSeconds(0.5));
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Following is decided here, from the user's own scrolling only. Nothing here scrolls: the list re-estimates its
+        // length whenever it measures lines it had not drawn, and scrolling in answer to that started a loop that kept
+        // the app busy until iOS killed it. Scrolling to the end is done when lines arrive (Updated), a few times at most.
         _scroll.ScrollChanged += (_, e) =>
         {
             if (IsAtBottom(_scroll))
             {
-                if (!_follow) SetFollow(true);
+                if (!_follow && e.OffsetDelta.Y > 0) SetFollow(true);
             }
             else if (_userScrolling && e.OffsetDelta.Y < 0 && _follow) SetFollow(false);
-            else if (_follow && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) QueueScroll();
-        };
-        _live.ScrollChanged += (_, e) =>
-        {
-            if (_liveFrame.IsVisible && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) _live.ScrollToEnd();
         };
         // Tapping the live part goes back to the end.
         _liveFrame.AddHandler(PointerReleasedEvent, (_, _) => ScrollToEnd(), Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -240,7 +238,7 @@ internal sealed class OutputView : UserControl
     private void Updated()
     {
         QueueScroll();
-        if (_liveFrame.IsVisible) _live.ScrollToEnd();
+        QueueLiveScroll();
     }
 
     // ------------------------------------------------------------------ following and the split
@@ -259,7 +257,7 @@ internal sealed class OutputView : UserControl
         _liveFrame.IsVisible = _splitter.IsVisible = !follow;
         _grid.RowDefinitions[0].Height = new GridLength(follow ? 1 : 1 - _liveShare, GridUnitType.Star);
         _grid.RowDefinitions[2].Height = follow ? new GridLength(0) : new GridLength(_liveShare, GridUnitType.Star);
-        if (!follow) Dispatcher.UIThread.Post(() => _live.ScrollToEnd(), DispatcherPriority.Background);
+        if (!follow) QueueLiveScroll();
     }
 
     private static bool IsAtBottom(ScrollViewer scroll) => scroll.Offset.Y >= scroll.Extent.Height - scroll.Viewport.Height - 6;
@@ -279,6 +277,26 @@ internal sealed class OutputView : UserControl
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (_follow && !IsAtBottom(_scroll)) QueueScroll(attempt + 1);
+                }, DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
+    }
+
+    // The live part of the split, likewise: a few tries at most after lines arrive.
+    private bool _liveQueued;
+
+    private void QueueLiveScroll(int attempt = 0)
+    {
+        if (!_liveFrame.IsVisible || (_liveQueued && attempt == 0)) return;
+        _liveQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _liveQueued = false;
+            if (!_liveFrame.IsVisible) return;
+            _live.ScrollToEnd();
+            if (attempt < 2)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_liveFrame.IsVisible && !IsAtBottom(_live)) QueueLiveScroll(attempt + 1);
                 }, DispatcherPriority.Background);
         }, DispatcherPriority.Background);
     }

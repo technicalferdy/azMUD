@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AzMud.App.Controls;
@@ -12,17 +14,25 @@ using AzMud.Core.Text;
 namespace AzMud.Mobile.Views;
 
 /// <summary>
-/// A session's output: the last <see cref="MaxLines"/> lines, each a <see cref="StyledTextBlock"/> (ANSI colours,
-/// attributes and tappable MXP links), with the current prompt as the last line. Follows new output while scrolled to
-/// the bottom; scrolling up stops that until the user scrolls back down.
+/// A session's output (and each named window's): the scrollback, each line a <see cref="StyledTextBlock"/> (ANSI colours,
+/// attributes, tappable MXP links), with the current prompt as the last line.
 /// </summary>
 /// <remarks>
-/// A first, simple version: the desktop app's MudTextView (one control drawing the whole scrollback, selection, find,
-/// split view) is the model for a later one.
+/// <para><b>Following.</b> New output is followed while the view is at the bottom. Only the user's own scrolling (a drag,
+/// a flick, the wheel) stops that: the view's position also moves when old lines are trimmed or wrapped lines are
+/// measured, and those must not count. Scrolling back to the bottom follows again.</para>
+/// <para><b>Split scrollback</b> (cMUD's split screen). While the user reads back, the bottom part of the view shows the
+/// live output, so nothing is missed; it closes when the top part is back at the bottom, or when it is tapped. Its
+/// height can be dragged.</para>
+/// <para><b>Batching.</b> Lines arriving together (a flood) are added at once, before the next frame is drawn, and the
+/// oldest are trimmed in one step: adding them one at a time laid the list out again for each line.</para>
 /// </remarks>
 internal sealed class OutputView : UserControl
 {
+    /// <summary>The scrollback kept while following; more is kept (up to <see cref="MaxLinesReading"/>) while reading back.</summary>
     public const int MaxLines = 5000;
+
+    private const int MaxLinesReading = 20000;
 
     public static readonly FontFamily Mono = new("Menlo, Consolas, DejaVu Sans Mono, monospace");
 
@@ -30,47 +40,103 @@ internal sealed class OutputView : UserControl
 
     private static readonly IBrush DefaultForeground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0));
 
-    private readonly ObservableCollection<StyledLine> _lines = [];
-    private readonly ScrollViewer _scroll;
-    private readonly ItemsControl _itemsControl;
+    private readonly LineList _lines = [];
+    private readonly List<StyledLine> _pending = [];
+    private readonly ICommand _linkCommand;
+    private readonly ScrollViewer _scroll, _live;
+    private readonly ItemsControl _items, _liveItems;
+    private readonly Grid _grid;
+    private readonly GridSplitter _splitter;
+    private readonly Border _liveFrame;
     private double _textSize = DefaultTextSize;
     private FontFamily _font = Mono;
     private bool _wordWrap = true;
     private int _wrapColumn;
     private StyledLine? _prompt;
-    private bool _follow = true, _scrollQueued;
+    private bool _follow = true, _flushQueued, _scrollQueued, _userScrolling;
+    private double _liveShare = 0.35;
 
     public OutputView(ICommand linkCommand)
     {
-        var items = _itemsControl = new ItemsControl
+        _linkCommand = linkCommand;
+        _items = NewItems(new Thickness(8, 4));
+        _scroll = new ScrollViewer { Content = _items, Background = Brushes.Black };
+        _liveItems = NewItems(new Thickness(8, 2, 8, 4));
+        _live = new ScrollViewer { Content = _liveItems, Background = Brushes.Black, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        _liveFrame = new Border
         {
-            ItemsSource = _lines,
-            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
-            ItemTemplate = new FuncDataTemplate<StyledLine>((line, _) => new StyledTextBlock
-            {
-                Line = line,
-                LinkCommand = linkCommand,
-                FontFamily = _font,
-                FontSize = _textSize,
-                Foreground = DefaultForeground,
-                TextWrapping = _wordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
-                // A wrap column: lines wrap at that many characters (about 0.6 em each in a monospaced font).
-                MaxWidth = _wordWrap && _wrapColumn > 0 ? _wrapColumn * _textSize * 0.6 + 2 : double.PositiveInfinity,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                // An empty line still takes a line's height.
-                MinHeight = _textSize * 1.2,
-            }),
-            Padding = new Thickness(8, 4),
+            Child = _live,
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5)),
+            BorderThickness = new Thickness(0, 2, 0, 0),
+            IsVisible = false,
         };
-        _scroll = new ScrollViewer { Content = items, Background = Brushes.Black };
+        _splitter = new GridSplitter
+        {
+            Height = 8, ResizeDirection = GridResizeDirection.Rows, Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x22)),
+            IsVisible = false,
+        };
+        _grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto,0") };
+        Grid.SetRow(_scroll, 0);
+        Grid.SetRow(_splitter, 1);
+        Grid.SetRow(_liveFrame, 2);
+        _grid.Children.Add(_scroll);
+        _grid.Children.Add(_splitter);
+        _grid.Children.Add(_liveFrame);
+        Content = _grid;
+
+        // The user's own scrolling: touch and mouse drags (and their flick) and the wheel. Only these stop following.
+        _scroll.AddHandler(PointerPressedEvent, (_, _) => _userScrolling = true, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _scroll.AddHandler(PointerReleasedEvent, (_, _) => DispatcherTimer.RunOnce(() => _userScrolling = false, TimeSpan.FromSeconds(1.5)),
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _scroll.AddHandler(PointerWheelChangedEvent, (_, _) =>
+        {
+            _userScrolling = true;
+            DispatcherTimer.RunOnce(() => _userScrolling = false, TimeSpan.FromSeconds(0.5));
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
         _scroll.ScrollChanged += (_, e) =>
         {
-            // Only the user's scrolling changes whether new output is followed, not the output growing.
-            if (e.OffsetDelta.Y < 0) _follow = false;
-            else if (e.OffsetDelta.Y > 0 && IsAtBottom) _follow = true;
+            if (IsAtBottom(_scroll))
+            {
+                if (!_follow) SetFollow(true);
+            }
+            else if (_userScrolling && e.OffsetDelta.Y < 0 && _follow) SetFollow(false);
+            else if (_follow && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) QueueScroll();
         };
-        Content = _scroll;
+        _live.ScrollChanged += (_, e) =>
+        {
+            if (_liveFrame.IsVisible && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) _live.ScrollToEnd();
+        };
+        // Tapping the live part goes back to the end.
+        _liveFrame.AddHandler(PointerReleasedEvent, (_, _) => ScrollToEnd(), Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _splitter.DragCompleted += (_, _) =>
+        {
+            var total = _grid.Bounds.Height;
+            if (total > 0) _liveShare = Math.Clamp(_liveFrame.Bounds.Height / total, 0.15, 0.7);
+        };
     }
+
+    private ItemsControl NewItems(Thickness padding) => new()
+    {
+        ItemsSource = _lines,
+        ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
+        ItemTemplate = new FuncDataTemplate<StyledLine>((line, _) => new StyledTextBlock
+        {
+            Line = line,
+            LinkCommand = _linkCommand,
+            FontFamily = _font,
+            FontSize = _textSize,
+            Foreground = DefaultForeground,
+            TextWrapping = _wordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            // A wrap column: lines wrap at that many characters (about 0.6 em each in a monospaced font).
+            MaxWidth = _wordWrap && _wrapColumn > 0 ? _wrapColumn * _textSize * 0.6 + 2 : double.PositiveInfinity,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            // An empty line still takes a line's height.
+            MinHeight = _textSize * 1.2,
+        }),
+        Padding = padding,
+    };
+
+    // ------------------------------------------------------------------ settings
 
     /// <summary>The output's text size (Prefs, Larger/Smaller Text).</summary>
     public double TextSize
@@ -106,50 +172,61 @@ internal sealed class OutputView : UserControl
         if (enabled == _wordWrap && column == _wrapColumn) return;
         _wordWrap = enabled;
         _wrapColumn = Math.Max(0, column);
-        _scroll.HorizontalScrollBarVisibility = enabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        _scroll.HorizontalScrollBarVisibility = _live.HorizontalScrollBarVisibility =
+            enabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         Relayout();
     }
 
     // The lines are laid out again with the new settings.
     private void Relayout()
     {
-        _itemsControl.ItemsSource = null;
-        _itemsControl.ItemsSource = _lines;
+        _items.ItemsSource = null;
+        _items.ItemsSource = _lines;
+        _liveItems.ItemsSource = null;
+        _liveItems.ItemsSource = _lines;
         ScrollToEnd();
     }
 
-    private bool IsAtBottom => _scroll.Offset.Y >= _scroll.Extent.Height - _scroll.Viewport.Height - 8;
+    // ------------------------------------------------------------------ lines
 
+    /// <summary>A completed line: shown before the next frame, with any others that arrive meanwhile.</summary>
     public void AddLine(StyledLine line)
     {
-        RemovePrompt();
-        _lines.Add(line);
-        if (_lines.Count > MaxLines + 250)
-            while (_lines.Count > MaxLines) _lines.RemoveAt(0);
-        QueueScroll();
+        _pending.Add(line);
+        if (_flushQueued) return;
+        _flushQueued = true;
+        Dispatcher.UIThread.Post(Flush, DispatcherPriority.Render);
     }
 
     /// <summary>Shows <paramref name="prompt"/> as the current partial line, or removes it (null).</summary>
     public void SetPrompt(StyledLine? prompt)
     {
+        Flush();
         RemovePrompt();
         if (prompt is null) return;
         _prompt = prompt;
         _lines.Add(prompt);
-        QueueScroll();
+        Updated();
     }
 
     public void Clear()
     {
+        _pending.Clear();
         _lines.Clear();
         _prompt = null;
     }
 
-    /// <summary>Shows the newest output and follows it again.</summary>
-    public void ScrollToEnd()
+    private void Flush()
     {
-        _follow = true;
-        QueueScroll();
+        _flushQueued = false;
+        if (_pending.Count == 0) return;
+        RemovePrompt();
+        _lines.AddRange(_pending);
+        _pending.Clear();
+        // Trimmed in one step, and only while following: someone reading back keeps their place (up to a limit).
+        var limit = _follow ? MaxLines : MaxLinesReading;
+        if (_lines.Count > limit + 250) _lines.RemoveFirst(_lines.Count - limit);
+        Updated();
     }
 
     private void RemovePrompt()
@@ -160,15 +237,78 @@ internal sealed class OutputView : UserControl
         _prompt = null;
     }
 
-    // One scroll per batch of lines, after layout has measured them.
-    private void QueueScroll()
+    private void Updated()
     {
-        if (!_follow || _scrollQueued) return;
+        QueueScroll();
+        if (_liveFrame.IsVisible) _live.ScrollToEnd();
+    }
+
+    // ------------------------------------------------------------------ following and the split
+
+    /// <summary>Shows the newest output and follows it again (sending a command does this).</summary>
+    public void ScrollToEnd()
+    {
+        SetFollow(true);
+        QueueScroll();
+    }
+
+    private void SetFollow(bool follow)
+    {
+        _follow = follow;
+        // The split: the live output below while reading back.
+        _liveFrame.IsVisible = _splitter.IsVisible = !follow;
+        _grid.RowDefinitions[0].Height = new GridLength(follow ? 1 : 1 - _liveShare, GridUnitType.Star);
+        _grid.RowDefinitions[2].Height = follow ? new GridLength(0) : new GridLength(_liveShare, GridUnitType.Star);
+        if (!follow) Dispatcher.UIThread.Post(() => _live.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    private static bool IsAtBottom(ScrollViewer scroll) => scroll.Offset.Y >= scroll.Extent.Height - scroll.Viewport.Height - 6;
+
+    // One scroll per batch, after layout has measured the new lines; again if measuring changed the length (the
+    // virtualizing panel estimates lines it has not measured), so the view really ends at the last line.
+    private void QueueScroll(int attempt = 0)
+    {
+        if (!_follow || (_scrollQueued && attempt == 0)) return;
         _scrollQueued = true;
         Dispatcher.UIThread.Post(() =>
         {
             _scrollQueued = false;
-            if (_follow) _scroll.ScrollToEnd();
+            if (!_follow) return;
+            _scroll.ScrollToEnd();
+            if (attempt < 3)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_follow && !IsAtBottom(_scroll)) QueueScroll(attempt + 1);
+                }, DispatcherPriority.Background);
         }, DispatcherPriority.Background);
+    }
+
+    /// <summary>The scrollback: an observable list that can add many lines and drop many old ones in one change each.</summary>
+    private sealed class LineList : ObservableCollection<StyledLine>
+    {
+        public void AddRange(IReadOnlyList<StyledLine> lines)
+        {
+            if (lines.Count == 1)
+            {
+                Add(lines[0]);
+                return;
+            }
+            var start = Count;
+            foreach (var line in lines) Items.Add(line);
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, lines.ToList(), start));
+        }
+
+        public void RemoveFirst(int count)
+        {
+            count = Math.Min(count, Count);
+            if (count <= 0) return;
+            var removed = Items.Take(count).ToList();
+            for (var i = 0; i < count; i++) Items.RemoveAt(0);
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, removed, 0));
+        }
     }
 }

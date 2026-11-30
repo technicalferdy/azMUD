@@ -1,6 +1,6 @@
 # azMUD on iPad and iPhone: proof of concept
 
-Branch `ios/test-build`. November 2026.
+Branch `ios/test-build`. November 2026 (updated on 30 November).
 
 ## The question
 
@@ -33,24 +33,49 @@ desktop app's own code is untouched apart from one file split (the layout model 
 - **Session screen, laid out like the desktop.**
   - A toolbar with the desktop's icons: Sessions; Settings, Aliases, Variables, Triggers, Paths, Macros, Buttons;
     Prefs, Windows; Connect; and More. A floating pill hides and shows the toolbar.
-  - A status bar: the connection, #STATUS items in their colours, fading messages, and the window size sent with NAWS.
+  - A status bar: the connection, #STATUS items in their colours, a LOG mark while logging, fading messages, and the
+    window size sent with NAWS.
   - The output with movement buttons and the command line: history, password mode, no autocorrect, and it stays above
     the on-screen keyboard.
+  - After Return, the last command stays on the command line, selected (cMUD's default): typing replaces it, Return
+    repeats it. Prefs can clear it instead (the desktop's `AutoClear`).
+- **Output.**
+  - Split scrollback: while you read back, the bottom part shows the live output. It closes at the bottom or when
+    tapped, and its height can be dragged.
+  - Only your own scrolling stops it following new output.
+  - Lines are added in batches, once per frame, and trimmed in one step (5,000 lines kept, up to 20,000 while reading
+    back).
 - **Dockable panes**, using the same docking library as the desktop (Dock). The output is in the centre; around it are
   the gauges, the Status Window (#STWIN), every named window (#CAPTURE, #WINDOW, MXP DEST), the package editor and
   Prefs. Panes can be dragged, tabbed together, resized and closed. A session copied from the desktop starts from its
-  `layout.json`. Windows › Save Layout, Save Layout As…, Load Layout, Save as Default Layout and Reset Layout use the
-  desktop's layout files.
+  `layout.json`. The Windows menu has:
+  - a checkbox for each pane;
+  - Save Layout, Save Layout As…, Load Layout and Save as Default Layout (the desktop's layout files);
+  - Export Layout to File… and Import Layout from File… (any file, the desktop's included);
+  - Reset Layout;
+  - Keep Connection Alive in Background.
 - **Package editor.** Every setting by kind, with the class folders as a tree:
   - Filter by kind and by class, sort by class, name or kind, and search names and scripts.
-  - Create aliases, triggers, variables, events, functions, paths, macros, buttons and classes.
+  - Create classes, aliases, triggers, variables, events, functions, paths, macros and buttons.
   - Edit, enable, disable, move and delete any setting.
+  - Turning a class off turns off everything in it.
   - Changes apply to the running session at once.
-- **Import and export** through the iOS file picker: cMUD XML, `.pkg`, text scripts, zMUD and azMUD files in; cMUD XML
-  or `.pkg` out.
-- **Prefs:** font, size, word wrap (#WRAP too) and cMUD's anti-spam, stored under the desktop's preference keys.
+- **Packages in and out** through the iOS file picker: cMUD XML, `.pkg`, text scripts, zMUD and azMUD files in; cMUD
+  XML or `.pkg` out. More › Remove All Packages… clears every setting after asking; the connection, preferences and
+  layout stay.
+- **Logs.** More › Start/Stop Log and Save Log As…, plus #LOG and #WRITELOG. Logs are plain text, ANSI or HTML, with
+  timestamps if wanted, and can start on connect. They are kept in the session's `logs` folder, which the Files app
+  shows under On My iPad › azMUD.
+- **Bell and notifications.**
+  - While azMUD is in front, the MUD's bell and #BEEP play iOS's tri-tone alert.
+  - In the background, a tell becomes a notification with the system chime. A tell is `^\S+ tells you`, and by
+    default only counts when the MUD's bell comes with it; the patterns can be edited.
+  - These are local notifications, so they need Keep Connection Alive.
+- **Prefs:** font, size, word wrap (#WRAP too), command line, logging, bell and notifications, and cMUD's anti-spam,
+  stored under the desktop's preference keys where it has them.
 - **Keep Connection Alive in Background:** silent audio, so iOS does not suspend the app and drop the connection.
-- **Errors** that nothing else catches are logged to `crash/` and shown, and no longer end the app.
+- **Errors** that nothing else catches are logged to `crash/` and shown once (repeats are counted), and no longer end
+  the app.
 - **The icon** is the classic Zuggsoft Z on its gold tile, drawn by the desktop's icon tool (`IconRender --ios`).
 
 ## Problems found on the way
@@ -66,30 +91,38 @@ desktop app's own code is untouched apart from one file split (the layout model 
 | Dragging panes on the iPad: `NotSupportedException` on every touch move | Dock's drag preview is a window, which iOS cannot create | Dock's managed windows, which draw the preview inside the app |
 | The output and the command line vanished after docking panes around them | Dock asked for a pane's single view again and kept it in a host it then discarded | The view returns to its host still on screen |
 | Moved panes could not be resized | Splits without shares, and missing splitters | Every split is tidied after a move |
+| The output seemed to hang, needing a manual scroll | Following stopped on any upward move of the scroll position, which trimming old lines and measuring wrapped lines also cause, and one scroll could stop short of the virtualized list's real end | Only the user's own drag, flick or wheel stops following; the scroll repeats until it reaches the end; lines are added per frame |
+| A tell's beep was silent on the iPad | The bell was only used to pair with background notifications, which were also off by default | The bell and #BEEP play the system alert in front; notifications are on by default |
+| Release build: `CS0128` | A pattern variable named like a later local | Renamed |
 
 ## What has been checked, and what has not
 
 Checked on a real iPad (Debug build), connected to DSL:
 - MUD output in colour, prompts, local echo and a capture window.
 - The Status Window in colour and the gauges.
-- Pane dragging and docking.
+- Pane dragging and docking, after the fixes in the table above.
+- The app icon.
 
 Checked in the Mac preview:
 - The status bar and the gauges.
 
-Not yet checked:
+Reported and fixed, but the fix not yet seen working:
+- Output that stopped following.
+- A tell's beep being silent.
+
+Not yet checked (written since the last build that was tried):
 - Lua on a device (it is off in the simulator).
-- Keep-alive in the background.
-- Import and export on the iPad.
-- Prefs.
-- The class tree, and Paths, Macros and Buttons in the editor (the latest changes).
-- A **Release** build: trimmed and fully AOT-compiled, it can behave differently from Debug.
+- Keep-alive and tell notifications in the background.
+- Logs, split scrollback, keeping the last command, Remove All Packages, and layout files.
+- Import and export on the iPad, Prefs, the class tree, and Paths, Macros and Buttons in the editor.
+- A **Release** build: trimmed and fully AOT-compiled, it can behave differently from Debug. The first attempt stopped
+  at a compile error, which is fixed.
 - iPhone layouts.
 
 ## Not done yet
 
 - The mapper (the map view is Avalonia code that should come across).
-- A Buttons pane to tap buttons.
+- A Buttons pane to tap buttons (they can be created and edited, not yet shown).
 - Saved passwords (Keychain) and automatic login.
 - Copying a whole desktop session folder in one step.
 - MSP sounds.
@@ -117,3 +150,5 @@ Details are in [`src/AzMud.Mobile/README.md`](../src/AzMud.Mobile/README.md).
   fine for personal and TestFlight builds; a store release needs another way, such as a server-side proxy holding the
   MUD connection.
 - **Export compliance:** `ITSAppUsesNonExemptEncryption` is false, because the app uses only the system's TLS.
+- **Notifications** are local, posted by the app while it runs in the background. Real push notifications, with the
+  app closed, would need a server holding the MUD connection; the same server would replace the keep-alive.

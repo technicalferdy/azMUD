@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The iOS app (iPad and iPhone): a thin head over AzMud.Mobile. Needs a Mac with Xcode and the .NET iOS workload
+    (dotnet workload install ios), so it is not in AzMud.slnx (CI builds that on Windows and Linux too).
+    Run in the simulator: dotnet build src/AzMud.iOS -t:Run   (see src/AzMud.Mobile/README.md)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <RootNamespace>AzMud.iOS</RootNamespace>
+    <ApplicationTitle>azMUD</ApplicationTitle>
+    <!-- Change to your own reverse-domain ID before signing for a device or TestFlight. -->
+    <ApplicationId>com.azmud.ios</ApplicationId>
+    <!-- iOS wants plain numbers here; MinVer's development versions (0.2.1-alpha.0.3) are not. -->
+    <ApplicationDisplayVersion>0.2</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.iOS" Version="12.1.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AzMud.Mobile\AzMud.Mobile.csproj" />
+  </ItemGroup>
+</Project>

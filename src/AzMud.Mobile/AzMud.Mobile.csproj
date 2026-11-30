@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The touch front-end for iPad and iPhone: everything the iOS app shows, as a plain net10.0 library so it also runs on
+    the Mac in a window (src/AzMud.Mobile.Desktop) without the iOS workload. The iOS app (src/AzMud.iOS) is a thin head
+    over it. See README.md.
+  -->
+  <PropertyGroup>
+    <RootNamespace>AzMud.Mobile</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+  </ItemGroup>
+
+  <!--
+    Files shared with the desktop app, compiled into this library as they are (they keep their AzMud.App namespaces).
+    They only use the engine projects and Avalonia, so they need no changes for iOS. When the desktop app's UI-free
+    pieces move to a shared project, these links go.
+  -->
+  <ItemGroup Label="Shared with AzMud.App">
+    <Compile Include="..\AzMud.App\Session\IMudSession.cs" Link="Shared\IMudSession.cs" />
+    <Compile Include="..\AzMud.App\Session\DemoSession.cs" Link="Shared\DemoSession.cs" />
+    <Compile Include="..\AzMud.App\Session\DemoAnsi.cs" Link="Shared\DemoAnsi.cs" />
+    <Compile Include="..\AzMud.App\Session\LoopbackMud.cs" Link="Shared\LoopbackMud.cs" />
+    <Compile Include="..\AzMud.App\Session\AvaloniaScriptDispatcher.cs" Link="Shared\AvaloniaScriptDispatcher.cs" />
+    <Compile Include="..\AzMud.App\Scripting\ZScriptBridge.cs" Link="Shared\ZScriptBridge.cs" />
+    <Compile Include="..\AzMud.App\Controls\StyledTextBlock.cs" Link="Shared\StyledTextBlock.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
+    <ProjectReference Include="..\AzMud.Client\AzMud.Client.csproj" />
+    <ProjectReference Include="..\AzMud.ZScript\AzMud.ZScript.csproj" />
+    <ProjectReference Include="..\AzMud.Lua\AzMud.Lua.csproj" />
+    <ProjectReference Include="..\AzMud.Mapper\AzMud.Mapper.csproj" />
+  </ItemGroup>
+</Project>

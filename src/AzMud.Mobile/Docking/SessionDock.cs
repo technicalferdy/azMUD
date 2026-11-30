@@ -25,6 +25,61 @@ public sealed class SessionDock
     {
         Output = output;
         Root = BuildDefault();
+        // After Dock moves a pane (a drag and drop is a remove and an add), the splits it made are tidied once it is done.
+        Factory.DockableAdded += (_, _) => QueueTidy();
+        Factory.DockableRemoved += (_, _) => QueueTidy();
+    }
+
+    private bool _tidyQueued;
+
+    private void QueueTidy()
+    {
+        if (_tidyQueued) return;
+        _tidyQueued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _tidyQueued = false;
+            Tidy();
+        }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Makes every split resizable: each part gets a share of it (a part without one, the output's typically, leaves the
+    /// splitters beside it with nothing to change, so they cannot be dragged), the shares add up to the whole, and
+    /// there is exactly one splitter between neighbours and none at the ends.
+    /// </summary>
+    public void Tidy() => Tidy(Root);
+
+    private void Tidy(IDock dock)
+    {
+        if (dock is IProportionalDock split && split.VisibleDockables is { } list)
+        {
+            // Splitters: none at the ends, none doubled, one between any two parts.
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                var isSplitter = list[i] is IProportionalDockSplitter;
+                var atEnd = i == 0 || i == list.Count - 1;
+                if (isSplitter && (atEnd || list[i - 1] is IProportionalDockSplitter)) list.RemoveAt(i);
+            }
+            for (var i = list.Count - 1; i > 0; i--)
+                if (list[i] is not IProportionalDockSplitter && list[i - 1] is not IProportionalDockSplitter)
+                    Factory.InsertDockable(split, Factory.CreateProportionalDockSplitter(), i);
+
+            var parts = list.Where(d => d is not IProportionalDockSplitter).ToList();
+            static bool HasShare(IDockable d) => double.IsFinite(d.Proportion) && d.Proportion > 0;
+            var given = parts.Where(HasShare).Sum(d => d.Proportion);
+            var open = parts.Where(d => !HasShare(d)).ToList();
+            if (open.Count > 0)
+            {
+                var share = Math.Max(0.15, (1 - given) / open.Count);
+                foreach (var part in open) part.Proportion = share;
+            }
+            var total = parts.Sum(d => d.Proportion);
+            if (total > 0 && Math.Abs(total - 1) > 0.001)
+                foreach (var part in parts) part.Proportion /= total;
+        }
+        foreach (var child in dock.VisibleDockables?.ToList() ?? [])
+            if (child is IDock sub) Tidy(sub);
     }
 
     public PaneDockFactory Factory { get; } = new();
@@ -54,6 +109,7 @@ public sealed class SessionDock
         {
             var dock = FindDock(home) as IDock ?? CreateHomeDock(home);
             Factory.AddDockable(dock, pane);
+            Tidy();
         }
         Factory.SetActiveDockable(pane);
         if (pane.Owner is IDock owner) Factory.SetFocusedDockable(owner, pane);
@@ -165,6 +221,7 @@ public sealed class SessionDock
             root.ActiveDockable = root.DefaultDockable = wrapper;
         }
         Factory.InitLayout(root);
+        Tidy(root);
         // The desktop's floating windows: docked on the right.
         foreach (var window in state.Windows)
             foreach (var item in Items(window.Root))

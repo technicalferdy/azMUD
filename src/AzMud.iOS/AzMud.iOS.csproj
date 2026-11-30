@@ -2,7 +2,7 @@
   <!--
     The iOS app (iPad and iPhone): a thin head over AzMud.Mobile. Needs a Mac with Xcode and the .NET iOS workload
     (dotnet workload install ios), so it is not in AzMud.slnx (CI builds that on Windows and Linux too).
-    Run in the simulator: dotnet build src/AzMud.iOS -t:Run   (see src/AzMud.Mobile/README.md)
+    Run in the simulator: dotnet run (project src/AzMud.iOS), see src/AzMud.Mobile/README.md
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

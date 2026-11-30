@@ -23,7 +23,7 @@ app) and to `~/.azMUD-mobile-preview` elsewhere.
 
 ```sh
 dotnet run --project src/AzMud.Mobile.Desktop          # the touch UI in a window on the Mac
-dotnet build src/AzMud.iOS -t:Run                      # the iOS simulator (needs Xcode and the iOS workload)
+dotnet run --project src/AzMud.iOS                     # the iOS simulator (needs Xcode and the iOS workload)
 ```
 
 The iOS build needs:
@@ -34,7 +34,8 @@ The iOS build needs:
 3. **The iOS workload**: `sudo dotnet workload install ios`.
 
 To pick a simulator: `xcrun simctl list devices available`, then
-`dotnet build src/AzMud.iOS -t:Run -p:_DeviceName=:v2:udid=<UDID>`.
+`dotnet run --project src/AzMud.iOS -p:_DeviceName=:v2:udid=<UDID>`. (`dotnet build -t:Run` alone no longer
+builds first in .NET 10's iOS SDK; `dotnet build src/AzMud.iOS "-t:Build;Run"` does both.)
 
 ## Not yet
 

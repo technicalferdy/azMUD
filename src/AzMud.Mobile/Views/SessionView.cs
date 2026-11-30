@@ -266,6 +266,7 @@ internal sealed class SessionView : UserControl
         }
         UpdateConnection();
         ApplyPreferences();
+        CrashLog.Logged += message => Ui(() => Note(message));
     }
 
     public IMudSession Session { get; }

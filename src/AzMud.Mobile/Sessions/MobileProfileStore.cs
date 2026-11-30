@@ -1,0 +1,79 @@
+using AzMud.Core.Model;
+using AzMud.Import.Native;
+
+namespace AzMud.Mobile.Sessions;
+
+/// <summary>
+/// Saves sessions as the desktop app does: one folder per session, <c>&lt;data&gt;/sessions/&lt;name&gt;/</c>, with the
+/// profile (connection and the whole settings tree) in <c>session.azmud.json</c>, AzMud.Import's native format. A session
+/// folder can be copied between the iPad and the desktop app.
+/// </summary>
+/// <remarks>Passwords are not saved (there is no Keychain support yet). The UI thread only.</remarks>
+public sealed class MobileProfileStore(string dataRoot)
+{
+    public const string ProfileFileName = "session.azmud.json";
+
+    public string DataRoot { get; } = dataRoot;
+
+    public string SessionsDirectory => Path.Combine(DataRoot, "sessions");
+
+    /// <summary>The session folder of <paramref name="profile"/>: Lua scripts, zScript data and the saved profile.</summary>
+    public string FolderOf(Profile profile) => Path.Combine(SessionsDirectory, SafeName(profile.Name));
+
+    public bool IsSaved(Profile profile) => File.Exists(Path.Combine(FolderOf(profile), ProfileFileName));
+
+    /// <summary>A session name no saved session has yet (<c>Name</c>, <c>Name (2)</c>…).</summary>
+    public string UniqueName(string wanted)
+    {
+        for (var n = 1; ; n++)
+        {
+            var name = n == 1 ? wanted : $"{wanted} ({n})";
+            if (!File.Exists(Path.Combine(SessionsDirectory, SafeName(name), ProfileFileName))) return name;
+        }
+    }
+
+    /// <summary>Every saved session; files that cannot be read are skipped (and reported to the trace log).</summary>
+    public List<Profile> LoadAll()
+    {
+        var profiles = new List<Profile>();
+        if (!Directory.Exists(SessionsDirectory)) return profiles;
+        foreach (var folder in Directory.EnumerateDirectories(SessionsDirectory).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var file = Path.Combine(folder, ProfileFileName);
+            if (!File.Exists(file)) continue;
+            try
+            {
+                profiles.Add(NativeProfileSerializer.Deserialize(File.ReadAllText(file)));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"azMUD: could not read {file}: {ex.Message}");
+            }
+        }
+        return profiles;
+    }
+
+    /// <summary>Writes the profile (through a temporary file, so a failed write never leaves half a file).</summary>
+    public void Save(Profile profile)
+    {
+        var folder = Directory.CreateDirectory(FolderOf(profile)).FullName;
+        var path = Path.Combine(folder, ProfileFileName);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, NativeProfileSerializer.Serialize(profile));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>Removes the saved profile; the session folder's scripts, data and logs stay.</summary>
+    public void Delete(Profile profile)
+    {
+        var path = Path.Combine(FolderOf(profile), ProfileFileName);
+        if (File.Exists(path)) File.Delete(path);
+    }
+
+    public static string SafeName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(name.Select(c => invalid.Contains(c) || c is ':' or '/' or '\\' ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        return safe.Length == 0 ? "Session" : safe;
+    }
+}

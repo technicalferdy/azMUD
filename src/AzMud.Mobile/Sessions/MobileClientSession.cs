@@ -22,6 +22,9 @@ internal sealed class MobileClientSession : IMudSession
     {
         _session = session;
         _scripting = scripting;
+        // Scripts' windows, status bar and gauges go to the session screen (named-window text included, so
+        // WindowLineAdded below only fires if the UI is detached).
+        _session.Ui = Ui;
         _session.LineAdded += (_, line) => LineAdded?.Invoke(this, line);
         _session.PromptUpdated += (_, line) => PromptUpdated?.Invoke(this, line);
         // MXP <DEST> text and named windows: shown in the main output until the touch UI has windows.
@@ -32,6 +35,9 @@ internal sealed class MobileClientSession : IMudSession
         _session.EchoModeChanged += (_, password) => EchoModeChanged?.Invoke(this, password);
         _session.StatusChanged += (_, text) => StatusChanged?.Invoke(this, text);
     }
+
+    /// <summary>Scripts' windows, status items and gauges (see <see cref="MobileClientUi"/>).</summary>
+    public MobileClientUi Ui { get; } = new();
 
     public Profile Profile => _session.Profile;
 
@@ -99,6 +105,7 @@ internal sealed class MobileClientSession : IMudSession
         {
             if (_loaded) _session.RaiseEvent("onExit");
             _scripting.Dispose();
+            _session.Ui = null;
         });
         _ = _session.DisposeAsync();
     }

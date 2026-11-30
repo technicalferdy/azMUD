@@ -35,5 +35,6 @@
     <ProjectReference Include="..\AzMud.ZScript\AzMud.ZScript.csproj" />
     <ProjectReference Include="..\AzMud.Lua\AzMud.Lua.csproj" />
     <ProjectReference Include="..\AzMud.Mapper\AzMud.Mapper.csproj" />
+    <ProjectReference Include="..\AzMud.Import\AzMud.Import.csproj" />
   </ItemGroup>
 </Project>

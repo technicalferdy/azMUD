@@ -1,6 +1,6 @@
 using Avalonia.Controls;
-using AzMud.App.Session;
 using AzMud.Core.Model;
+using AzMud.Mobile.Sessions;
 
 namespace AzMud.Mobile.Views;
 
@@ -10,18 +10,38 @@ namespace AzMud.Mobile.Views;
 /// </summary>
 public sealed class MainView : UserControl
 {
-    private readonly ISessionFactory _factory;
+    private readonly MobileSessionFactory _factory;
     private readonly SessionListView _list;
     private readonly List<SessionView> _open = [];
 
-    public MainView(ISessionFactory factory)
+    public MainView(MobileSessionFactory factory)
     {
         _factory = factory;
+        Profiles = Store.LoadAll();
+        // The two test worlds are always there; their saved copies (with any settings added to them) when they have one.
+        Demo = TakeSaved(MobileSessionFactory.IsDemo) ?? MobileSessionFactory.CreateDemoProfile();
+        Loopback = TakeSaved(MobileSessionFactory.IsLoopback) ?? MobileSessionFactory.CreateLoopbackProfile();
         _list = new SessionListView(this);
         Content = _list;
     }
 
+    internal MobileProfileStore Store => _factory.Store;
+
+    /// <summary>Saved sessions other than the two test worlds.</summary>
+    internal List<Profile> Profiles { get; }
+
+    internal Profile Demo { get; }
+
+    internal Profile Loopback { get; }
+
     internal IReadOnlyList<SessionView> OpenSessions => _open;
+
+    private Profile? TakeSaved(Func<Profile, bool> match)
+    {
+        var profile = Profiles.FirstOrDefault(match);
+        if (profile is not null) Profiles.Remove(profile);
+        return profile;
+    }
 
     /// <summary>Shows the session for <paramref name="profile"/>, opening and connecting it if it is not open yet.</summary>
     internal void Open(Profile profile)
@@ -36,6 +56,15 @@ public sealed class MainView : UserControl
         Content = view;
     }
 
+    /// <summary>A new session from the Connect form: saved at once, so it is in the list next time.</summary>
+    internal void OpenNew(Profile profile)
+    {
+        profile.Name = Store.UniqueName(profile.Name);
+        Save(profile);
+        Profiles.Add(profile);
+        Open(profile);
+    }
+
     internal void Show(SessionView view) => Content = view;
 
     internal void ShowList()
@@ -44,11 +73,38 @@ public sealed class MainView : UserControl
         Content = _list;
     }
 
-    /// <summary>Disconnects and closes a session.</summary>
+    /// <summary>Saves the session's profile and settings; a failure is shown in the session rather than thrown.</summary>
+    internal bool Save(Profile profile)
+    {
+        try
+        {
+            Store.Save(profile);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"azMUD: could not save {profile.Name}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Saves, disconnects and closes a session.</summary>
     internal void Close(SessionView view)
     {
+        Save(view.Session.Profile);
         _open.Remove(view);
         view.Session.Dispose();
+        ShowList();
+    }
+
+    /// <summary>Closes a session and removes it from the list (its folder's scripts, data and logs stay).</summary>
+    internal void Delete(SessionView view)
+    {
+        var profile = view.Session.Profile;
+        _open.Remove(view);
+        view.Session.Dispose();
+        Store.Delete(profile);
+        Profiles.Remove(profile);
         ShowList();
     }
 }

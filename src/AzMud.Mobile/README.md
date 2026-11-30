@@ -3,12 +3,14 @@
 The touch front-end. It reuses the engine projects unchanged (Core, Client, ZScript, Lua, Mapper) and a few UI-free
 files of the desktop app (linked in `AzMud.Mobile.csproj`), and has its own small UI:
 
-- **Sessions**: the open sessions, Demo World (fake, no network), Loopback MUD (the real engine with zScript and Lua
-  against an in-process MUD with GMCP) and a host/port/TLS form for any MUD.
-- **A session**: a bar (back, name and status, Connect/Disconnect, Close), the output (ANSI colours, MXP links you can
-  tap, the prompt line, the last 5000 lines), a row of movement buttons and the command line (Return sends; with a
-  hardware keyboard Up/Down go through the history; password mode when the MUD asks for one). The output's size is
-  sent with NAWS, and the command line stays above the on-screen keyboard.
+- **Sessions**: open sessions, saved sessions (Demo World and Loopback MUD first) and a form for a new one. Sessions
+  are saved as `sessions/<name>/session.azmud.json`, the desktop app's format.
+- **A session**, laid out like the desktop app: a toolbar (Sessions; Settings, Aliases, Variables, Triggers, Events,
+  Functions; Windows, Moves, text size; Connect, Stop, Close), the output with movement buttons, the command line and
+  the gauges (#GAUGE) below it, named windows (#CAPTURE, #WINDOW, MXP <DEST>) as tabs on the right, and the status bar
+  (connection, #STATUS items, messages). On a narrow screen the right-hand panel replaces the output while it is open.
+- **Package editor** (in the right-hand panel): the settings by kind, searchable; new aliases, triggers, variables,
+  events and functions; editing, enabling and deleting any setting. Saving applies to the running session and saves it.
 
 Sessions stay open and connected while the list is shown. Data goes to `Documents/azMUD` on iOS (visible in the Files
 app) and to `~/.azMUD-mobile-preview` elsewhere.

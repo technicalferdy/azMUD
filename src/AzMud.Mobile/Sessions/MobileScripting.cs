@@ -8,7 +8,7 @@ namespace AzMud.Mobile.Sessions;
 /// <summary>
 /// The script engines of one session, as the desktop app's SessionScripting sets them up: zScript (the command
 /// processor and trigger patterns) and Lua, whose <c>zs</c> object reaches zScript through a <see cref="ZScriptBridge"/>.
-/// Files go to <c>&lt;data&gt;/sessions/&lt;name&gt;/</c> (<c>scripts/</c> for Lua modules, <c>data/</c> for zScript).
+/// Files go to the session folder (<see cref="MobileProfileStore.FolderOf"/>) (<c>scripts/</c> for Lua modules, <c>data/</c> for zScript).
 /// </summary>
 public sealed class MobileScripting : IDisposable
 {
@@ -20,10 +20,10 @@ public sealed class MobileScripting : IDisposable
     /// </summary>
     public static bool LuaAvailable { get; set; } = true;
 
-    public MobileScripting(ClientSession session, string dataRoot)
+    public MobileScripting(ClientSession session, string dataRoot, string folder)
     {
         Session = session;
-        Folder = Path.Combine(dataRoot, "sessions", SafeName(session.Profile.Name));
+        Folder = folder;
         var scripts = Directory.CreateDirectory(Path.Combine(Folder, "scripts")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(Folder, "data")).FullName;
         ZScript = new ZScriptEngine(new ZScriptOptions { DataDirectory = data, GlobalsFile = Path.Combine(dataRoot, "globals.ini") });
@@ -46,13 +46,6 @@ public sealed class MobileScripting : IDisposable
 
     /// <summary>The Lua engine, or null where Lua cannot run (<see cref="LuaAvailable"/>).</summary>
     public LuaScriptEngine? Lua { get; }
-
-    private static string SafeName(string name)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var safe = new string(name.Select(c => invalid.Contains(c) || c == ':' ? '_' : c).ToArray()).Trim();
-        return safe.Length == 0 ? "Session" : safe;
-    }
 
     /// <summary>Stops the scripts and closes the Lua state. Script thread only.</summary>
     public void Dispose()

@@ -25,18 +25,20 @@ internal sealed class OutputView : UserControl
 
     public static readonly FontFamily Mono = new("Menlo, Consolas, DejaVu Sans Mono, monospace");
 
-    public const double LineFontSize = 14;
+    public const double DefaultTextSize = 14;
 
     private static readonly IBrush DefaultForeground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0));
 
     private readonly ObservableCollection<StyledLine> _lines = [];
     private readonly ScrollViewer _scroll;
+    private readonly ItemsControl _itemsControl;
+    private double _textSize = DefaultTextSize;
     private StyledLine? _prompt;
     private bool _follow = true, _scrollQueued;
 
     public OutputView(ICommand linkCommand)
     {
-        var items = new ItemsControl
+        var items = _itemsControl = new ItemsControl
         {
             ItemsSource = _lines,
             ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
@@ -45,11 +47,11 @@ internal sealed class OutputView : UserControl
                 Line = line,
                 LinkCommand = linkCommand,
                 FontFamily = Mono,
-                FontSize = LineFontSize,
+                FontSize = _textSize,
                 Foreground = DefaultForeground,
                 TextWrapping = TextWrapping.Wrap,
                 // An empty line still takes a line's height.
-                MinHeight = LineFontSize * 1.2,
+                MinHeight = _textSize * 1.2,
             }),
             Padding = new Thickness(8, 4),
         };
@@ -61,6 +63,22 @@ internal sealed class OutputView : UserControl
             else if (e.OffsetDelta.Y > 0 && IsAtBottom) _follow = true;
         };
         Content = _scroll;
+    }
+
+    /// <summary>The output's text size (View › Larger/Smaller Text).</summary>
+    public double TextSize
+    {
+        get => _textSize;
+        set
+        {
+            value = Math.Clamp(value, 9, 28);
+            if (value == _textSize) return;
+            _textSize = value;
+            // The lines are laid out again with the new size.
+            _itemsControl.ItemsSource = null;
+            _itemsControl.ItemsSource = _lines;
+            ScrollToEnd();
+        }
     }
 
     private bool IsAtBottom => _scroll.Offset.Y >= _scroll.Extent.Height - _scroll.Viewport.Height - 8;

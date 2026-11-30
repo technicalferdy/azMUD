@@ -26,7 +26,7 @@ public sealed class MobileApp : Application
     {
         // Sessions run their scripts on the UI thread, as in the desktop app (see AvaloniaScriptDispatcher).
         AvaloniaScriptDispatcher.UiDispatcher = Dispatcher.UIThread;
-        var main = new MainView(new MobileSessionFactory(MobilePaths.Home));
+        var main = new MainView(new MobileSessionFactory(new MobileProfileStore(MobilePaths.Home)));
         switch (ApplicationLifetime)
         {
             case ISingleViewApplicationLifetime single:

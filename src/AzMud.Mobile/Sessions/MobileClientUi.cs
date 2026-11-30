@@ -1,0 +1,63 @@
+using AzMud.Core.Scripting;
+using AzMud.Core.Text;
+
+namespace AzMud.Mobile.Sessions;
+
+/// <summary>
+/// The touch app's side of <see cref="IClientUi"/> (scripts' windows, status bar and gauges): it raises events the
+/// session screen shows. Named windows (#CAPTURE, #WINDOW, #C+, MXP &lt;DEST&gt;) become tabs beside the output,
+/// <c>#STATUS</c> items go to the status bar and gauges to the gauge row. The rest keep their harmless defaults for now.
+/// </summary>
+/// <remarks>Called on the session's script thread, which is the UI thread.</remarks>
+public sealed class MobileClientUi : IClientUi
+{
+    private readonly HashSet<string> _windows = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A line for a named window; null only opens it.</summary>
+    public event Action<string, StyledLine?>? WindowLine;
+
+    public event Action<string>? WindowCleared;
+
+    public event Action<string>? WindowClosed;
+
+    /// <summary>A status-bar item's text (id "" is the default item; empty text removes it).</summary>
+    public event Action<string, string>? StatusItem;
+
+    /// <summary>A gauge: id, caption, value, max, colour (a name or #rrggbb, or null).</summary>
+    public event Action<string, string, double, double, string?>? Gauge;
+
+    public event Action<string>? Message;
+
+    public event Action<string, bool>? CommandLine;
+
+    public event Action<string>? UrlRequested;
+
+    public event Action? SaveRequested;
+
+    public void WindowText(string window, StyledLine? line)
+    {
+        _windows.Add(window);
+        WindowLine?.Invoke(window, line);
+    }
+
+    public void CloseWindow(string window)
+    {
+        _windows.Remove(window);
+        WindowClosed?.Invoke(window);
+    }
+
+    public void ClearWindow(string window) => WindowCleared?.Invoke(window);
+
+    public void SetStatusItem(string id, string text) => StatusItem?.Invoke(id, text);
+
+    public void UpdateGauge(string id, string caption, double value, double max, string? color) =>
+        Gauge?.Invoke(id, caption, value, max, color);
+
+    public void ShowMessage(string text, TimeSpan duration) => Message?.Invoke(text);
+
+    public void SetCommandLine(string text, bool select) => CommandLine?.Invoke(text, select);
+
+    public void OpenUrl(string url) => UrlRequested?.Invoke(url);
+
+    public void SaveSettings() => SaveRequested?.Invoke();
+}

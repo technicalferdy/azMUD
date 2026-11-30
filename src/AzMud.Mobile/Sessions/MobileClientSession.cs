@@ -25,6 +25,7 @@ internal sealed class MobileClientSession : IMudSession
         // Scripts' windows, status bar and gauges go to the session screen (named-window text included, so
         // WindowLineAdded below only fires if the UI is detached).
         _session.Ui = Ui;
+        Ui.Owner = this;
         _session.LineAdded += (_, line) => LineAdded?.Invoke(this, line);
         _session.PromptUpdated += (_, line) => PromptUpdated?.Invoke(this, line);
         // MXP <DEST> text and named windows: shown in the main output until the touch UI has windows.
@@ -81,6 +82,79 @@ internal sealed class MobileClientSession : IMudSession
 
     public void AbortScripts() => _session.AbortScripts();
 
+    // ------------------------------------------------------------------ logging
+
+    /// <summary>Where logs go: <c>logs/</c> in the session folder (shown in the Files app, under azMUD).</summary>
+    public string LogsFolder => Path.Combine(_scripting.Folder, "logs");
+
+    /// <summary>The file being logged to, or null.</summary>
+    public string? LogPath { get; private set; }
+
+    /// <summary>The last file logged to (this one, or the one before it was stopped), for Save Log As….</summary>
+    public string? LastLogPath { get; private set; }
+
+    public bool IsLogging => _session.Log is not null && LogPath is not null;
+
+    /// <summary>How new logs are written (Prefs › Logging); set by the session screen.</summary>
+    public AzMud.Client.Logging.LogFormat LogFormat { get; set; } = AzMud.Client.Logging.LogFormat.PlainText;
+
+    public bool LogTimestamps { get; set; }
+
+    /// <summary>Raised when logging starts or stops.</summary>
+    public event Action? LoggingChanged;
+
+    /// <summary>
+    /// Starts a log (#LOG, More › Start Log): <paramref name="path"/> when given (a name without a folder goes to
+    /// <see cref="LogsFolder"/>), else <c>&lt;session&gt; yyyy-MM-dd HHmmss</c> there. Returns the file, or null when it
+    /// could not be opened (the reason is shown in the output).
+    /// </summary>
+    public string? StartLog(string? path = null)
+    {
+        var extension = LogFormat switch
+        {
+            AzMud.Client.Logging.LogFormat.Html => ".html",
+            AzMud.Client.Logging.LogFormat.Ansi => ".ans.txt",
+            _ => ".txt",
+        };
+        string file;
+        if (string.IsNullOrWhiteSpace(path))
+            file = Path.Combine(LogsFolder, $"{MobileProfileStore.SafeName(Profile.Name)} {DateTime.Now:yyyy-MM-dd HHmmss}{extension}");
+        else if (Path.IsPathRooted(path)) file = path;
+        else file = Path.Combine(LogsFolder, Path.HasExtension(path) ? path : path + extension);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            _session.StartLog(file, LogFormat, LogTimestamps);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _session.Error($"The log {file} could not be opened: {ex.Message}");
+            return null;
+        }
+        LogPath = LastLogPath = file;
+        LoggingChanged?.Invoke();
+        return file;
+    }
+
+    public void StopLog()
+    {
+        if (LogPath is null) return;
+        _session.StopLog();
+        LogPath = null;
+        LoggingChanged?.Invoke();
+    }
+
+    /// <summary>Writes what the log has buffered to its file (before it is copied).</summary>
+    public void FlushLog() => _session.Log?.Flush();
+
+    /// <summary>#WRITELOG: text into the log without showing it.</summary>
+    public void WriteLog(string text)
+    {
+        if (_session.Log is not { } log) return;
+        try { log.WriteLine(new StyledLine(text) { IsLocal = true }); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { _session.Error($"Logging failed: {ex.Message}"); }
+    }
+
     /// <summary>cMUD's anti-spam (Prefs): <see cref="AzMud.Client.ClientSessionOptions.SpamLimit"/> and the rest.</summary>
     public void SetAntiSpam(int limit, int minLength, string command)
     {
@@ -112,6 +186,7 @@ internal sealed class MobileClientSession : IMudSession
         _session.Dispatcher.Run(() =>
         {
             if (_loaded) _session.RaiseEvent("onExit");
+            StopLog();
             _scripting.Dispose();
             _session.Ui = null;
         });

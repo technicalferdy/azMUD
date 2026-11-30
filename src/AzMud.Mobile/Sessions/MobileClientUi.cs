@@ -34,6 +34,9 @@ public sealed class MobileClientUi : IClientUi
 
     public event Action? SaveRequested;
 
+    /// <summary>The session's logging (#LOG, #WRITELOG): set by <see cref="MobileClientSession"/>.</summary>
+    internal MobileClientSession? Owner { get; set; }
+
     /// <summary>#WRAP: on or off, and the column (0: the window's width).</summary>
     public event Action<bool, int>? WordWrap;
 
@@ -63,6 +66,14 @@ public sealed class MobileClientUi : IClientUi
     public void OpenUrl(string url) => UrlRequested?.Invoke(url);
 
     public void SaveSettings() => SaveRequested?.Invoke();
+
+    public bool IsLogging => Owner?.IsLogging == true;
+
+    public bool StartLog(string? path, bool append = true) => Owner?.StartLog(path) is not null;
+
+    public void StopLog() => Owner?.StopLog();
+
+    public void WriteLog(string text) => Owner?.WriteLog(text);
 
     public void SetWordWrap(bool enabled, int column) => WordWrap?.Invoke(enabled, column);
 }

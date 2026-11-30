@@ -8,6 +8,7 @@ using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using AzMud.App.Session;
 using AzMud.Core.Model;
@@ -48,7 +49,7 @@ internal sealed class SessionView : UserControl
     private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
     private StatusWindowPane? _statusWindowPane;
-    private readonly TextBlock _connection, _status, _size;
+    private readonly TextBlock _connection, _status, _size, _logIndicator;
     private readonly DispatcherTimer _statusTimer;
     private readonly Ellipse _connectionDot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 6, 0) };
     private readonly ToolButton _connectButton;
@@ -183,18 +184,25 @@ internal sealed class SessionView : UserControl
         _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.85 };
         _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320, Margin = new Thickness(12, 0, 0, 0) };
         _size = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, Margin = new Thickness(12, 0, 0, 0) };
+        _logIndicator = new TextBlock
+        {
+            Text = "● LOG", FontSize = 11, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C)), Margin = new Thickness(12, 0, 0, 0), IsVisible = false,
+        };
         var connection = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _connectionDot, _connection } };
         var items = new Border { Child = _statusItemsPanel, ClipToBounds = true, Margin = new Thickness(0, 0, 0, 0) };
-        var statusRow = new Grid { Margin = new Thickness(10, 5), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto") };
+        var statusRow = new Grid { Margin = new Thickness(10, 5), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
         var divider = new Border { Width = 1, Margin = new Thickness(12, 2), Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)) };
         Grid.SetColumn(divider, 1);
         Grid.SetColumn(items, 2);
         Grid.SetColumn(_status, 3);
-        Grid.SetColumn(_size, 4);
+        Grid.SetColumn(_logIndicator, 4);
+        Grid.SetColumn(_size, 5);
         statusRow.Children.Add(connection);
         statusRow.Children.Add(divider);
         statusRow.Children.Add(items);
         statusRow.Children.Add(_status);
+        statusRow.Children.Add(_logIndicator);
         statusRow.Children.Add(_size);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
         _statusTimer.Tick += (_, _) =>
@@ -238,7 +246,17 @@ internal sealed class SessionView : UserControl
         session.LineAdded += (_, line) => Ui(() => _output.AddLine(line));
         session.PromptUpdated += (_, line) => Ui(() => _output.SetPrompt(line));
         session.OutputCleared += (_, _) => Ui(_output.Clear);
-        session.Connected += (_, _) => Ui(UpdateConnection);
+        session.Connected += (_, _) => Ui(() =>
+        {
+            UpdateConnection();
+            if (_prefs.LogOnConnect && Session is MobileClientSession { IsLogging: false } client) client.StartLog();
+        });
+        if (session is MobileClientSession logged)
+            logged.LoggingChanged += () => Ui(() =>
+            {
+                _logIndicator.IsVisible = logged.IsLogging;
+                ToolTip.SetTip(_logIndicator, logged.LogPath);
+            });
         session.Disconnected += (_, reason) => Ui(() =>
         {
             UpdateConnection();
@@ -372,6 +390,8 @@ internal sealed class SessionView : UserControl
             if (TopLevel.GetTopLevel(this) is not { } top) return;
             if (await SettingsFiles.ExportAsync(top, Session, package) is { } summary) Note(summary);
         }
+        var logItem = new MenuItem { Header = "Start Log" };
+        logItem.Click += (_, _) => ToggleLog();
         var moves = new MenuItem { Header = "Movement Buttons", ToggleType = MenuItemToggleType.CheckBox, IsChecked = true };
         moves.Click += (_, _) => ToggleQuickRow();
         var flyout = new MenuFlyout
@@ -385,6 +405,9 @@ internal sealed class SessionView : UserControl
                 Item("Export as cMUD XML…", () => Export(false)),
                 Item("Export as cMUD Package…", () => Export(true)),
                 new Separator(),
+                logItem,
+                Item("Save Log As…", SaveLogAs),
+                new Separator(),
                 Item("Larger Text", () => ChangeTextSize(+1)),
                 Item("Smaller Text", () => ChangeTextSize(-1)),
                 moves,
@@ -394,8 +417,61 @@ internal sealed class SessionView : UserControl
                 Item("Close Session", () => _main.Close(this)),
             },
         };
-        flyout.Opening += (_, _) => moves.IsChecked = _quickRow.IsVisible;
+        flyout.Opening += (_, _) =>
+        {
+            moves.IsChecked = _quickRow.IsVisible;
+            logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
+            logItem.IsEnabled = Session is MobileClientSession;
+        };
         return new ToolButton(Icons.More, "More", static () => { }) { Flyout = flyout };
+    }
+
+    // ------------------------------------------------------------------ logs
+
+    /// <summary>More › Start Log / Stop Log: a log in the session's logs folder (Files › azMUD › sessions › name › logs).</summary>
+    private void ToggleLog()
+    {
+        if (Session is not MobileClientSession client) return;
+        if (client.IsLogging)
+        {
+            var file = client.LogPath;
+            client.StopLog();
+            Note($"Log stopped: {System.IO.Path.GetFileName(file)} (Files › On My iPad › azMUD › sessions › {MobileProfileStore.SafeName(Session.Profile.Name)} › logs).");
+        }
+        else if (client.StartLog() is { } file) Note($"Logging to {System.IO.Path.GetFileName(file)}.");
+    }
+
+    /// <summary>More › Save Log As…: a copy of the current (or last) log wherever the file picker says.</summary>
+    private async void SaveLogAs()
+    {
+        try
+        {
+            if (Session is not MobileClientSession client || client.LastLogPath is not { } file || !File.Exists(file))
+            {
+                Note("There is no log yet: More › Start Log first.");
+                return;
+            }
+            client.FlushLog();
+            if (TopLevel.GetTopLevel(this) is not { } top) return;
+            var target = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save Log",
+                SuggestedFileName = System.IO.Path.GetFileName(file),
+                ShowOverwritePrompt = true,
+            });
+            if (target is null) return;
+            await using (var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            await using (var destination = await target.OpenWriteAsync())
+            {
+                destination.SetLength(0);
+                await source.CopyToAsync(destination);
+            }
+            Note($"Log saved as {target.Name}.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Note($"The log could not be saved: {ex.Message}");
+        }
     }
 
     /// <summary>A message from the app (not the MUD): shown in the output and the status bar.</summary>
@@ -667,7 +743,12 @@ internal sealed class SessionView : UserControl
         var font = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace");
         foreach (var view in OutputViews()) ApplyTo(view);
         _input.FontFamily = font;
-        if (Session is MobileClientSession client) client.SetAntiSpam(_prefs.SpamLimit, _prefs.SpamMinLength, _prefs.SpamCommand);
+        if (Session is MobileClientSession client)
+        {
+            client.SetAntiSpam(_prefs.SpamLimit, _prefs.SpamMinLength, _prefs.SpamCommand);
+            client.LogFormat = _prefs.LogFormat;
+            client.LogTimestamps = _prefs.LogTimestamps;
+        }
     }
 
     private void ApplyTo(OutputView view)

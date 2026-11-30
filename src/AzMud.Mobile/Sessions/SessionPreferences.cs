@@ -51,6 +51,37 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("AutoClear", value ? "1" : "0");
     }
 
+    /// <summary>Logs: plain text (the default), text with ANSI colour codes, or an HTML page with the colours.</summary>
+    public AzMud.Client.Logging.LogFormat LogFormat
+    {
+        get => Get("LogFormat") switch
+        {
+            "ansi" => AzMud.Client.Logging.LogFormat.Ansi,
+            "html" => AzMud.Client.Logging.LogFormat.Html,
+            _ => Get("LogANSI") == "1" ? AzMud.Client.Logging.LogFormat.Ansi : AzMud.Client.Logging.LogFormat.PlainText,
+        };
+        set => Set("LogFormat", value switch
+        {
+            AzMud.Client.Logging.LogFormat.Ansi => "ansi",
+            AzMud.Client.Logging.LogFormat.Html => "html",
+            _ => "text",
+        });
+    }
+
+    /// <summary>Each logged line starts with its time (the desktop's <c>pref.LogTimestamps</c>).</summary>
+    public bool LogTimestamps
+    {
+        get => Get("LogTimestamps") == "1";
+        set => Set("LogTimestamps", value ? "1" : "0");
+    }
+
+    /// <summary>A log starts by itself whenever the session connects.</summary>
+    public bool LogOnConnect
+    {
+        get => Get("LogOnConnect") == "1";
+        set => Set("LogOnConnect", value ? "1" : "0");
+    }
+
     /// <summary>Off: long lines run past the right edge (the output scrolls sideways).</summary>
     public bool WordWrap
     {

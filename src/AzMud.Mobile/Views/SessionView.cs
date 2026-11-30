@@ -14,6 +14,7 @@ using AzMud.Core.Model;
 using AzMud.Core.Text;
 using AzMud.Mobile.Sessions;
 using Button = Avalonia.Controls.Button;
+using MenuItem = Avalonia.Controls.MenuItem;
 
 namespace AzMud.Mobile.Views;
 
@@ -79,6 +80,9 @@ internal sealed class SessionView : UserControl
                 new ToolButton("⚡", "Triggers", () => OpenEditor(SettingKind.Trigger)),
                 new ToolButton("✦", "Events", () => OpenEditor(SettingKind.Event)),
                 new ToolButton("ƒ", "Functions", () => OpenEditor(SettingKind.Function)),
+                Divider(),
+                new ToolButton("⇩", "Import", ImportSettings),
+                ExportButton(),
                 Divider(),
                 new ToolButton("▥", "Windows", ToggleWindows),
                 new ToolButton("✥", "Moves", ToggleQuickRow),
@@ -260,6 +264,39 @@ internal sealed class SessionView : UserControl
     {
         _editorOpen = false;
         LayoutPanels();
+    }
+
+    // File › Import Settings / Export Settings, through the system's file picker.
+    private async void ImportSettings()
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return;
+        var summary = await SettingsFiles.ImportAsync(top, Session, () => _main.Save(Session.Profile));
+        if (summary is null) return;
+        Note(summary);
+        _editor?.Refresh();
+    }
+
+    private Control ExportButton()
+    {
+        var flyout = new MenuFlyout();
+        foreach (var (header, package) in new[] { ("cMUD XML (.xml)…", false), ("cMUD package (.pkg)…", true) })
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += async (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(this) is not { } top) return;
+                if (await SettingsFiles.ExportAsync(top, Session, package) is { } summary) Note(summary);
+            };
+            flyout.Items.Add(item);
+        }
+        return new ToolButton("⇧", "Export", static () => { }) { Flyout = flyout };
+    }
+
+    /// <summary>A message from the app (not the MUD): shown in the output and the status bar.</summary>
+    private void Note(string text)
+    {
+        _output.AddLine(new StyledLine(text, new TextStyle(new RgbColor(0x5F, 0xD7, 0xFF), RgbColor.Default)) { IsLocal = true });
+        _status.Text = text;
     }
 
     private void ToggleWindows()

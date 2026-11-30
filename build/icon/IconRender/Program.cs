@@ -13,6 +13,8 @@ namespace IconRender;
 /// (the Linux hicolor sizes and the 1024 px master).</item>
 /// </list>
 /// <c>--preview &lt;dir&gt;</c> also writes <c>&lt;id&gt;-&lt;n&gt;.png</c> for every icon and size into that folder.
+/// The iOS app's icon (<c>src/AzMud.iOS/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png</c>: Classic Refined's Z,
+/// full bleed and opaque) is written too; <c>--ios</c> writes only that.
 /// </summary>
 internal static class Program
 {
@@ -25,8 +27,15 @@ internal static class Program
     private static int Main(string[] args)
     {
         string? preview = null;
+        var iosOnly = false;
         for (var i = 0; i < args.Length; i++)
+        {
             if (args[i] == "--preview" && i + 1 < args.Length) preview = args[++i];
+            else if (args[i] == "--ios") iosOnly = true;
+        }
+
+        WriteIosIcon();
+        if (iosOnly) return 0;
 
         var assets = Path.Combine(Paths.RepoRoot, "src", "AzMud.App", "Assets", "AppIcons");
         Directory.CreateDirectory(assets);
@@ -46,6 +55,20 @@ internal static class Program
         }
         Console.WriteLine($"wrote {assets}");
         return 0;
+    }
+
+    /// <summary>The iOS app icon: one opaque 1024 px PNG in the app's asset catalog (iOS makes the other sizes).</summary>
+    private static void WriteIosIcon()
+    {
+        var folder = Path.Combine(Paths.RepoRoot, "src", "AzMud.iOS", "Assets.xcassets", "AppIcon.appiconset");
+        Directory.CreateDirectory(folder);
+        using var surface = SKSurface.Create(new SKImageInfo(1024, 1024, SKColorType.Rgb888x, SKAlphaType.Opaque));
+        Designs.ClassicIos(surface.Canvas);
+        surface.Canvas.Flush();
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(Path.Combine(folder, "AppIcon-1024.png"), data.ToArray());
+        Console.WriteLine($"wrote {Path.Combine(folder, "AppIcon-1024.png")}");
     }
 
     private static void WritePackaging(IconDesign design, Dictionary<int, byte[]> pngs)

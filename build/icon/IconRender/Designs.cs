@@ -120,6 +120,27 @@ internal static class Designs
         }, dy: 8, blur: 8, colour: SKColor.Parse("#6B3E00").WithAlpha(110));
     }
 
+    /// <summary>
+    /// The iOS app icon: Classic Refined's Z on its gold ground, full bleed (iOS cuts the corners itself and wants no
+    /// transparency), the tile's drawing scaled up so the ground fills the square.
+    /// </summary>
+    public static void ClassicIos(SKCanvas c)
+    {
+        c.Save();
+        c.Translate(512, 512);
+        c.Scale(1024f / 824f);
+        c.Translate(-512, -512);
+        using var bg = new SKPaint
+        {
+            Shader = SKShader.CreateLinearGradient(new SKPoint(0, 100), new SKPoint(0, 924),
+                [SKColor.Parse("#FFDC5C"), SKColor.Parse("#FFC21F"), SKColor.Parse("#F29D00")], [0, 0.5f, 1], SKShaderTileMode.Clamp),
+        };
+        c.DrawRect(-200, -200, 1424, 1424, bg);
+        Glow(c, new SKPoint(360, 170), 640, SKColors.White.WithAlpha(90));
+        ClassicZ(c, 0.94f);
+        c.Restore();
+    }
+
     /// <summary>Classic Refined's small size: the Z alone.</summary>
     private static void ClassicSmall(SKCanvas c)
     {

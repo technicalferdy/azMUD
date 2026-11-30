@@ -251,7 +251,7 @@ internal sealed class SettingsEditorView : UserControl
         var name = _name.Text?.Trim() ?? "";
         if (name.Length == 0)
         {
-            _message.Text = $"The {_nameLabel.Text.ToLowerInvariant()} is empty.";
+            _message.Text = $"The {(_nameLabel.Text ?? "name").ToLowerInvariant()} is empty.";
             return;
         }
         switch (item)

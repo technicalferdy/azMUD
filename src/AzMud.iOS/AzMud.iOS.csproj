@@ -30,15 +30,25 @@
   -->
   <PropertyGroup>
     <KeraLuaVersion>1.4.9</KeraLuaVersion>
-    <KeraLuaLib Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator'))">net8.0</KeraLuaLib>
-    <KeraLuaLib Condition="'$(KeraLuaLib)' == ''">net9.0-ios11.0</KeraLuaLib>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="KeraLua" Version="$(KeraLuaVersion)" ExcludeAssets="all" />
-    <Reference Include="KeraLua">
-      <HintPath>$(NuGetPackageRoot)keralua/$(KeraLuaVersion)/lib/$(KeraLuaLib)/KeraLua.dll</HintPath>
-    </Reference>
   </ItemGroup>
+  <!--
+    Picked when the build runs, not when the project is read: "dotnet run (device option)" chooses the simulator or the
+    device only after that, so a condition on the RuntimeIdentifier at evaluation time can see the wrong one.
+  -->
+  <Target Name="AzMudPickKeraLua" BeforeTargets="ResolveAssemblyReferences">
+    <PropertyGroup>
+      <_AzMudKeraLuaLib Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator'))">net8.0</_AzMudKeraLuaLib>
+      <_AzMudKeraLuaLib Condition="'$(_AzMudKeraLuaLib)' == ''">net9.0-ios11.0</_AzMudKeraLuaLib>
+    </PropertyGroup>
+    <ItemGroup>
+      <Reference Include="KeraLua">
+        <HintPath>$(NuGetPackageRoot)keralua/$(KeraLuaVersion)/lib/$(_AzMudKeraLuaLib)/KeraLua.dll</HintPath>
+      </Reference>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Mobile\AzMud.Mobile.csproj" />

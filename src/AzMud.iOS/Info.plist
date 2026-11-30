@@ -28,6 +28,9 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Export compliance: only the encryption built into iOS (TLS connections), which is exempt; App Store Connect then does not ask on every upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- A launch screen, so the app gets the whole screen rather than an old-style letterbox. -->
 	<key>UILaunchScreen</key>
 	<dict/>

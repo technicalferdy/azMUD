@@ -42,6 +42,10 @@ public static class CmudXmlWriter
         {
             Indent = true, IndentChars = "  ", OmitXmlDeclaration = false, Encoding = new UTF8Encoding(false),
             NewLineHandling = NewLineHandling.None,
+            // Scripts and values often hold control characters, ESC above all (ANSI colours: #SHOW %char(27)[1;31m...),
+            // which XML 1.0 does not allow. Without the check they are written as character references (&#x1B;), which
+            // CmudXmlReader reads back.
+            CheckCharacters = false,
         };
         using (var xw = XmlWriter.Create(new StringWriter(sb, CultureInfo.InvariantCulture), settings))
             new XDocument(root).Save(xw);

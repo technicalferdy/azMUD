@@ -28,11 +28,11 @@ internal sealed class OptionsXml
         XElement? root = null;
         try
         {
-            root = XElement.Parse(text, LoadOptions.PreserveWhitespace);
+            root = Load(text);
         }
         catch (XmlException)
         {
-            try { root = XElement.Parse("<root>" + text + "</root>", LoadOptions.PreserveWhitespace); }
+            try { root = Load("<root>" + text + "</root>"); }
             catch (XmlException) { o.IsInvalid = true; return o; }
         }
 
@@ -77,6 +77,25 @@ internal sealed class OptionsXml
         _dirty = true;
     }
 
+    // Option values can hold control characters (ESC in a coloured caption), which XML 1.0 does not allow: they are
+    // written as character references (&#x1B;) and read back in either form, as CmudXmlWriter/CmudXmlReader do.
+    private static XElement Load(string text)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { CheckCharacters = false });
+        return XElement.Load(reader, LoadOptions.PreserveWhitespace);
+    }
+
+    private static string Write(XElement element)
+    {
+        var sb = new System.Text.StringBuilder();
+        using (var writer = XmlWriter.Create(sb, new XmlWriterSettings
+               {
+                   OmitXmlDeclaration = true, ConformanceLevel = ConformanceLevel.Fragment, CheckCharacters = false,
+               }))
+            element.Save(writer);
+        return sb.ToString();
+    }
+
     /// <summary>The XML text, or null/empty in the same form as the original when there are no tags.</summary>
     public override string ToString()
     {
@@ -84,7 +103,7 @@ internal sealed class OptionsXml
         if (_entries.Count == 0) return "";
         var sb = new System.Text.StringBuilder("<opt>");
         foreach (var (name, value, xml) in _entries)
-            sb.Append(xml ?? new XElement(name, value).ToString(SaveOptions.DisableFormatting));
+            sb.Append(xml ?? Write(new XElement(name, value)));
         sb.Append("</opt>");
         return sb.ToString();
     }

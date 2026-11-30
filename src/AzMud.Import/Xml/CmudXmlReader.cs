@@ -65,7 +65,7 @@ public static partial class CmudXmlReader
         XmlException? first = null;
         foreach (var candidate in new[] { body, "<cmud>" + body + "</cmud>" })
         {
-            try { return XElement.Parse(candidate, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo); }
+            try { return Load(candidate); }
             catch (XmlException ex) { first ??= ex; }
         }
         // Hand-copied exports (forums, wikis) often contain unescaped '<' and '&' inside scripts; repair and retry.
@@ -74,13 +74,23 @@ public static partial class CmudXmlReader
         {
             try
             {
-                var e = XElement.Parse(candidate, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
+                var e = Load(candidate);
                 w.Info(ImportWarningCodes.Syntax, "unescaped '<' or '&' characters in the XML were repaired.");
                 return e;
             }
             catch (XmlException) { }
         }
         throw new SettingsImportException($"Not well-formed cMUD XML: {first!.Message}", path, first);
+    }
+
+    /// <summary>
+    /// Parses XML that may contain control characters (ESC in scripts that colour text), raw or as character references
+    /// (&amp;#x1B;, as <see cref="CmudXmlWriter"/> writes them): XML 1.0 allows neither, so the check is off.
+    /// </summary>
+    private static XElement Load(string text)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { CheckCharacters = false });
+        return XElement.Load(reader, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
     }
 
     private static bool IsContainer(XElement e) =>

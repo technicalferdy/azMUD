@@ -263,4 +263,27 @@ public sealed class XmlTests
         var doc = Assert.Single(CmudXmlReader.Read(DocExample).Profile.All<Gauge>());
         Assert.Null(doc.GetExtension(CmudExtensions.GaugeCommand));
     }
+
+    [Fact]
+    public void ControlCharactersInScriptsAndValuesRoundTrip()
+    {
+        // ESC (ANSI colours) is not allowed in XML 1.0: the writer used to throw "hexadecimal value 0x1B, is an invalid character".
+        var profile = new Profile { Name = "Colours" };
+        profile.Root.Add(new Alias { Name = "red", Script = "#SHOW \u001b[1;31mRed\u001b[0m" });
+        profile.Root.Add(new Variable { Name = "bell", Value = "ding\u0007" });
+
+        var xml = CmudXmlWriter.Write(profile);
+        Assert.Contains("&#x1B;", xml);
+        var read = CmudXmlReader.Read(xml).Profile;
+
+        Assert.Equal("#SHOW \u001b[1;31mRed\u001b[0m", read.All<Alias>().Single().Script);
+        Assert.Equal("ding\u0007", read.All<Variable>().Single().Value);
+    }
+
+    [Fact]
+    public void RawControlCharactersAreRead()
+    {
+        var read = CmudXmlReader.Read("<cmud><alias name=\"red\"><value>#SHOW \u001b[31mRed</value></alias></cmud>").Profile;
+        Assert.Equal("#SHOW \u001b[31mRed", read.All<Alias>().Single().Script);
+    }
 }

@@ -22,7 +22,7 @@ internal sealed class SettingsEditorView : UserControl
 {
     private static readonly (string Label, SettingKind? Kind)[] Filters =
     [
-        ("All settings", null), ("Aliases", SettingKind.Alias), ("Triggers", SettingKind.Trigger),
+        ("All settings", null), ("Classes", SettingKind.Class), ("Aliases", SettingKind.Alias), ("Triggers", SettingKind.Trigger),
         ("Variables", SettingKind.Variable), ("Events", SettingKind.Event), ("Functions", SettingKind.Function),
         ("Alarms", SettingKind.Alarm), ("Macros", SettingKind.Macro), ("Buttons", SettingKind.Button),
         ("Menu items", SettingKind.Menu), ("Paths", SettingKind.Path),
@@ -30,19 +30,21 @@ internal sealed class SettingsEditorView : UserControl
 
     /// <summary>The kinds that can be created here (the others come from imports and the desktop app).</summary>
     public static readonly SettingKind[] Creatable =
-        [SettingKind.Alias, SettingKind.Trigger, SettingKind.Variable, SettingKind.Event, SettingKind.Function,
+        [SettingKind.Class, SettingKind.Alias, SettingKind.Trigger, SettingKind.Variable, SettingKind.Event, SettingKind.Function,
          SettingKind.Path, SettingKind.Macro, SettingKind.Button];
 
     private readonly IMudSession _session;
     private readonly Func<bool> _save;
     private readonly ObservableCollection<SettingItem> _items = [];
-    private readonly ComboBox _filter;
+    private readonly ComboBox _filter, _classFilter, _sort;
+    private const string AllClasses = "All classes", TopLevel = "Top level only";
+    private static readonly string[] SortOrders = ["Sort by class", "Sort by name", "Sort by kind"];
     private readonly TextBox _search;
     private readonly ListBox _list;
 
     // The editor.
     private readonly StackPanel _editor;
-    private readonly TextBlock _heading, _nameLabel, _valueLabel, _scriptLabel, _message;
+    private readonly TextBlock _heading, _nameLabel, _valueLabel, _scriptLabel, _message, _classLabel;
     private readonly TextBox _name, _value, _script, _class;
     private readonly CheckBox _regex, _enabled;
     private readonly ComboBox _language;
@@ -78,22 +80,31 @@ internal sealed class SettingsEditorView : UserControl
             Text = "Package Editor", FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
         });
 
-        // Filter and search.
+        // The toolbar: what kind, which class, the search, the order.
         _filter = new ComboBox { ItemsSource = Filters.Select(f => f.Label).ToList(), SelectedIndex = 0, MinWidth = 140 };
         _filter.SelectionChanged += (_, _) => Refresh();
-        _search = new TextBox { PlaceholderText = "Search", Margin = new Thickness(6, 0, 0, 0) };
+        _classFilter = new ComboBox { MinWidth = 160, Margin = new Thickness(6, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        _classFilter.SelectionChanged += (_, _) => { if (!_refreshingClasses) Refresh(); };
+        _sort = new ComboBox { ItemsSource = SortOrders, SelectedIndex = 0, MinWidth = 140, Margin = new Thickness(6, 0, 0, 0) };
+        _sort.SelectionChanged += (_, _) => Refresh();
+        _search = new TextBox { PlaceholderText = "Search" };
         NoAutoCorrect(_search);
         _search.TextChanged += (_, _) => Refresh();
-        var filterRow = new DockPanel { Margin = new Thickness(10, 0, 10, 6) };
+        var kindRow = new DockPanel { Margin = new Thickness(10, 0, 10, 6) };
         DockPanel.SetDock(_filter, Avalonia.Controls.Dock.Left);
-        filterRow.Children.Add(_filter);
-        filterRow.Children.Add(_search);
+        kindRow.Children.Add(_filter);
+        kindRow.Children.Add(_classFilter);
+        var searchRow = new DockPanel { Margin = new Thickness(10, 0, 10, 6) };
+        DockPanel.SetDock(_sort, Avalonia.Controls.Dock.Right);
+        searchRow.Children.Add(_sort);
+        searchRow.Children.Add(_search);
+        var filterRow = new StackPanel { Children = { kindRow, searchRow } };
 
         // The settings.
         _list = new ListBox
         {
             ItemsSource = _items,
-            ItemTemplate = new FuncDataTemplate<SettingItem>((item, _) => item is null ? new TextBlock() : Row(item)),
+            ItemTemplate = new FuncDataTemplate<SettingItem>((item, _) => item is null ? new TextBlock() : Row(item, _grouped)),
             Margin = new Thickness(10, 0),
         };
         _list.SelectionChanged += (_, _) =>
@@ -118,6 +129,7 @@ internal sealed class SettingsEditorView : UserControl
             MinHeight = 160, MaxHeight = 400,
         };
         NoAutoCorrect(_script);
+        _classLabel = Label("Class");
         _class = new TextBox { PlaceholderText = "Class (blank = top level), e.g. Combat/Healing" };
         NoAutoCorrect(_class);
         _enabled = new CheckBox { Content = "Enabled", IsChecked = true };
@@ -138,7 +150,7 @@ internal sealed class SettingsEditorView : UserControl
             Margin = new Thickness(10),
             Children =
             {
-                _heading, _nameLabel, _name, _regex, _valueLabel, _value, scriptRow, _script, Label("Class"), _class, _enabled,
+                _heading, _nameLabel, _name, _regex, _valueLabel, _value, scriptRow, _script, _classLabel, _class, _enabled,
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { saveButton, revert, _delete } },
                 _message,
             },
@@ -186,20 +198,77 @@ internal sealed class SettingsEditorView : UserControl
     /// <summary>Lists the settings again (filter, search; after the session or the editor changed them).</summary>
     public void Refresh()
     {
+        RefreshClasses();
         var kind = Filters[Math.Max(0, _filter.SelectedIndex)].Kind;
         var query = _search.Text?.Trim() ?? "";
+        var order = Math.Max(0, _sort.SelectedIndex);
+        var scope = _classFilter.SelectedItem as string ?? AllClasses;
         var selected = _item;
-        _items.Clear();
-        foreach (var item in Root.Descendants())
+
+        bool InScope(SettingItem item)
         {
-            if (item is ClassFolder) continue;
-            if (kind is { } k && item.Kind != k) continue;
-            if (query.Length > 0 && !Title(item).Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !(item is ScriptedSetting s && s.Script.Contains(query, StringComparison.OrdinalIgnoreCase)))
-                continue;
-            _items.Add(item);
+            if (scope == AllClasses) return true;
+            var parent = item.Parent;
+            if (scope == TopLevel) return parent is null || parent.IsRoot;
+            // The class and everything inside it (the class's own header too).
+            var path = item is ClassFolder f ? f.FullPath : parent?.FullPath ?? "";
+            return path.Equals(scope, StringComparison.OrdinalIgnoreCase) || path.StartsWith(scope + "/", StringComparison.OrdinalIgnoreCase);
+        }
+        bool Matches(SettingItem item) =>
+            (kind is not { } k || item.Kind == k)
+            && (query.Length == 0 || Title(item).Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item is ScriptedSetting s && s.Script.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        var settings = Root.Descendants().Where(i => i is not ClassFolder && InScope(i) && Matches(i)).ToList();
+        _grouped = order == 0;
+        _items.Clear();
+        if (_grouped)
+        {
+            // By class: each class as a header (in the tree's order) with its settings under it; classes with nothing to
+            // show are left out while a kind or a search narrows the list, except when Classes is the kind.
+            var narrowed = kind is not null && kind != SettingKind.Class || query.Length > 0;
+            foreach (var item in settings.Where(i => i.Parent is null || i.Parent.IsRoot)) _items.Add(item);
+            foreach (var folder in Root.Descendants().OfType<ClassFolder>().Where(InScope))
+            {
+                var own = settings.Where(i => ReferenceEquals(i.Parent, folder)).ToList();
+                var showFolder = kind == SettingKind.Class
+                    ? query.Length == 0 || folder.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    : !narrowed || own.Count > 0;
+                if (showFolder) _items.Add(folder);
+                foreach (var item in own) _items.Add(item);
+            }
+        }
+        else
+        {
+            if (kind == SettingKind.Class)
+                settings = Root.Descendants().OfType<ClassFolder>().Where(f => InScope(f) && Matches(f)).Cast<SettingItem>().ToList();
+            var sorted = order == 1
+                ? settings.OrderBy(Title, StringComparer.OrdinalIgnoreCase)
+                : settings.OrderBy(i => KindName(i.Kind)).ThenBy(Title, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in sorted) _items.Add(item);
         }
         if (selected is not null && _items.Contains(selected)) _list.SelectedItem = selected;
+    }
+
+    private bool _grouped = true, _refreshingClasses;
+
+    /// <summary>The Class filter's choices: all, the top level, and every class by its path (kept when it still exists).</summary>
+    private void RefreshClasses()
+    {
+        var current = _classFilter.SelectedItem as string ?? AllClasses;
+        var choices = new List<string> { AllClasses, TopLevel };
+        choices.AddRange(Root.Descendants().OfType<ClassFolder>().Select(f => f.FullPath).Where(p => p.Length > 0));
+        _refreshingClasses = true;
+        _classFilter.ItemsSource = choices;
+        _classFilter.SelectedItem = choices.Contains(current) ? current : AllClasses;
+        _refreshingClasses = false;
+    }
+
+    /// <summary>Shows only the settings of one class (and its classes); null: all.</summary>
+    public void ShowClass(string? path)
+    {
+        RefreshClasses();
+        _classFilter.SelectedItem = path ?? AllClasses;
     }
 
     private void ShowEmpty()
@@ -223,6 +292,7 @@ internal sealed class SettingsEditorView : UserControl
             Trigger => "Pattern",
             EventSetting => "Event",
             AzMud.Core.Model.MenuItem or AzMud.Core.Model.Button => "Caption",
+            ClassFolder => "Class name",
             Macro => "Key (e.g. F1, CTRL-A, ALT-F2, KEY_PAD8)",
             _ => "Name",
         };
@@ -250,6 +320,8 @@ internal sealed class SettingsEditorView : UserControl
         _language.SelectedIndex = scripted?.Language == ScriptLanguage.Lua ? 1 : 0;
         _class.Text = item.Parent is { IsRoot: false } folder ? folder.FullPath : "";
         _enabled.IsChecked = item.Enabled;
+        _enabled.Content = item is ClassFolder ? "Enabled (off: everything in the class is off)" : "Enabled";
+        _classLabel.Text = item is ClassFolder ? "Inside class (blank = top level)" : "Class";
         _message.Text = isNew ? Hint(item) : "";
         _loading = false;
     }
@@ -291,6 +363,12 @@ internal sealed class SettingsEditorView : UserControl
         }
         item.Enabled = _enabled.IsChecked != false;
         var path = _class.Text?.Trim() ?? "";
+        if (item is ClassFolder moving && path.Length > 0 && Root.ResolveClass(path) is { } into
+            && (ReferenceEquals(into, moving) || IsInside(into, moving)))
+        {
+            _message.Text = "A class cannot go inside itself.";
+            return;
+        }
         var target = path.Length == 0 ? Root : Root.ResolveClass(path, create: true) ?? Root;
         if (!ReferenceEquals(item.Parent, target)) target.Add(item);
 
@@ -310,7 +388,9 @@ internal sealed class SettingsEditorView : UserControl
         if (!_confirmDelete)
         {
             _confirmDelete = true;
-            _delete.Content = "Tap again to delete";
+            _delete.Content = item is ClassFolder folder && folder.Descendants().Any()
+                ? $"Tap again to delete the class and its {folder.Descendants().Count(d => d is not ClassFolder)} settings"
+                : "Tap again to delete";
             return;
         }
         item.Parent?.Remove(item);
@@ -322,6 +402,7 @@ internal sealed class SettingsEditorView : UserControl
 
     private static SettingItem Create(SettingKind kind) => kind switch
     {
+        SettingKind.Class => new ClassFolder(),
         SettingKind.Alias => new Alias(),
         SettingKind.Trigger => new Trigger(),
         SettingKind.Variable => new Variable(),
@@ -335,6 +416,7 @@ internal sealed class SettingsEditorView : UserControl
 
     private static string Hint(SettingItem item) => item switch
     {
+        ClassFolder => "A class groups settings: turning it off turns off everything in it (#T- name), and packages are made of classes.",
         Alias => "An alias replaces a command you type: name \"hi\", script \"say Hello there!\".",
         Trigger => "A trigger runs its script when a line from the MUD matches the pattern: \"^You are hungry\" → \"eat bread\". %1, %2… are the parts in parentheses.",
         Variable => "A variable holds a value scripts use as @name.",
@@ -348,6 +430,7 @@ internal sealed class SettingsEditorView : UserControl
 
     private static string KindName(SettingKind kind) => kind switch
     {
+        SettingKind.Class => "Class",
         SettingKind.Alias => "Alias",
         SettingKind.Trigger => "Trigger",
         SettingKind.Variable => "Variable",
@@ -377,19 +460,52 @@ internal sealed class SettingsEditorView : UserControl
         _ => item.Name,
     };
 
-    private static Control Row(SettingItem item)
+    private static Control Row(SettingItem item, bool grouped)
     {
-        var where = item.Parent is { IsRoot: false } folder ? folder.FullPath : "";
+        // Grouped by class: classes are headers, indented by depth, and their settings sit under them.
+        var depth = 0;
+        for (var p = item is ClassFolder self ? self.Parent : item.Parent; p is { IsRoot: false }; p = p.Parent) depth++;
+        if (item is ClassFolder folder)
+        {
+            var count = folder.Children.Count(c => c is not ClassFolder);
+            return new DockPanel
+            {
+                Margin = new Thickness(grouped ? depth * 14 : 0, grouped ? 6 : 0, 0, 0),
+                Opacity = folder.IsEffectivelyEnabled ? 1 : 0.55,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "▸ " + (grouped ? folder.Name : folder.FullPath), FontWeight = FontWeight.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xC1, 0x4E)), VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    new TextBlock
+                    {
+                        Text = $"  {count} setting{(count == 1 ? "" : "s")}{(folder.Enabled ? "" : " · off")}",
+                        FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center,
+                    },
+                },
+            };
+        }
+        var where = item.Parent is { IsRoot: false } parent && !grouped ? parent.FullPath : "";
         var detail = string.Join(" · ", new[] { KindName(item.Kind), where, item.Enabled ? "" : "disabled" }.Where(s => s.Length > 0));
         return new StackPanel
         {
-            Opacity = item.Enabled ? 1 : 0.55,
+            Margin = new Thickness(grouped ? (depth + (item.Parent is { IsRoot: false } ? 1 : 0)) * 14 : 0, 0, 0, 0),
+            Opacity = item.IsEffectivelyEnabled ? 1 : 0.55,
             Children =
             {
                 new TextBlock { Text = Title(item), FontFamily = OutputView.Mono, TextTrimming = TextTrimming.CharacterEllipsis },
                 new TextBlock { Text = detail, FontSize = 12, Opacity = 0.65 },
             },
         };
+    }
+
+    private static bool IsInside(ClassFolder folder, ClassFolder ancestor)
+    {
+        for (var p = folder.Parent; p is not null; p = p.Parent)
+            if (ReferenceEquals(p, ancestor)) return true;
+        return false;
     }
 
     private static TextBlock Label(string text) => new() { Text = text, FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 0) };

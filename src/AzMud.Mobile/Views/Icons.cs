@@ -9,6 +9,13 @@ namespace AzMud.Mobile.Views;
 /// </summary>
 internal static class Icons
 {
+    /// <summary>The phone's tab bar: the output (a terminal), the affects (a shield) and chat (a speech bubble).</summary>
+    public static readonly Geometry Output = Parse("F0 M3,4 H21 A1,1 0 0 1 22,5 V19 A1,1 0 0 1 21,20 H3 A1,1 0 0 1 2,19 V5 A1,1 0 0 1 3,4 Z M5.5,8.5 L6.9,7.1 L11.8,12 L6.9,16.9 L5.5,15.5 L9,12 Z M12,15 H18 V17 H12 Z");
+
+    public static readonly Geometry Affects = Parse("M12,2 L20,5.5 V11 C20,16 16.6,20 12,22 C7.4,20 4,16 4,11 V5.5 Z");
+
+    public static readonly Geometry Chat = Parse("M3,4 H21 A1,1 0 0 1 22,5 V16 A1,1 0 0 1 21,17 H9 L4,21 V17 H3 A1,1 0 0 1 2,16 V5 A1,1 0 0 1 3,4 Z");
+
     public static readonly Geometry Sessions = Parse("M2,6.5 A2,2 0 0 1 4,4.5 H9 L11,6.5 H20 A2,2 0 0 1 22,8.5 V17.5 A2,2 0 0 1 20,19.5 H4 A2,2 0 0 1 2,17.5 Z");
 
     public static readonly Geometry Settings = Parse("F0 M19.32,9.97 L21.87,10.39 L21.87,13.61 L19.32,14.03 L18.61,15.75 L20.12,17.84 L17.84,20.12 L15.75,18.61 L14.03,19.32 L13.61,21.87 L10.39,21.87 L9.97,19.32 L8.25,18.61 L6.16,20.12 L3.88,17.84 L5.39,15.75 L4.68,14.03 L2.13,13.61 L2.13,10.39 L4.68,9.97 L5.39,8.25 L3.88,6.16 L6.16,3.88 L8.25,5.39 L9.97,4.68 L10.39,2.13 L13.61,2.13 L14.03,4.68 L15.75,5.39 L17.84,3.88 L20.12,6.16 L18.61,8.25 Z M12,8.6 A3.4,3.4 0 1 0 12,15.4 A3.4,3.4 0 1 0 12,8.6 Z");

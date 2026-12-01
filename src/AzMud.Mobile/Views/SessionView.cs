@@ -73,9 +73,10 @@ internal sealed class SessionView : UserControl
     private int _columns, _rows;
     private IInputPane? _inputPane;
     private readonly bool _phone;
-    private readonly PhoneDeck? _deck;
+    private readonly PhoneShell? _shell;
+    private readonly OutputView? _allChat;
 
-    /// <param name="phone">A phone-sized screen: pages to swipe between (<see cref="PhoneDeck"/>) instead of docked panes.</param>
+    /// <param name="phone">A phone-sized screen: tabs along the bottom (<see cref="PhoneShell"/>) instead of docked panes.</param>
     public SessionView(MainView main, IMudSession session, bool phone)
     {
         _main = main;
@@ -180,8 +181,6 @@ internal sealed class SessionView : UserControl
         };
         _dock.RootChanged += () => _dockControl.Layout = _dock.Root;
         RestoreLayout();
-        // On a phone the same layout is shown as swipe pages; the DockControl is then never put on screen.
-        if (_phone) _deck = new PhoneDeck(_dock);
 
         // ---- status bar: connection | status items | messages, window size
         _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.85 };
@@ -226,14 +225,7 @@ internal sealed class SessionView : UserControl
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         _root.Children.Add(toolbarBorder);
         _root.Children.Add(statusBar);
-        _root.Children.Add(new Panel { Children = { (Control?)_deck ?? _dockControl, _overlay } });
-        if (_phone)
-        {
-            // A phone's status bar: the connection and the latest message; the window size and the divider go.
-            _size.IsVisible = false;
-            divider.IsVisible = false;
-            _status.MaxWidth = 170;
-        }
+        if (!_phone) _root.Children.Add(new Panel { Children = { _dockControl, _overlay } });
         // The pill that hides and shows the toolbar: centred on the toolbar's bottom edge, or at the top when it is hidden.
         _toolbarPill = new Button
         {
@@ -248,6 +240,33 @@ internal sealed class SessionView : UserControl
         _toolbarPill.Click += (_, _) => SetToolbarVisible(!_toolbar.IsVisible);
         _toolbar.SizeChanged += (_, _) => PlacePill();
         Content = new Panel { Children = { _root, _toolbarPill } };
+        if (_phone)
+        {
+            // A phone: a header, pages and a tab bar (PhoneShell) instead of the toolbar, docked panes and status bar. The
+            // dock layout still runs behind it (the Windows menu, pinned panes), but its DockControl is never shown.
+            statusRow.Children.Remove(connection);
+            statusRow.Children.Remove(_logIndicator);
+            _connection.FontSize = 11;
+            _connection.Opacity = 0.6;
+            var title = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { new TextBlock { Text = Session.Profile.Name, FontSize = 16, FontWeight = FontWeight.SemiBold }, connection },
+            };
+            var header = new DockPanel { Margin = new Thickness(14, 8, 14, 6) };
+            DockPanel.SetDock(_logIndicator, Avalonia.Controls.Dock.Right);
+            header.Children.Add(_logIndicator);
+            header.Children.Add(title);
+            var headerBar = new Border
+            {
+                Child = header,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x26)), BorderThickness = new Thickness(0, 0, 0, 1),
+            };
+            _allChat = new OutputView(_linkCommand);
+            _shell = new PhoneShell(_dock, _gaugesPane, headerBar, mainColumn, _allChat, PhoneMenu());
+            if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
+            Content = new Panel { Children = { _shell, _overlay } };
+        }
         SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
@@ -377,14 +396,22 @@ internal sealed class SessionView : UserControl
     {
         if (_editor is null)
         {
-            _editor = new SettingsEditorView(Session, () => _main.Save(Session.Profile), () => { if (_editorPane is not null) _dock.Hide(_editorPane); });
+            _editor = new SettingsEditorView(Session, () => _main.Save(Session.Profile), () =>
+            {
+                if (_editorPane is not null) _dock.Hide(_editorPane);
+                _shell?.Select(PhoneShell.Tab.Output);
+            });
             _editorPane = new EditorPane(_editor);
             _dock.Register(_editorPane);
         }
         _editor.ShowKind(kind);
         _editor.Refresh();
         _dock.Show(_editorPane!);
-        _deck?.Show(_editorPane!);
+        if (_shell is not null)
+        {
+            _shell.SetScripts(_editor);
+            _shell.Select(PhoneShell.Tab.Scripts);
+        }
     }
 
     // File › Import Settings / Export Settings, through the system's file picker.
@@ -446,6 +473,48 @@ internal sealed class SessionView : UserControl
             logItem.IsEnabled = Session is MobileClientSession;
         };
         return new ToolButton(Icons.More, "More", static () => { }) { Flyout = flyout };
+    }
+
+    /// <summary>
+    /// The phone's More tab: the session's menu (More) with what the toolbar has on a tablet in front of it: Sessions,
+    /// Connect, Preferences, keep-alive and the windows to show or hide.
+    /// </summary>
+    private MenuFlyout PhoneMenu()
+    {
+        var flyout = (MenuFlyout)((Button)MoreButton()).Flyout!;
+        foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string == "Hide Toolbar").ToList())
+            flyout.Items.Remove(hide);
+        var connect = Command("Connect", ToggleConnection);
+        var keepAlive = new MenuItem { Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox };
+        keepAlive.Click += (_, _) => KeepAlive.Enabled = !KeepAlive.Enabled;
+        keepAlive.IsVisible = KeepAlive.Platform is not null;
+        var windows = new MenuItem { Header = "Windows", Items = { new MenuItem { Header = "…" } } };
+        object[] first = [Command("Sessions", _main.ShowList), connect, Command("Preferences", OpenPreferences), keepAlive, windows, new Separator()];
+        for (var i = 0; i < first.Length; i++) flyout.Items.Insert(i, first[i]);
+        flyout.Opening += (_, _) =>
+        {
+            connect.Header = Session.IsConnected ? "Disconnect" : "Connect";
+            keepAlive.IsChecked = KeepAlive.Enabled;
+            windows.Items.Clear();
+            foreach (var pane in _dock.Panes)
+            {
+                var shown = _dock.IsShown(pane);
+                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = shown };
+                var target = pane;
+                item.Click += (_, _) =>
+                {
+                    if (shown) _dock.Hide(target);
+                    else
+                    {
+                        _closedByUser.Remove(target.Id);
+                        _dock.Show(target, target is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
+                    }
+                };
+                windows.Items.Add(item);
+            }
+            if (windows.Items.Count == 0) windows.Items.Add(new MenuItem { Header = "No windows yet", IsEnabled = false });
+        };
+        return flyout;
     }
 
     // ------------------------------------------------------------------ logs
@@ -593,7 +662,6 @@ internal sealed class SessionView : UserControl
                     {
                         _closedByUser.Remove(pane.Id);
                         _dock.Show(pane, pane is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
-                        _deck?.Show(pane);
                     }
                 };
                 flyout.Items.Add(item);
@@ -965,11 +1033,15 @@ internal sealed class SessionView : UserControl
     {
         if (_prefsPane is null)
         {
-            _prefsPane = new PreferencesPane(new PreferencesView(_prefs, PreferencesChanged, () => _dock.Hide(_prefsPane!)));
+            _prefsPane = new PreferencesPane(new PreferencesView(_prefs, PreferencesChanged, () =>
+            {
+                _dock.Hide(_prefsPane!);
+                _shell?.Select(PhoneShell.Tab.Output);
+            }));
             _dock.Register(_prefsPane);
         }
         _dock.Show(_prefsPane);
-        _deck?.Show(_prefsPane);
+        _shell?.ShowExtra(_prefsPane.View);
     }
 
     /// <summary>A preference changed: apply them, and save the session a moment later (not on every keystroke).</summary>
@@ -1001,7 +1073,11 @@ internal sealed class SessionView : UserControl
         view.SetWordWrap(_prefs.WordWrap, _prefs.AutoWrap ? 0 : _prefs.WrapColumn);
     }
 
-    private IEnumerable<OutputView> OutputViews() => _windowViews.Values.Select(w => w.View).Prepend(_output);
+    private IEnumerable<OutputView> OutputViews()
+    {
+        var views = _windowViews.Values.Select(w => w.View).Prepend(_output);
+        return _allChat is null ? views : views.Append(_allChat);
+    }
 
     // ------------------------------------------------------------------ named windows, status bar, gauges
 
@@ -1026,7 +1102,7 @@ internal sealed class SessionView : UserControl
         {
             window.View.AddLine(line);
             NotifyIfWanted(line);
-            _deck?.MarkUnread(window.Pane);
+            _shell?.ChatLine(window.Pane, line);
         }
     }
 
@@ -1067,6 +1143,7 @@ internal sealed class SessionView : UserControl
             _statusWindowPane = new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = Brushes.Black });
             _dock.Register(_statusWindowPane);
         }
+        _shell?.SetAffects(_statusWindowPane.View);
         if (text.Length > 0 && !_dock.IsShown(_statusWindowPane) && !_closedByUser.Contains(_statusWindowPane.Id)) _dock.Show(_statusWindowPane);
     }
 

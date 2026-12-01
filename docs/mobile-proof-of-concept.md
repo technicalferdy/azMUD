@@ -98,18 +98,20 @@ Each platform head only starts the app and supplies the three things only it can
 
 ### Phones
 
-On a phone (a screen whose shorter side is under 600 points) a session is laid out differently from a tablet:
+On a phone (a screen whose shorter side is under 600 points) a session is laid out differently from a tablet: a header
+(connection, session name, log indicator), one page at a time, and a tab bar along the bottom:
 
-- **Swipe pages instead of docked panes.** The output and command line are the first page; the status window, the
-  capture windows (cap, gains, clan…), the package editor and Prefs are pages after it. Swipe left and right, or tap a
-  page's name in the row of tabs above. A tab gets a dot when its window has new text.
-- **Pinned panes.** Panes the layout docks along the top (the Vitals bar) stay above the pages, always in view.
-- **Its own layout file.** The phone saves `layout.phone.json` (and `layouts/default.phone.json`), so it never changes
-  the tablet's `layout.ipad.json`. Both start from the desktop's `layout.json` when they have none.
-- **A shorter toolbar** (Sessions, Settings, Prefs, Windows, Connect, More) and status bar.
+- **Output**: the game, movement buttons and command line, under the panes the layout pins along the top (the Vitals
+  bar) and the gauges.
+- **Affects**: the status window (#STWIN).
+- **Scripts**: the package editor.
+- **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
+- **Chat** (on the right): every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
+  window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
+  what is new, and the tab shows the total.
 
-The same layout model drives both, so the Windows menu, saved layouts and new windows behave the same. To try the
-phone layout on the Mac: `AZMUD_PHONE=1 dotnet run --project src/AzMud.Mobile.Desktop`.
+The phone keeps its own `layout.phone.json` (and `layouts/default.phone.json`), so it never changes the tablet's
+`layout.ipad.json`. To try it on the Mac: `AZMUD_PHONE=1 dotnet run --project src/AzMud.Mobile.Desktop`.
 
 ## Problems found on the way
 

@@ -1,0 +1,326 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using AzMud.Core.Text;
+using AzMud.Mobile.Docking;
+using Button = Avalonia.Controls.Button;
+
+namespace AzMud.Mobile.Views;
+
+/// <summary>
+/// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Affects, Scripts, More,
+/// Chat). Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
+/// gauges). Affects is the status window. Scripts is the package editor. More opens the session's menu. Chat holds every
+/// captured window (#CAPTURE, #WINDOW): All, which interleaves them with each line tagged by its window, and a filter
+/// for each window, each with a count of what is new; the tab shows the total.
+/// </summary>
+internal sealed class PhoneShell : UserControl
+{
+    public enum Tab { Output, Affects, Scripts, Chat }
+
+    private static readonly IBrush Accent = new SolidColorBrush(Color.FromRgb(0x7F, 0xB3, 0xE6));
+    private static readonly IBrush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA2));
+    private static readonly IBrush ChipOn = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5));
+    private static readonly IBrush ChipBorder = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x33));
+    private static readonly IBrush BadgeBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C));
+    private static readonly IBrush BarBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x17));
+    private static readonly IBrush LineBrush = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x26));
+    private static readonly TextStyle TagStyle = new(new RgbColor(0x9A, 0x9A, 0xA2), RgbColor.Default);
+
+    private readonly SessionDock _dock;
+    private readonly GaugesPane _gauges;
+    private readonly Grid _pages = new();
+    private readonly StackPanel _pinned = new();
+    private readonly List<object> _pinnedKeys = [];
+    private readonly Dictionary<object, PaneHost> _hosts = new(ReferenceEqualityComparer.Instance);
+    private readonly Decorator _affectsSlot = new(), _scriptsSlot = new(), _extraSlot = new();
+    private readonly Control _outputPage, _affectsPage, _scriptsPage, _chatPage, _extraPage;
+    private readonly TextBlock _affectsHint;
+    private readonly Dictionary<Tab, (Button Button, TextBlock Badge)> _tabs = new();
+    private Tab? _tab = Tab.Output;
+
+    // Chat: the All view, one filter per captured window, what is new in each.
+    private readonly OutputView _allChat;
+    private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 8) };
+    private readonly Decorator _chatSlot = new();
+    private readonly TextBlock _chatEmpty;
+    private readonly Dictionary<WindowPane, int> _unread = new();
+    private readonly HashSet<Pane> _everPinned = [];
+    private WindowPane? _channel;
+    private bool _rebuildQueued;
+
+    /// <param name="header">The bar along the top (connection, session name, log indicator).</param>
+    /// <param name="outputColumn">The output with the movement buttons and the command line.</param>
+    /// <param name="allChat">The view Chat › All shows (its font follows the preferences like the others).</param>
+    /// <param name="more">The session menu the More tab opens.</param>
+    public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more)
+    {
+        _dock = dock;
+        _gauges = gauges;
+        _allChat = allChat;
+
+        var output = new DockPanel();
+        DockPanel.SetDock(_pinned, Avalonia.Controls.Dock.Top);
+        output.Children.Add(_pinned);
+        output.Children.Add(new PaneHost(outputColumn));
+        _outputPage = output;
+        _affectsHint = Hint("No affects yet. They appear here when your scripts fill the status window (#STWIN).");
+        _affectsPage = new Panel { Children = { _affectsSlot, _affectsHint } };
+        _scriptsPage = _scriptsSlot;
+        _extraPage = _extraSlot;
+
+        _chatEmpty = Hint("Nothing captured yet. Lines your triggers send to a window (#CAPTURE) show up here.");
+        var chips = new ScrollViewer
+        {
+            Content = _chips,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        };
+        var chat = new DockPanel();
+        DockPanel.SetDock(chips, Avalonia.Controls.Dock.Top);
+        chat.Children.Add(chips);
+        chat.Children.Add(new Panel { Children = { _chatSlot, _chatEmpty } });
+        _chatPage = chat;
+
+        foreach (var page in new[] { _outputPage, _affectsPage, _scriptsPage, _chatPage, _extraPage })
+        {
+            page.IsVisible = false;
+            _pages.Children.Add(page);
+        }
+
+        // The tab bar: Output, Affects, Scripts, More, Chat (Chat on the right, by the thumb).
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Background = BarBrush, Margin = new Thickness(0) };
+        AddTab(bar, 0, Tab.Output, Icons.Output, "Output");
+        AddTab(bar, 1, Tab.Affects, Icons.Affects, "Affects");
+        AddTab(bar, 2, Tab.Scripts, Icons.Settings, "Scripts");
+        var moreButton = TabButton(Icons.More, "More", out _);
+        moreButton.Flyout = more;
+        Grid.SetColumn(moreButton, 3);
+        bar.Children.Add(moreButton);
+        AddTab(bar, 4, Tab.Chat, Icons.Chat, "Chat");
+        var barBorder = new Border
+        {
+            Child = bar, Background = BarBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(4, 4, 4, 6),
+        };
+
+        var root = new DockPanel();
+        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(barBorder, Avalonia.Controls.Dock.Bottom);
+        root.Children.Add(header);
+        root.Children.Add(barBorder);
+        root.Children.Add(_pages);
+        Content = root;
+
+        _dock.Factory.DockableAdded += (_, _) => QueueRebuild();
+        _dock.Factory.DockableRemoved += (_, _) => QueueRebuild();
+        _dock.RootChanged += QueueRebuild;
+        Rebuild();
+        Select(Tab.Output);
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    /// <summary>The status window's view, once the session has one: the Affects tab.</summary>
+    public void SetAffects(Control view)
+    {
+        SetSlot(_affectsSlot, view);
+        _affectsHint.IsVisible = false;
+    }
+
+    /// <summary>The package editor's view: the Scripts tab.</summary>
+    public void SetScripts(Control view) => SetSlot(_scriptsSlot, view);
+
+    /// <summary>A page without a tab of its own (Preferences): shown until a tab is tapped.</summary>
+    public void ShowExtra(Control view)
+    {
+        SetSlot(_extraSlot, view);
+        Show(_extraPage, null);
+    }
+
+    public void Select(Tab tab) => Show(tab switch
+    {
+        Tab.Affects => _affectsPage,
+        Tab.Scripts => _scriptsPage,
+        Tab.Chat => _chatPage,
+        _ => _outputPage,
+    }, tab);
+
+    private void Show(Control page, Tab? tab)
+    {
+        _tab = tab;
+        foreach (var child in _pages.Children) child.IsVisible = ReferenceEquals(child, page);
+        foreach (var (key, (button, _)) in _tabs) button.Foreground = key == tab ? Accent : Muted;
+        if (tab == Tab.Chat)
+        {
+            RebuildChips();
+            ShowChannel(_channel);
+        }
+        UpdateBadge();
+    }
+
+    private void SetSlot(Decorator slot, Control view)
+    {
+        if (_hosts.TryGetValue(view, out var host) && ReferenceEquals(slot.Child, host)) return;
+        slot.Child = HostFor(view);
+    }
+
+    private PaneHost HostFor(object key)
+    {
+        if (_hosts.TryGetValue(key, out var host)) return host;
+        host = new PaneHost(key switch { Pane pane => pane.View, Control control => control, _ => throw new ArgumentException(null, nameof(key)) });
+        _hosts[key] = host;
+        return host;
+    }
+
+    // ------------------------------------------------------------------ pinned panes (above the output)
+
+    private void QueueRebuild()
+    {
+        if (_rebuildQueued) return;
+        _rebuildQueued = true;
+        Dispatcher.UIThread.Post(Rebuild, DispatcherPriority.Background);
+    }
+
+    /// <summary>The panes pinned above the output: those the layout docks along the top, and the gauges when shown.</summary>
+    private void Rebuild()
+    {
+        _rebuildQueued = false;
+        var pinned = _dock.ShownPanes().Where(s => s.Top).Select(s => s.Pane).ToList();
+        if (_dock.IsShown(_gauges) && !pinned.Contains(_gauges)) pinned.Add(_gauges);
+        foreach (var pane in pinned) _everPinned.Add(pane);
+        if (!_pinnedKeys.SequenceEqual(pinned, ReferenceEqualityComparer.Instance))
+        {
+            _pinned.Children.Clear();
+            _pinnedKeys.Clear();
+            foreach (var pane in pinned)
+            {
+                var host = HostFor(pane);
+                host.MaxHeight = 110;
+                _pinned.Children.Add(host);
+                _pinnedKeys.Add(pane);
+            }
+        }
+        if (_tab == Tab.Chat) RebuildChips();
+    }
+
+    // ------------------------------------------------------------------ chat
+
+    /// <summary>The captured windows Chat lists: every named window except those pinned above the output.</summary>
+    private List<WindowPane> Channels() => _dock.Panes.OfType<WindowPane>().Where(p => !_everPinned.Contains(p)).ToList();
+
+    /// <summary>A line for a named window: added to Chat › All (tagged with the window's name) and counted as new.</summary>
+    public void ChatLine(WindowPane pane, StyledLine line)
+    {
+        if (_everPinned.Contains(pane)) return;
+        var tagged = new StyledLine($"[{pane.WindowName}] ", TagStyle) { IsLocal = line.IsLocal };
+        for (var i = 0; i < line.SpanCount; i++)
+        {
+            var span = line.SpanAt(i);
+            tagged.Append(line.Text.Substring(span.Start, span.Length), span.Style);
+        }
+        _allChat.AddLine(tagged);
+        var seen = _tab == Tab.Chat && (_channel is null || ReferenceEquals(_channel, pane));
+        if (!seen) _unread[pane] = _unread.GetValueOrDefault(pane) + 1;
+        if (_tab == Tab.Chat) RebuildChips();
+        UpdateBadge();
+    }
+
+    private void ShowChannel(WindowPane? channel)
+    {
+        _channel = channel;
+        if (channel is null) _unread.Clear();
+        else _unread.Remove(channel);
+        _chatSlot.Child = HostFor(channel is null ? (object)_allChat : channel);
+        var any = Channels().Count > 0;
+        _chatSlot.IsVisible = any;
+        _chatEmpty.IsVisible = !any;
+        RebuildChips();
+        UpdateBadge();
+    }
+
+    private void RebuildChips()
+    {
+        _chips.Children.Clear();
+        _chips.Children.Add(Chip("All", _channel is null, 0, () => ShowChannel(null)));
+        foreach (var pane in Channels())
+        {
+            var target = pane;
+            _chips.Children.Add(Chip(pane.WindowName, ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target)));
+        }
+    }
+
+    private static Button Chip(string title, bool on, int unread, Action pick)
+    {
+        var button = new Button
+        {
+            Content = unread > 0 ? $"{title} · {unread}" : title,
+            Height = 34, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(17), FontSize = 13,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = on ? ChipOn : Brushes.Transparent,
+            BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),
+            Foreground = on ? Brushes.White : unread > 0 ? Brushes.White : Muted,
+        };
+        button.Click += (_, _) => pick();
+        return button;
+    }
+
+    private void UpdateBadge()
+    {
+        if (!_tabs.TryGetValue(Tab.Chat, out var chat)) return;
+        var total = _unread.Values.Sum();
+        chat.Badge.Text = total > 99 ? "99+" : total.ToString();
+        chat.Badge.IsVisible = total > 0;
+    }
+
+    // ------------------------------------------------------------------ building
+
+    private void AddTab(Grid bar, int column, Tab tab, Geometry icon, string label)
+    {
+        var button = TabButton(icon, label, out var badge);
+        button.Click += (_, _) => Select(tab);
+        Grid.SetColumn(button, column);
+        bar.Children.Add(button);
+        _tabs[tab] = (button, badge);
+    }
+
+    private static Button TabButton(Geometry icon, string label, out TextBlock badge)
+    {
+        badge = new TextBlock
+        {
+            FontSize = 11, FontWeight = FontWeight.Bold, Foreground = Brushes.White, Background = BadgeBrush,
+            Padding = new Thickness(5, 1), Margin = new Thickness(24, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsVisible = false,
+        };
+        var content = new Panel
+        {
+            Children =
+            {
+                new StackPanel
+                {
+                    Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        new PathIcon { Data = icon, Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
+                    },
+                },
+                badge,
+            },
+        };
+        return new Button
+        {
+            Content = content, MinHeight = 48, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+            Foreground = Muted, Padding = new Thickness(0, 4),
+        };
+    }
+
+    private static TextBlock Hint(string text) => new()
+    {
+        Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.6, Margin = new Thickness(24),
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
+    };
+}

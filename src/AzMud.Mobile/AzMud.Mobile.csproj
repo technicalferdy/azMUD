@@ -39,6 +39,15 @@
     compiled into the app and loaded the first time it starts. The two files are not in git (see .gitignore): put them
     in Presets/DSLMUD/ on the build machine. Without them the app still builds, and DSLMUD starts empty.
   -->
+  <!--
+    The phone's starting layout (in git): Vitals pinned along the top, the output, then the status window (the Affects
+    panel) and the capture windows (Chat). DSLMUD starts with it on a phone; other sessions use it when they have no
+    phone layout, desktop layout or saved default of their own.
+  -->
+  <ItemGroup Label="Built-in layouts">
+    <EmbeddedResource Include="Layouts\layout.phone.json" LogicalName="layout/phone.json" />
+  </ItemGroup>
+
   <ItemGroup Label="Preset session">
     <EmbeddedResource Include="Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="Presets\DSLMUD\layout.json" LogicalName="preset/layout.json" Condition="Exists('Presets\DSLMUD\layout.json')" />

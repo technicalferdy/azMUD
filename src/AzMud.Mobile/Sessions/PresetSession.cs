@@ -62,9 +62,11 @@ internal static class PresetSession
         {
             store.Save(profile);
             // The desktop's layout.json is where a session starts from when it has no iPad layout of its own yet.
-            using var layout = Open(LayoutResource);
-            using var file = File.Create(store.DesktopLayoutFile(profile));
-            layout.CopyTo(file);
+            using (var layout = Open(LayoutResource))
+            using (var file = File.Create(store.DesktopLayoutFile(profile)))
+                layout.CopyTo(file);
+            // On a phone it starts from the app's phone layout (Layouts/layout.phone.json) instead.
+            if (Docking.BuiltInLayouts.Phone() is { } phone) File.WriteAllText(store.PhoneLayoutFile(profile), phone);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

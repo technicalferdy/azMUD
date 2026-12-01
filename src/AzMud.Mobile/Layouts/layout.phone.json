@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "root": {
+    "type": "split",
+    "orientation": "vertical",
+    "children": [
+      {
+        "type": "tools",
+        "proportion": 0.1,
+        "alignment": "top",
+        "items": [
+          { "id": "window:vitals", "name": "Vitals" }
+        ],
+        "active": "window:vitals"
+      },
+      {
+        "type": "documents",
+        "id": "documents",
+        "proportion": 0.6,
+        "items": [
+          { "id": "output" }
+        ],
+        "active": "output"
+      },
+      {
+        "type": "tools",
+        "proportion": 0.3,
+        "alignment": "bottom",
+        "items": [
+          { "id": "statuswindow" },
+          { "id": "window:cap", "name": "cap" },
+          { "id": "window:gains", "name": "gains" },
+          { "id": "window:clan", "name": "clan" },
+          { "id": "window:kingdom", "name": "Kingdom" },
+          { "id": "window:oclan", "name": "OCLAN" },
+          { "id": "window:gossip", "name": "gossip" },
+          { "id": "window:ooc", "name": "OOC" }
+        ],
+        "active": "statuswindow"
+      }
+    ]
+  },
+  "windows": [],
+  "closed": [],
+  "floatingWhenClosed": {},
+  "name": "Phone"
+}

@@ -792,6 +792,8 @@ internal sealed class SessionView : UserControl
         var store = _main.Store;
         foreach (var file in new[] { OwnLayoutFile, store.DesktopLayoutFile(Session.Profile), DefaultLayoutFile })
             if (ReadLayout(file) is { } state && _dock.Restore(state)) return;
+        // A phone with none of those: the app's own phone layout (Layouts/layout.phone.json).
+        if (_phone && BuiltInLayouts.Phone() is { } json && LayoutSerializer.Deserialize(json) is { } phone) _dock.Restore(phone);
     }
 
     private static LayoutState? ReadLayout(string file)

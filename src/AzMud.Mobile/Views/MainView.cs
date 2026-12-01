@@ -100,12 +100,27 @@ public sealed class MainView : UserControl
     }
 
     /// <summary>Closes a session and removes it from the list (its folder's scripts, data and logs stay).</summary>
-    internal void Delete(SessionView view)
+    internal void Delete(SessionView view) => DeleteProfile(view.Session.Profile);
+
+    /// <summary>
+    /// Deletes a saved session (press and hold in the list): closed first if it is open, then its saved profile goes; its
+    /// folder's logs, scripts and data stay.
+    /// </summary>
+    internal void DeleteProfile(Profile profile)
     {
-        var profile = view.Session.Profile;
-        _open.Remove(view);
-        view.Session.Dispose();
-        Store.Delete(profile);
+        if (_open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, profile)) is { } view)
+        {
+            _open.Remove(view);
+            view.Session.Dispose();
+        }
+        try
+        {
+            Store.Delete(profile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"azMUD: could not delete {profile.Name}: {ex.Message}");
+        }
         Profiles.Remove(profile);
         ShowList();
     }

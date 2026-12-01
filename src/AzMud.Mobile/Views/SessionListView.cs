@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using AzMud.Core.Model;
 using Button = Avalonia.Controls.Button;
+using MenuItem = Avalonia.Controls.MenuItem;
 
 namespace AzMud.Mobile.Views;
 
@@ -16,6 +17,7 @@ internal sealed class SessionListView : UserControl
     private readonly StackPanel _openList = new() { Spacing = 6 };
     private readonly StackPanel _savedList = new() { Spacing = 6 };
     private readonly TextBlock _openHeader = Header("Open sessions");
+    private readonly Panel _overlay = new();
     private readonly TextBox _name = new() { PlaceholderText = "Name (optional)" };
     private readonly TextBox _host = new() { PlaceholderText = "Host, e.g. aardmud.org" };
     private readonly TextBox _port = new() { PlaceholderText = "Port", Text = "23", Width = 100 };
@@ -28,7 +30,7 @@ internal sealed class SessionListView : UserControl
         connect.Click += (_, _) => ConnectToHost();
         var portRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _port, _tls } };
 
-        Content = new ScrollViewer
+        var list = new ScrollViewer
         {
             Content = new StackPanel
             {
@@ -47,9 +49,14 @@ internal sealed class SessionListView : UserControl
                     _host,
                     portRow,
                     connect,
+                    new TextBlock
+                    {
+                        Text = "Press and hold a session to delete it.", FontSize = 12, Opacity = 0.5, Margin = new Thickness(0, 16, 0, 0),
+                    },
                 },
             },
         };
+        Content = new Panel { Children = { list, _overlay } };
         Refresh();
     }
 
@@ -79,7 +86,56 @@ internal sealed class SessionListView : UserControl
         if (settings > 0) detail += $" · {settings} setting{(settings == 1 ? "" : "s")}";
         var button = Wide(profile.Name, detail);
         button.Click += (_, _) => _main.Open(profile);
+        // Press and hold (or right-click): delete. The two test worlds are always there, so they are not offered.
+        if (!ReferenceEquals(profile, _main.Demo) && !ReferenceEquals(profile, _main.Loopback))
+        {
+            var delete = new MenuItem { Header = "Delete Session…" };
+            delete.Click += (_, _) => ConfirmDelete(profile);
+            button.ContextFlyout = new MenuFlyout { Items = { delete } };
+        }
         _savedList.Children.Add(button);
+    }
+
+    /// <summary>Asks, then deletes the session (closing it first if it is open).</summary>
+    private void ConfirmDelete(Profile profile)
+    {
+        var remove = new Button { Content = "Delete", Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
+        var panel = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 60, 0, 0),
+            MaxWidth = 460,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            BoxShadow = BoxShadows.Parse("0 8 24 0 #80000000"),
+            Child = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = $"Delete {profile.Name}?", FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock
+                    {
+                        Text = "The session and its settings are removed from the list (it is closed first if it is open). " +
+                               "Its logs and Lua scripts stay in its folder. This cannot be undone: export its settings first to keep them.",
+                        TextWrapping = TextWrapping.Wrap, Opacity = 0.85,
+                    },
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { remove, cancel } },
+                },
+            },
+        };
+        remove.Click += (_, _) =>
+        {
+            _overlay.Children.Remove(panel);
+            _main.DeleteProfile(profile);
+        };
+        cancel.Click += (_, _) => _overlay.Children.Remove(panel);
+        _overlay.Children.Add(panel);
     }
 
     private static string Address(Profile profile) => $"{profile.Host}:{profile.Port}";

@@ -43,7 +43,7 @@ internal sealed class PhoneShell : UserControl
 
     // Chat: the All view, one filter per captured window, what is new in each.
     private readonly OutputView _allChat;
-    private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 8) };
+    private readonly WrapPanel _chips = new() { Margin = new Thickness(10, 8, 4, 2) };
     private readonly Decorator _chatSlot = new();
     private readonly TextBlock _chatEmpty;
     private readonly Dictionary<WindowPane, int> _unread = new();
@@ -72,11 +72,10 @@ internal sealed class PhoneShell : UserControl
         _extraPage = _extraSlot;
 
         _chatEmpty = Hint("Nothing captured yet. Lines your triggers send to a window (#CAPTURE) show up here.");
-        var chips = new ScrollViewer
+        // The filters wrap onto more rows, so every window is in view at once.
+        var chips = new Border
         {
-            Content = _chips,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Child = _chips, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1),
         };
         var chat = new DockPanel();
         DockPanel.SetDock(chips, Avalonia.Controls.Dock.Top);
@@ -258,6 +257,7 @@ internal sealed class PhoneShell : UserControl
         {
             Content = unread > 0 ? $"{title} · {unread}" : title,
             Height = 34, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(17), FontSize = 13,
+            Margin = new Thickness(0, 0, 6, 6),
             VerticalContentAlignment = VerticalAlignment.Center,
             Background = on ? ChipOn : Brushes.Transparent,
             BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),

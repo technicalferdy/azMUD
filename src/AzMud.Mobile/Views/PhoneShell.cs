@@ -12,7 +12,7 @@ namespace AzMud.Mobile.Views;
 /// <summary>
 /// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Chat, Scripts, More).
 /// Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
-/// gauges); the shield button in the header opens and closes the affects (the status window) above it. Scripts is the package editor. More opens the session's menu. Chat holds every
+/// gauges); the shield button in the header opens and closes the affects (the status window) over its top. Scripts is the package editor. More opens the session's menu. Chat holds every
 /// captured window (#CAPTURE, #WINDOW): All, which interleaves them with each line tagged by its window, and a filter
 /// for each window, each with a count of what is new; the tab shows the total.
 /// </summary>
@@ -71,18 +71,20 @@ internal sealed class PhoneShell : UserControl
         // The affects: a panel along the top of the output, opened and closed by the shield button in the header.
         _affectsHint = Hint("No affects yet. They appear here when your scripts fill the status window (#STWIN).");
         _affectsHint.Margin = new Thickness(16, 10);
+        // It floats over the top of the output rather than taking room from it, so opening it never moves the game text.
         _affectsPanel = new Border
         {
             Child = new Panel { Children = { _affectsSlot, _affectsHint } },
-            MaxHeight = 240, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Black,
+            MaxHeight = 240, VerticalAlignment = VerticalAlignment.Top, ZIndex = 5,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0B, 0x0D)),
+            BoxShadow = BoxShadows.Parse("0 8 20 0 #B0000000"),
             IsVisible = affectsShown,
         };
         var output = new DockPanel();
         DockPanel.SetDock(_pinned, Avalonia.Controls.Dock.Top);
-        DockPanel.SetDock(_affectsPanel, Avalonia.Controls.Dock.Top);
         output.Children.Add(_pinned);
-        output.Children.Add(_affectsPanel);
-        output.Children.Add(new PaneHost(outputColumn));
+        output.Children.Add(new Panel { Children = { new PaneHost(outputColumn), _affectsPanel } });
         _outputPage = output;
         _scriptsPage = _scriptsSlot;
         _extraPage = _extraSlot;

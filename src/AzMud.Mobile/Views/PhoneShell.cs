@@ -41,6 +41,7 @@ internal sealed class PhoneShell : UserControl
     private readonly Border _affectsPanel;
     private readonly Button _affectsButton;
     private readonly Action<bool> _rememberAffects;
+    private readonly Border _tabBar;
     private readonly Dictionary<Tab, (Button Button, TextBlock Badge)> _tabs = new();
     private Tab? _tab = Tab.Output;
 
@@ -116,7 +117,7 @@ internal sealed class PhoneShell : UserControl
         moreButton.Flyout = more;
         Grid.SetColumn(moreButton, 3);
         bar.Children.Add(moreButton);
-        var barBorder = new Border
+        var barBorder = _tabBar = new Border
         {
             Child = bar, Background = BarBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(4, 4, 4, 6),
@@ -155,6 +156,11 @@ internal sealed class PhoneShell : UserControl
     }
 
     // ------------------------------------------------------------------ pages
+
+    /// <summary>
+    /// The on-screen keyboard is open: the tab bar steps aside so the command line sits right on top of the keyboard.
+    /// </summary>
+    public void SetKeyboardOpen(bool open) => _tabBar.IsVisible = !open;
 
     /// <summary>The header's shield button: opens or closes the affects above the output (and goes to the output).</summary>
     public void ToggleAffects()

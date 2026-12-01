@@ -5,6 +5,15 @@
   <FluentTheme />
   <DockFluentTheme />
 
+  <!--
+    Every text box in the app: no autocorrect, word suggestions or automatic capitals. MUD commands, aliases, triggers
+    and scripts are not prose, and a corrected word is a wrong command.
+  -->
+  <Style Selector="TextBox">
+    <Setter Property="TextInputOptions.ShowSuggestions" Value="False" />
+    <Setter Property="TextInputOptions.AutoCapitalization" Value="False" />
+  </Style>
+
   <!-- Toolbar buttons: an icon over a short label, flat until touched, with room for a finger. -->
   <Style Selector="Button.toolbar">
     <Setter Property="Background" Value="Transparent" />

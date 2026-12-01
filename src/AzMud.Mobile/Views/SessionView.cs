@@ -1324,10 +1324,20 @@ internal sealed class SessionView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
+    /// <summary>
+    /// The on-screen keyboard opened or closed: the session moves up by as much as the keyboard covers it, so the command
+    /// line sits just above the keyboard (on a phone the tab bar steps aside while it is open). Only the part the keyboard
+    /// actually covers counts, so where the system has already shrunk the window for it (Android) nothing moves twice.
+    /// </summary>
     private void OnInputPaneChanged(object? sender, InputPaneStateEventArgs e)
     {
-        var height = _inputPane is { State: InputPaneState.Open } pane ? pane.OccludedRect.Height : 0;
-        _root.Margin = new Thickness(0, 0, 0, height);
+        var covered = 0.0;
+        if (_inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
+            && this.TranslatePoint(new Point(0, Bounds.Height), top) is { } bottom)
+            covered = Math.Max(0, bottom.Y - pane.OccludedRect.Top);
+        var moved = (Control?)_shell ?? _root;
+        moved.Margin = new Thickness(0, 0, 0, covered);
+        _shell?.SetKeyboardOpen(covered > 0);
         _output.ScrollToEnd();
     }
 

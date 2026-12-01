@@ -10,7 +10,7 @@ namespace AzMud.Mobile.Sessions;
 /// </summary>
 public sealed class SessionPreferences(Profile profile)
 {
-    /// <summary>Menlo on the iPad, the system's monospace on Android (<see cref="MobileFonts.Default"/>).</summary>
+    /// <summary>Courier New on the iPad, the system's monospace on Android (<see cref="MobileFonts.Default"/>).</summary>
     public static string DefaultFont => MobileFonts.Default;
     public const double DefaultFontSize = 14;
 

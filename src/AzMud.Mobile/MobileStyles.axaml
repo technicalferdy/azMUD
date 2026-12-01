@@ -49,6 +49,29 @@
     <Setter Property="Margin" Value="8,4" />
   </Style>
 
+  <!--
+    Dividers between panes: wide enough for a finger (Dock's default is a 4-pixel line, hard to find and to hit on a
+    touchscreen), a lighter grey than the panes so they show, blue while touched or dragged.
+  -->
+  <Style Selector="ProportionalStackPanelSplitter">
+    <Setter Property="Thickness" Value="14" />
+    <Setter Property="Background" Value="#3A3F4A" />
+  </Style>
+  <Style Selector="ProportionalStackPanelSplitter:pointerover">
+    <Setter Property="Background" Value="#3A6EA5" />
+  </Style>
+  <Style Selector="ProportionalStackPanelSplitter:pressed">
+    <Setter Property="Background" Value="#3A6EA5" />
+  </Style>
+
+  <!-- The app's own dividers (the output's split, the package editor's list and editor), the same. -->
+  <Style Selector="GridSplitter.touch">
+    <Setter Property="Background" Value="#3A3F4A" />
+  </Style>
+  <Style Selector="GridSplitter.touch:pointerover">
+    <Setter Property="Background" Value="#3A6EA5" />
+  </Style>
+
   <!-- Preferences: section headings. -->
   <Style Selector="TextBlock.section">
     <Setter Property="FontSize" Value="13" />

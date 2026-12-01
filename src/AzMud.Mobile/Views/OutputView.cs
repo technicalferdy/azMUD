@@ -48,6 +48,7 @@ internal sealed class OutputView : UserControl
     private readonly ItemsControl _items, _liveItems;
     private readonly Grid _grid;
     private readonly GridSplitter _splitter;
+    private readonly Control _splitterGrip;
     private readonly Border _liveFrame;
     private double _textSize = DefaultTextSize;
     private FontFamily _font = Mono;
@@ -71,17 +72,13 @@ internal sealed class OutputView : UserControl
             BorderThickness = new Thickness(0, 2, 0, 0),
             IsVisible = false,
         };
-        _splitter = new GridSplitter
-        {
-            Height = 8, ResizeDirection = GridResizeDirection.Rows, Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x22)),
-            IsVisible = false,
-        };
         _grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto,0") };
         Grid.SetRow(_scroll, 0);
-        Grid.SetRow(_splitter, 1);
         Grid.SetRow(_liveFrame, 2);
         _grid.Children.Add(_scroll);
-        _grid.Children.Add(_splitter);
+        // The split's divider: a bar with a grip, easy to find and to drag (TouchSplitter).
+        _splitter = TouchSplitter.AddRows(_grid, 1, out _splitterGrip);
+        _splitter.IsVisible = _splitterGrip.IsVisible = false;
         _grid.Children.Add(_liveFrame);
         Content = _grid;
 
@@ -255,7 +252,7 @@ internal sealed class OutputView : UserControl
     {
         _follow = follow;
         // The split: the live output below while reading back.
-        _liveFrame.IsVisible = _splitter.IsVisible = !follow;
+        _liveFrame.IsVisible = _splitter.IsVisible = _splitterGrip.IsVisible = !follow;
         _grid.RowDefinitions[0].Height = new GridLength(follow ? 1 : 1 - _liveShare, GridUnitType.Star);
         _grid.RowDefinitions[2].Height = follow ? new GridLength(0) : new GridLength(_liveShare, GridUnitType.Star);
         if (!follow) QueueLiveScroll();

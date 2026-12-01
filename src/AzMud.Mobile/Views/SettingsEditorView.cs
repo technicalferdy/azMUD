@@ -158,16 +158,14 @@ internal sealed class SettingsEditorView : UserControl
         var editorScroll = new ScrollViewer { Content = _editor };
 
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,2*,Auto,3*") };
-        var splitter = new GridSplitter { Height = 6, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
         Grid.SetRow(header, 0);
         Grid.SetRow(filterRow, 1);
         Grid.SetRow(_list, 2);
-        Grid.SetRow(splitter, 3);
         Grid.SetRow(editorScroll, 4);
         grid.Children.Add(header);
         grid.Children.Add(filterRow);
         grid.Children.Add(_list);
-        grid.Children.Add(splitter);
+        TouchSplitter.AddRows(grid, 3, out _);
         grid.Children.Add(editorScroll);
         Content = grid;
 

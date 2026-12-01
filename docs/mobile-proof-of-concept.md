@@ -104,11 +104,11 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
 - **Output**: the game, movement buttons and command line, under the panes the layout pins along the top (the Vitals
   bar) and the gauges.
 - **Affects**: the status window (#STWIN).
-- **Scripts**: the package editor.
-- **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
-- **Chat** (on the right): every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
+- **Chat**: every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
   window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
   what is new, and the tab shows the total.
+- **Scripts**: the package editor.
+- **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
 
 The phone keeps its own `layout.phone.json` (and `layouts/default.phone.json`), so it never changes the tablet's
 `layout.ipad.json`. To try it on the Mac: `AZMUD_PHONE=1 dotnet run --project src/AzMud.Mobile.Desktop`.

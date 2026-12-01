@@ -10,8 +10,8 @@ using Button = Avalonia.Controls.Button;
 namespace AzMud.Mobile.Views;
 
 /// <summary>
-/// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Affects, Scripts, More,
-/// Chat). Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
+/// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Affects, Chat, Scripts,
+/// More). Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
 /// gauges). Affects is the status window. Scripts is the package editor. More opens the session's menu. Chat holds every
 /// captured window (#CAPTURE, #WINDOW): All, which interleaves them with each line tagged by its window, and a filter
 /// for each window, each with a count of what is new; the tab shows the total.
@@ -90,16 +90,16 @@ internal sealed class PhoneShell : UserControl
             _pages.Children.Add(page);
         }
 
-        // The tab bar: Output, Affects, Scripts, More, Chat (Chat on the right, by the thumb).
+        // The tab bar: Output, Affects, Chat, Scripts, More.
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Background = BarBrush, Margin = new Thickness(0) };
         AddTab(bar, 0, Tab.Output, Icons.Output, "Output");
         AddTab(bar, 1, Tab.Affects, Icons.Affects, "Affects");
-        AddTab(bar, 2, Tab.Scripts, Icons.Settings, "Scripts");
+        AddTab(bar, 2, Tab.Chat, Icons.Chat, "Chat");
+        AddTab(bar, 3, Tab.Scripts, Icons.Settings, "Scripts");
         var moreButton = TabButton(Icons.More, "More", out _);
         moreButton.Flyout = more;
-        Grid.SetColumn(moreButton, 3);
+        Grid.SetColumn(moreButton, 4);
         bar.Children.Add(moreButton);
-        AddTab(bar, 4, Tab.Chat, Icons.Chat, "Chat");
         var barBorder = new Border
         {
             Child = bar, Background = BarBrush, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 1, 0, 0),

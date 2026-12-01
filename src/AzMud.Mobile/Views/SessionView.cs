@@ -262,6 +262,8 @@ internal sealed class SessionView : UserControl
                 Child = header,
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x26)), BorderThickness = new Thickness(0, 0, 0, 1),
             };
+            // Chat lists every window the scripts capture to from the start, not only those that have had text yet.
+            foreach (var name in CaptureTargets(Session.Profile)) EnsureWindow(name);
             _allChat = new OutputView(_linkCommand);
             _shell = new PhoneShell(_dock, _gaugesPane, headerBar, mainColumn, _allChat, PhoneMenu());
             if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
@@ -1091,6 +1093,25 @@ internal sealed class SessionView : UserControl
         window = (pane, view);
         _windowViews[name] = window;
         return window;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex CaptureCommand = new(
+        @"#cap(?:ture)?[ \t]+\{?([A-Za-z0-9_'-]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The windows the session's scripts capture to (<c>#CAP name</c>, <c>#CAPTURE name</c>), in the order the scripts
+    /// first name them. A bare #CAPTURE (no window) is skipped.
+    /// </summary>
+    private static List<string> CaptureTargets(Profile profile)
+    {
+        var names = new List<string>();
+        foreach (var setting in profile.Root.Descendants().OfType<ScriptedSetting>())
+            foreach (System.Text.RegularExpressions.Match match in CaptureCommand.Matches(setting.Script))
+            {
+                var name = match.Groups[1].Value;
+                if (!names.Contains(name, StringComparer.OrdinalIgnoreCase)) names.Add(name);
+            }
+        return names;
     }
 
     private void WindowLine(string name, StyledLine? line)

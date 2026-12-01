@@ -123,7 +123,7 @@ internal static class SettingsFiles
     /// Adds the imported settings (and their cMUD data) to <paramref name="target"/>, as the desktop app's import does;
     /// connection details fill in blanks only. Returns the number of settings added.
     /// </summary>
-    private static int Merge(SettingsImportResult result, Profile target)
+    internal static int Merge(SettingsImportResult result, Profile target)
     {
         var source = result.Profile;
         var added = source.Root.Descendants().Count(s => s is not ClassFolder);

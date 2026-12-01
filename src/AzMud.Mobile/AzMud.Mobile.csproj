@@ -34,6 +34,16 @@
     <Compile Include="..\AzMud.App\Docking\LayoutState.cs" Link="Shared\LayoutState.cs" />
   </ItemGroup>
 
+  <!--
+    The session this build ships with (Sessions/PresetSession.cs): DSLMUD's cMUD settings and desktop window layout,
+    compiled into the app and loaded the first time it starts. The two files are not in git (see .gitignore): put them
+    in Presets/DSLMUD/ on the build machine. Without them the app still builds, and DSLMUD starts empty.
+  -->
+  <ItemGroup Label="Preset session">
+    <EmbeddedResource Include="Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('Presets\DSLMUD\DSLPNP.xml')" />
+    <EmbeddedResource Include="Presets\DSLMUD\layout.json" LogicalName="preset/layout.json" Condition="Exists('Presets\DSLMUD\layout.json')" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
     <ProjectReference Include="..\AzMud.Client\AzMud.Client.csproj" />

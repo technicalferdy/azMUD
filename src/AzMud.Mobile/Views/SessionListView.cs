@@ -3,13 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using AzMud.Core.Model;
+using AzMud.Mobile.Sessions;
 using Button = Avalonia.Controls.Button;
 using MenuItem = Avalonia.Controls.MenuItem;
 
 namespace AzMud.Mobile.Views;
 
 /// <summary>
-/// The start screen: open sessions, saved sessions (the two test worlds first), and a form for a new session.
+/// The start screen: open sessions, then saved sessions. Normally the DSLMUD preset alone (<see cref="PresetSession.Only"/>);
+/// otherwise the preset, the two test worlds and the other saved sessions, and a form for a new session.
 /// </summary>
 internal sealed class SessionListView : UserControl
 {
@@ -30,32 +32,30 @@ internal sealed class SessionListView : UserControl
         connect.Click += (_, _) => ConnectToHost();
         var portRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _port, _tls } };
 
-        var list = new ScrollViewer
+        var column = new StackPanel
         {
-            Content = new StackPanel
-            {
-                Margin = new Thickness(20),
-                Spacing = 10,
-                MaxWidth = 640,
-                Children =
-                {
-                    new TextBlock { Text = "azMUD", FontSize = 32, FontWeight = FontWeight.Bold },
-                    _openHeader,
-                    _openList,
-                    Header("Sessions"),
-                    _savedList,
-                    Header("New session"),
-                    _name,
-                    _host,
-                    portRow,
-                    connect,
-                    new TextBlock
-                    {
-                        Text = "Press and hold a session to delete it.", FontSize = 12, Opacity = 0.5, Margin = new Thickness(0, 16, 0, 0),
-                    },
-                },
-            },
+            Margin = new Thickness(20),
+            Spacing = 10,
+            MaxWidth = 640,
+            Children = { new TextBlock { Text = "azMUD", FontSize = 32, FontWeight = FontWeight.Bold }, _openHeader, _openList, Header("Sessions"), _savedList },
         };
+        // With the preset as the only session there is nothing to add, so no New Session form.
+        if (!PresetSession.Only)
+        {
+            column.Children.Add(Header("New session"));
+            column.Children.Add(_name);
+            column.Children.Add(_host);
+            column.Children.Add(portRow);
+            column.Children.Add(connect);
+        }
+        column.Children.Add(new TextBlock
+        {
+            Text = PresetSession.Only
+                ? $"Press and hold {PresetSession.Name} to reset it to its original settings and layout."
+                : "Press and hold a session to delete it.",
+            FontSize = 12, Opacity = 0.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 0),
+        });
+        var list = new ScrollViewer { Content = column };
         Content = new Panel { Children = { list, _overlay } };
         Refresh();
     }
@@ -74,6 +74,8 @@ internal sealed class SessionListView : UserControl
         _openHeader.IsVisible = _openList.IsVisible = _main.OpenSessions.Count > 0;
 
         _savedList.Children.Clear();
+        AddSaved(_main.Preset, Address(_main.Preset));
+        if (PresetSession.Only) return;
         AddSaved(_main.Demo, "A fake MUD built into the app: no network, no scripts.");
         AddSaved(_main.Loopback, "An in-process MUD with GMCP, run by the real engine with zScript and Lua.");
         foreach (var profile in _main.Profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
@@ -89,7 +91,7 @@ internal sealed class SessionListView : UserControl
         // Press and hold (or right-click): delete. The two test worlds are always there, so they are not offered.
         if (!ReferenceEquals(profile, _main.Demo) && !ReferenceEquals(profile, _main.Loopback))
         {
-            var delete = new MenuItem { Header = "Delete Session…" };
+            var delete = new MenuItem { Header = ReferenceEquals(profile, _main.Preset) ? "Reset Session…" : "Delete Session…" };
             delete.Click += (_, _) => ConfirmDelete(profile);
             button.ContextFlyout = new MenuFlyout { Items = { delete } };
         }
@@ -99,7 +101,8 @@ internal sealed class SessionListView : UserControl
     /// <summary>Asks, then deletes the session (closing it first if it is open).</summary>
     private void ConfirmDelete(Profile profile)
     {
-        var remove = new Button { Content = "Delete", Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
+        var preset = ReferenceEquals(profile, _main.Preset);
+        var remove = new Button { Content = preset ? "Reset" : "Delete", Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
         var panel = new Border
         {
@@ -118,11 +121,15 @@ internal sealed class SessionListView : UserControl
                 Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = $"Delete {profile.Name}?", FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = $"{(preset ? "Reset" : "Delete")} {profile.Name}?", FontSize = 16, FontWeight = FontWeight.SemiBold },
                     new TextBlock
                     {
-                        Text = "The session and its settings are removed from the list (it is closed first if it is open). " +
-                               "Its logs and Lua scripts stay in its folder. This cannot be undone: export its settings first to keep them.",
+                        Text = preset
+                            ? "Its settings and window layout go back to the ones the app came with, and any changes made since are lost " +
+                              "(it is closed first if it is open). Its logs and Lua scripts stay. This cannot be undone: export its " +
+                              "settings first to keep them."
+                            : "The session and its settings are removed from the list (it is closed first if it is open). " +
+                              "Its logs and Lua scripts stay in its folder. This cannot be undone: export its settings first to keep them.",
                         TextWrapping = TextWrapping.Wrap, Opacity = 0.85,
                     },
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { remove, cancel } },

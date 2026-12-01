@@ -21,6 +21,8 @@ public sealed class MainView : UserControl
         // The two test worlds are always there; their saved copies (with any settings added to them) when they have one.
         Demo = TakeSaved(MobileSessionFactory.IsDemo) ?? MobileSessionFactory.CreateDemoProfile();
         Loopback = TakeSaved(MobileSessionFactory.IsLoopback) ?? MobileSessionFactory.CreateLoopbackProfile();
+        // The session this build ships with: its saved copy, or made from the bundled settings and layout on first run.
+        Preset = TakeSaved(PresetSession.Is) ?? PresetSession.Create(Store);
         _list = new SessionListView(this);
         Content = _list;
     }
@@ -33,6 +35,9 @@ public sealed class MainView : UserControl
     internal Profile Demo { get; }
 
     internal Profile Loopback { get; }
+
+    /// <summary>The DSLMUD session the app ships with (see <see cref="PresetSession"/>).</summary>
+    internal Profile Preset { get; private set; }
 
     internal IReadOnlyList<SessionView> OpenSessions => _open;
 
@@ -108,6 +113,11 @@ public sealed class MainView : UserControl
     /// </summary>
     internal void DeleteProfile(Profile profile)
     {
+        if (ReferenceEquals(profile, Preset))
+        {
+            ResetPreset();
+            return;
+        }
         if (_open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, profile)) is { } view)
         {
             _open.Remove(view);
@@ -122,6 +132,22 @@ public sealed class MainView : UserControl
             System.Diagnostics.Trace.WriteLine($"azMUD: could not delete {profile.Name}: {ex.Message}");
         }
         Profiles.Remove(profile);
+        ShowList();
+    }
+
+    /// <summary>
+    /// Press and hold DSLMUD › Reset: closes it, drops its saved settings and layout, and makes it again from the bundled
+    /// files. Its logs and Lua scripts stay.
+    /// </summary>
+    internal void ResetPreset()
+    {
+        if (_open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, Preset)) is { } view)
+        {
+            _open.Remove(view);
+            view.Session.Dispose();
+        }
+        PresetSession.Remove(Store, Preset);
+        Preset = PresetSession.Create(Store);
         ShowList();
     }
 }

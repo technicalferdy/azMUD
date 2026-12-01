@@ -106,7 +106,8 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   panel floating over the top of the output, so the game text never moves; it stays as it was left.
 - **Chat**: every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
   window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
-  what is new, and the tab shows the total.
+  what is new, and the tab shows the total. Press and hold a filter to hide that window from Chat; press and hold
+  **All** to bring hidden ones back (DSLMUD starts with XPs hidden).
 - **Scripts**: the package editor.
 - **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
 

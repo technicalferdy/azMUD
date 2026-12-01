@@ -62,6 +62,7 @@ internal sealed class SessionView : UserControl
     private readonly Button _toolbarPill;
     private const string ToolbarOption = "ipad.toolbar";
     private const string AffectsOption = "phone.affects";
+    private const string ChatHiddenOption = "phone.chat.hidden";
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
@@ -270,6 +271,19 @@ internal sealed class SessionView : UserControl
                 Session.Profile.Options.GetValueOrDefault(AffectsOption) == "shown", shown =>
                 {
                     Session.Profile.Options[AffectsOption] = shown ? "shown" : "hidden";
+                    _saveTimer.Stop();
+                    _saveTimer.Start();
+                },
+                () =>
+                {
+                    // The first time it makes the package editor; after that it goes back to it as it was left.
+                    if (_editor is null) OpenEditor(null);
+                    else _shell?.Select(PhoneShell.Tab.Scripts);
+                },
+                (Session.Profile.Options.GetValueOrDefault(ChatHiddenOption) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries),
+                hidden =>
+                {
+                    Session.Profile.Options[ChatHiddenOption] = string.Join('|', hidden);
                     _saveTimer.Stop();
                     _saveTimer.Start();
                 });

@@ -44,6 +44,8 @@ internal static class PresetSession
             // The XML holds no host; the merge only fills blanks, so put the connection back in case it did.
             profile.Host = Host;
             profile.Port = Port;
+            // On a phone, Chat leaves out the XPs window (the XP script's group tells); press and hold All to bring it back.
+            profile.Options["phone.chat.hidden"] = "XPs";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

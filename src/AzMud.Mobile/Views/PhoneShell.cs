@@ -1,11 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AzMud.Core.Text;
 using AzMud.Mobile.Docking;
 using Button = Avalonia.Controls.Button;
+using MenuItem = Avalonia.Controls.MenuItem;
 
 namespace AzMud.Mobile.Views;
 
@@ -42,6 +44,9 @@ internal sealed class PhoneShell : UserControl
     private readonly Button _affectsButton;
     private readonly Action<bool> _rememberAffects;
     private readonly Border _tabBar;
+    private readonly Action _openScripts;
+    private readonly HashSet<string> _hidden;
+    private readonly Action<IReadOnlyCollection<string>> _rememberHidden;
     private readonly Dictionary<Tab, (Button Button, TextBlock Badge)> _tabs = new();
     private Tab? _tab = Tab.Output;
 
@@ -61,9 +66,16 @@ internal sealed class PhoneShell : UserControl
     /// <param name="more">The session menu the More tab opens.</param>
     /// <param name="affectsShown">Whether the affects start open (as they were left).</param>
     /// <param name="rememberAffects">Called with the new state when the shield button opens or closes them.</param>
+    /// <param name="openScripts">Opens the package editor (the Scripts tab), making it the first time.</param>
+    /// <param name="hidden">Windows left out of Chat (press and hold a filter › Hide from Chat).</param>
+    /// <param name="rememberHidden">Called with the hidden windows whenever they change.</param>
     public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more,
-        bool affectsShown, Action<bool> rememberAffects)
+        bool affectsShown, Action<bool> rememberAffects, Action openScripts,
+        IEnumerable<string> hidden, Action<IReadOnlyCollection<string>> rememberHidden)
     {
+        _openScripts = openScripts;
+        _hidden = new HashSet<string>(hidden, StringComparer.OrdinalIgnoreCase);
+        _rememberHidden = rememberHidden;
         _dock = dock;
         _gauges = gauges;
         _allChat = allChat;
@@ -112,7 +124,7 @@ internal sealed class PhoneShell : UserControl
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Background = BarBrush, Margin = new Thickness(0) };
         AddTab(bar, 0, Tab.Output, Icons.Output, "Output");
         AddTab(bar, 1, Tab.Chat, Icons.Chat, "Chat");
-        AddTab(bar, 2, Tab.Scripts, Icons.Settings, "Scripts");
+        AddTab(bar, 2, Tab.Scripts, Icons.Settings, "Scripts", _openScripts);
         var moreButton = TabButton(Icons.More, "More", out _);
         moreButton.Flyout = more;
         Grid.SetColumn(moreButton, 3);
@@ -265,12 +277,13 @@ internal sealed class PhoneShell : UserControl
     // ------------------------------------------------------------------ chat
 
     /// <summary>The captured windows Chat lists: every named window except those pinned above the output.</summary>
-    private List<WindowPane> Channels() => _dock.Panes.OfType<WindowPane>().Where(p => !_everPinned.Contains(p)).ToList();
+    private List<WindowPane> Channels() =>
+        _dock.Panes.OfType<WindowPane>().Where(p => !_everPinned.Contains(p) && !_hidden.Contains(p.WindowName)).ToList();
 
     /// <summary>A line for a named window: added to Chat › All (tagged with the window's name) and counted as new.</summary>
     public void ChatLine(WindowPane pane, StyledLine line)
     {
-        if (_everPinned.Contains(pane)) return;
+        if (_everPinned.Contains(pane) || _hidden.Contains(pane.WindowName)) return;
         var tagged = new StyledLine($"[{pane.WindowName}] ", TagStyle) { IsLocal = line.IsLocal };
         for (var i = 0; i < line.SpanCount; i++)
         {
@@ -300,15 +313,36 @@ internal sealed class PhoneShell : UserControl
     private void RebuildChips()
     {
         _chips.Children.Clear();
-        _chips.Children.Add(Chip("All", _channel is null, 0, () => ShowChannel(null)));
+        // Press and hold All: the hidden windows, to bring back. Press and hold a window: hide it from Chat.
+        var restore = new MenuFlyout();
+        foreach (var name in _hidden.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var item = new MenuItem { Header = $"Show {name} in Chat" };
+            item.Click += (_, _) => SetHidden(name, false);
+            restore.Items.Add(item);
+        }
+        if (restore.Items.Count == 0) restore.Items.Add(new MenuItem { Header = "No hidden windows", IsEnabled = false });
+        _chips.Children.Add(Chip("All", _channel is null, 0, () => ShowChannel(null), restore));
         foreach (var pane in Channels())
         {
             var target = pane;
-            _chips.Children.Add(Chip(pane.WindowName, ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target)));
+            var hide = new MenuItem { Header = "Hide from Chat" };
+            hide.Click += (_, _) => SetHidden(target.WindowName, true);
+            _chips.Children.Add(Chip(pane.WindowName, ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target),
+                new MenuFlyout { Items = { hide } }));
         }
     }
 
-    private static Button Chip(string title, bool on, int unread, Action pick)
+    private void SetHidden(string name, bool hide)
+    {
+        if (hide ? !_hidden.Add(name) : !_hidden.Remove(name)) return;
+        foreach (var pane in _unread.Keys.Where(p => string.Equals(p.WindowName, name, StringComparison.OrdinalIgnoreCase)).ToList())
+            _unread.Remove(pane);
+        _rememberHidden(_hidden.ToList());
+        ShowChannel(_channel is not null && _hidden.Contains(_channel.WindowName) ? null : _channel);
+    }
+
+    private static Button Chip(string title, bool on, int unread, Action pick, FlyoutBase menu)
     {
         var button = new Button
         {
@@ -321,6 +355,7 @@ internal sealed class PhoneShell : UserControl
             Foreground = on ? Brushes.White : unread > 0 ? Brushes.White : Muted,
         };
         button.Click += (_, _) => pick();
+        button.ContextFlyout = menu;
         return button;
     }
 
@@ -334,10 +369,14 @@ internal sealed class PhoneShell : UserControl
 
     // ------------------------------------------------------------------ building
 
-    private void AddTab(Grid bar, int column, Tab tab, Geometry icon, string label)
+    private void AddTab(Grid bar, int column, Tab tab, Geometry icon, string label, Action? open = null)
     {
         var button = TabButton(icon, label, out var badge);
-        button.Click += (_, _) => Select(tab);
+        button.Click += (_, _) =>
+        {
+            if (open is not null) open();
+            else Select(tab);
+        };
         Grid.SetColumn(button, column);
         bar.Children.Add(button);
         _tabs[tab] = (button, badge);

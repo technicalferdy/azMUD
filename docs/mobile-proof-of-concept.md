@@ -1,15 +1,21 @@
-# azMUD on iPad and iPhone: proof of concept
+# azMUD on iPad and Android tablets: proof of concept
 
-Branch `ios/test-build`. November 2026 (updated on 30 November).
+Branch `androidtab-ipad/testbuild`. November 2026 (updated on 30 November to add Android tablets).
 
 ## The question
 
-Can azMUD, a C#/.NET 10 and Avalonia 12 successor to zMUD and cMUD, run as an iPad/iPhone app without rewriting it?
+Can azMUD, a C#/.NET 10 and Avalonia 12 successor to zMUD and cMUD, run as a tablet app on iPad and Android without
+rewriting it?
 
-**Yes.** The engines run on iOS unchanged. The app builds for the simulator and for a real iPad, and it has been used on
-an iPad against a live MUD (DSL): output, prompts, captures, the status window, gauges and pane docking. What made it
-possible was already in the codebase: everything except `AzMud.App` and `AzMud.Mapper.UI` was UI-free, and the
-libraries were marked `IsAotCompatible` (iOS compiles ahead of time and does not allow code generated at run time).
+**Yes, on both.**
+- **iPad.** The engines run on iOS unchanged. The app builds for the simulator and for a real iPad, and it has been used
+  on an iPad against a live MUD (DSL): output, prompts, captures, the status window, gauges and pane docking.
+- **Android.** Once the iPad work was done, Android needed only its own small startup project. The Android code
+  compiled on the first attempt, an `.apk` was built, and the app ran on an Android tablet emulator without errors.
+
+What made it possible was already in the codebase: everything except `AzMud.App` and `AzMud.Mapper.UI` was UI-free, and
+the libraries were marked `IsAotCompatible` (iOS compiles ahead of time and does not allow code generated at run time).
+The whole touch app is one shared library, so the iPad and Android apps show and do the same things.
 
 ## How it is put together
 
@@ -18,14 +24,24 @@ libraries were marked `IsAotCompatible` (iOS compiles ahead of time and does not
 | `src/AzMud.Core`, `Client`, `ZScript`, `Lua`, `Mapper`, `Import` | Telnet and protocols, triggers, zScript, Lua, maps, cMUD import and export | Unchanged (one fix to Import, below) |
 | `src/AzMud.Mobile` | The touch front-end: a plain `net10.0` library | New |
 | `src/AzMud.iOS` | The iOS app (`net10.0-ios`): a thin head over AzMud.Mobile | New |
+| `src/AzMud.Android` | The Android app (`net10.0-android`, tablets first): a thin head over AzMud.Mobile | New |
 | `src/AzMud.Mobile.Desktop` | The same front-end in an iPad-sized window on the Mac (no Xcode, no iOS workload) | New |
 
 AzMud.Mobile links a few of the desktop app's UI-free files instead of copying them: the session interface, the demo
 and loopback MUDs, the script-thread dispatcher, the zScript bridge, the ANSI text block and the layout model. The
 desktop app's own code is untouched apart from one file split (the layout model from its file store) and the XML fix.
-`AzMud.iOS` is not in `AzMud.slnx`, because CI builds that on Windows and Linux, where iOS cannot build.
+`AzMud.iOS` and `AzMud.Android` are not in `AzMud.slnx`. iOS cannot build on Windows and Linux, where CI builds that.
+Android could join it later, since it builds on every platform; for now it needs the Android workload and SDK.
 
-## What the iPad app does
+Each platform head only starts the app and supplies the three things only it can do:
+
+| | iPad (`AzMud.iOS`) | Android (`AzMud.Android`) |
+|---|---|---|
+| Keep Connection Alive | Silent audio (the `audio` background mode) | A foreground service with its own notification and a partial wake lock: Android's own way |
+| Tell notifications and the bell | Local notifications; the tri-tone alert for the bell | Notifications on a high-importance channel; the notification sound for the bell |
+| Where data lives | `Documents/azMUD`, shown in the Files app | The app's own storage, hidden from file managers: logs and settings go out through Save Log As… and Export |
+
+## What the app does (iPad and Android)
 
 - **Sessions.** Saved sessions in the desktop's own format (`sessions/<name>/session.azmud.json`), so a session folder
   works in both apps. There are two built-in test worlds: Demo World (fake) and Loopback MUD (the real engine with GMCP,
@@ -70,13 +86,15 @@ desktop app's own code is untouched apart from one file split (the layout model 
   - While azMUD is in front, the MUD's bell and #BEEP play iOS's tri-tone alert.
   - In the background, a tell becomes a notification with the system chime. A tell is `^\S+ tells you`, and by
     default only counts when the MUD's bell comes with it; the patterns can be edited.
-  - These are local notifications, so they need Keep Connection Alive.
+  - These are local notifications, so they need Keep Connection Alive. iOS and Android 13 and later ask permission once.
 - **Prefs:** font, size, word wrap (#WRAP too), command line, logging, bell and notifications, and cMUD's anti-spam,
   stored under the desktop's preference keys where it has them.
-- **Keep Connection Alive in Background:** silent audio, so iOS does not suspend the app and drop the connection.
+- **Keep Connection Alive in Background**, so the system does not suspend the app and drop the connection (see the
+  table above for how each platform does it).
 - **Errors** that nothing else catches are logged to `crash/` and shown once (repeats are counted), and no longer end
   the app.
-- **The icon** is the classic Zuggsoft Z on its gold tile, drawn by the desktop's icon tool (`IconRender --ios`).
+- **The icon** is the classic Zuggsoft Z on its gold tile on both platforms, drawn by the desktop's icon tool
+  (`IconRender --ios`).
 
 ## Problems found on the way
 
@@ -94,6 +112,9 @@ desktop app's own code is untouched apart from one file split (the layout model 
 | The output seemed to hang, needing a manual scroll | Following stopped on any upward move of the scroll position, which trimming old lines and measuring wrapped lines also cause, and one scroll could stop short of the virtualized list's real end | Only the user's own drag, flick or wheel stops following; the scroll repeats until it reaches the end; lines are added per frame |
 | A tell's beep was silent on the iPad | The bell was only used to pair with background notifications, which were also off by default | The bell and #BEEP play the system alert in front; notifications are on by default |
 | Release build: `CS0128` | A pattern variable named like a later local | Renamed |
+| iPad Release build killed (signal 9) while scrolling | Both parts of the split scrolled whenever the list re-estimated its length, which it does each time it measures new lines: a loop that kept the app busy until iOS ended it | Scrolling follows only new lines, a few tries at most |
+| Android: "SDK directory could not be found", then JDK 25 "not supported", then "android.jar for API level 36" missing | Setting up the Mac for Android (none of it was azMUD's code) | Android Studio for the SDK; Java 21 for .NET's Android tools; `InstallAndroidDependencies` for API 36 |
+| Android: "No devices are available" | No emulator running and no tablet connected | A Pixel Tablet emulator |
 
 ## What has been checked, and what has not
 
@@ -103,6 +124,10 @@ Checked on a real iPad (Debug build), connected to DSL:
 - Pane dragging and docking, after the fixes in the table above.
 - The app icon.
 
+Checked on Android:
+- The Android code compiled first time, and a Release `.apk` was built.
+- The app installed and ran on a Pixel Tablet emulator for several minutes, keyboard included, with no errors.
+
 Checked in the Mac preview:
 - The status bar and the gauges.
 
@@ -110,14 +135,17 @@ Reported and fixed, but the fix not yet seen working:
 - Output that stopped following.
 - A tell's beep being silent.
 
-Not yet checked (written since the last build that was tried):
+Not yet checked on Android: everything beyond starting up (a MUD session, panes, the editor, import, Lua, keep-alive,
+notifications), and a real Android tablet.
+
+Not yet checked on the iPad (written since the last build that was tried):
 - Lua on a device (it is off in the simulator).
 - Keep-alive and tell notifications in the background.
 - Logs, split scrollback, keeping the last command, Remove All Packages, and layout files.
 - Import and export on the iPad, Prefs, the class tree, and Paths, Macros and Buttons in the editor.
 - A **Release** build: trimmed and fully AOT-compiled, it can behave differently from Debug. The first attempt stopped
   at a compile error, which is fixed.
-- iPhone layouts.
+- iPhone and Android phone layouts.
 
 ## Not done yet
 
@@ -137,18 +165,27 @@ cd src/AzMud.iOS && dotnet run                                         # the sim
 cd src/AzMud.iOS && dotnet run -r ios-arm64 --device <UDID>            # a connected iPad or iPhone
 dotnet publish src/AzMud.iOS -c Release -r ios-arm64 -p:ArchiveOnBuild=true \
   -p:CodesignKey="<certificate>" -p:CodesignProvision="<profile>"      # an .ipa
+dotnet run --project src/AzMud.Android                                 # an Android emulator or connected tablet
+dotnet publish src/AzMud.Android -c Release -f net10.0-android          # an .apk (in bin/Release/net10.0-android/publish)
 dotnet run --project build/icon/IconRender -- --ios                    # redraw the app icon
 ```
 
-You need Xcode, the .NET 10 SDK from Microsoft (Homebrew's .NET cannot install workloads) and
-`sudo dotnet workload install ios`. Change `ApplicationId` in `AzMud.iOS.csproj` before signing with another team.
+- **iPad:** Xcode, the .NET 10 SDK from Microsoft (Homebrew's .NET cannot install workloads) and
+  `sudo dotnet workload install ios`. Change `ApplicationId` in `AzMud.iOS.csproj` before signing with another team.
+- **Android:** `sudo dotnet workload install android`; Android Studio for the SDK and an emulator; **Java 21**
+  (`JAVA_HOME`), because .NET's Android tools do not accept newer ones; `ANDROID_HOME` set to `~/Library/Android/sdk`;
+  and API 36, via `dotnet build src/AzMud.Android -t:InstallAndroidDependencies -f net10.0-android
+  "-p:AndroidSdkDirectory=$HOME/Library/Android/sdk" -p:AcceptAndroidSDKLicenses=True`. The `.apk` is signed with a
+  debug key; sharing it or Google Play needs a keystore of your own (never committed), and Play wants an `.aab`.
 Details are in [`src/AzMud.Mobile/README.md`](../src/AzMud.Mobile/README.md).
 
-## App Store notes
+## App Store and Google Play notes
 
-- **Keep-alive:** App Store review rejects background audio used only to keep an app running (guideline 2.5.4). It is
+- **Keep-alive on the iPad:** App Store review rejects background audio used only to keep an app running (guideline 2.5.4). It is
   fine for personal and TestFlight builds; a store release needs another way, such as a server-side proxy holding the
   MUD connection.
 - **Export compliance:** `ITSAppUsesNonExemptEncryption` is false, because the app uses only the system's TLS.
-- **Notifications** are local, posted by the app while it runs in the background. Real push notifications, with the
+- **Keep-alive on Android** is a foreground service of the "special use" type: Google Play asks what it is for (a MUD's
+  live connection) when the app is submitted.
+- **Notifications** are local on both platforms, posted by the app while it runs in the background. Real push notifications, with the
   app closed, would need a server holding the MUD connection; the same server would replace the keep-alive.

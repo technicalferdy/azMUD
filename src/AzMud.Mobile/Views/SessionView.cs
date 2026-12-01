@@ -964,7 +964,7 @@ internal sealed class SessionView : UserControl
     /// <summary>The font, size and wrapping of the output, the windows and the command line, and the anti-spam.</summary>
     private void ApplyPreferences()
     {
-        var font = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace");
+        var font = MobileFonts.Family(_prefs.FontName);
         foreach (var view in OutputViews()) ApplyTo(view);
         _input.FontFamily = font;
         if (Session is MobileClientSession client)
@@ -977,7 +977,7 @@ internal sealed class SessionView : UserControl
 
     private void ApplyTo(OutputView view)
     {
-        view.Font = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace");
+        view.Font = MobileFonts.Family(_prefs.FontName);
         view.TextSize = _prefs.FontSize;
         view.SetWordWrap(_prefs.WordWrap, _prefs.AutoWrap ? 0 : _prefs.WrapColumn);
     }
@@ -1055,7 +1055,7 @@ internal sealed class SessionView : UserControl
     {
         Line = line,
         LinkCommand = _linkCommand,
-        FontFamily = new FontFamily($"{_prefs.FontName}, Menlo, Courier New, monospace"),
+        FontFamily = MobileFonts.Family(_prefs.FontName),
         Foreground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0)),
         VerticalAlignment = VerticalAlignment.Center,
         TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,

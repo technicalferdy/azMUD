@@ -34,7 +34,8 @@ internal sealed class OutputView : UserControl
 
     private const int MaxLinesReading = 20000;
 
-    public static readonly FontFamily Mono = new("Menlo, Consolas, DejaVu Sans Mono, monospace");
+    /// <summary>The default monospaced font with its fallbacks (<see cref="MobileFonts"/>).</summary>
+    public static readonly FontFamily Mono = MobileFonts.Family(null);
 
     public const double DefaultTextSize = 14;
 

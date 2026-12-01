@@ -16,7 +16,6 @@ namespace AzMud.Mobile.Views;
 internal sealed class PreferencesView : UserControl
 {
     // Monospaced fonts first (MUD maps and tables stay aligned), then every other installed family.
-    private static readonly string[] Monospaced = ["Menlo", "Courier New", "Courier", "Monaco", "Andale Mono", "SF Mono", "Consolas", "DejaVu Sans Mono", "Fira Code", "JetBrains Mono"];
 
     private readonly SessionPreferences _prefs;
     private readonly Action _changed;
@@ -49,7 +48,7 @@ internal sealed class PreferencesView : UserControl
         _font = new ComboBox
         {
             ItemsSource = FontNames(prefs.FontName),
-            ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock { Text = name, FontFamily = new FontFamily(name ?? "") }),
+            ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock { Text = name == "monospace" ? "monospace (the system's)" : name, FontFamily = MobileFonts.Family(name) }),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             MaxDropDownHeight = 420,
         };
@@ -211,7 +210,7 @@ internal sealed class PreferencesView : UserControl
         _autoWrap.IsEnabled = _wordWrap.IsChecked == true;
         _notifyPatterns.IsEnabled = _notifyChime.IsEnabled = _notify.IsChecked == true;
         _wrapColumn.IsEnabled = _wordWrap.IsChecked == true && _autoWrap.IsChecked != true;
-        _sample.FontFamily = new FontFamily(_prefs.FontName);
+        _sample.FontFamily = MobileFonts.Family(_prefs.FontName);
         _sample.FontSize = _prefs.FontSize;
     }
 
@@ -225,9 +224,10 @@ internal sealed class PreferencesView : UserControl
     private static List<string> FontNames(string current)
     {
         var installed = FontManager.Current.SystemFonts.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var names = Monospaced.Where(m => installed.Contains(m, StringComparer.OrdinalIgnoreCase)).ToList();
+        // The system's "monospace" is always there on Android, though it is not listed as an installed family.
+        var names = MobileFonts.Monospaced.Where(m => installed.Contains(m, StringComparer.OrdinalIgnoreCase) || m == "monospace" && OperatingSystem.IsAndroid()).ToList();
         names.AddRange(installed.Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase));
-        // A font from the desktop that this device does not have still shows (Avalonia falls back to Menlo for it).
+        // A font from the desktop that this device does not have still shows (it falls back to a monospaced one it has).
         if (!names.Contains(current, StringComparer.OrdinalIgnoreCase)) names.Insert(0, current);
         return names;
     }

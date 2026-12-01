@@ -158,9 +158,12 @@ internal sealed class PhoneShell : UserControl
     // ------------------------------------------------------------------ pages
 
     /// <summary>
-    /// The on-screen keyboard is open: the tab bar steps aside so the command line sits right on top of the keyboard.
+    /// The on-screen keyboard covers <paramref name="covered"/> points of the bottom of the screen. The tab bar never
+    /// moves: it stays where it is (under the keyboard while it is open). Only the pages above it lift, by what the
+    /// keyboard covers beyond the tab bar, so the command line sits right on top of the keyboard.
     /// </summary>
-    public void SetKeyboardOpen(bool open) => _tabBar.IsVisible = !open;
+    public void SetKeyboardInset(double covered) =>
+        _pages.Margin = new Thickness(0, 0, 0, Math.Max(0, covered - _tabBar.Bounds.Height));
 
     /// <summary>The header's shield button: opens or closes the affects above the output (and goes to the output).</summary>
     public void ToggleAffects()

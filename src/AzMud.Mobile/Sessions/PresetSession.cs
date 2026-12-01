@@ -74,7 +74,7 @@ internal static class PresetSession
     /// <summary>Removes the session's saved profile and layouts (its logs and Lua scripts stay), ready to be made again.</summary>
     public static void Remove(MobileProfileStore store, Profile profile)
     {
-        foreach (var file in new[] { store.LayoutFile(profile), store.DesktopLayoutFile(profile) })
+        foreach (var file in new[] { store.LayoutFile(profile), store.PhoneLayoutFile(profile), store.DesktopLayoutFile(profile) })
         {
             try { if (File.Exists(file)) File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

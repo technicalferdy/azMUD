@@ -72,10 +72,14 @@ internal sealed class SessionView : UserControl
     private bool _password;
     private int _columns, _rows;
     private IInputPane? _inputPane;
+    private readonly bool _phone;
+    private readonly PhoneDeck? _deck;
 
-    public SessionView(MainView main, IMudSession session)
+    /// <param name="phone">A phone-sized screen: pages to swipe between (<see cref="PhoneDeck"/>) instead of docked panes.</param>
+    public SessionView(MainView main, IMudSession session, bool phone)
     {
         _main = main;
+        _phone = phone;
         Session = session;
         _prefs = new SessionPreferences(session.Profile);
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -89,26 +93,23 @@ internal sealed class SessionView : UserControl
 
         // ---- toolbar: the main things in reach, the rest under More
         _connectButton = new ToolButton(Icons.Power, "Connect", ToggleConnection);
-        var left = new StackPanel
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        left.Children.Add(new ToolButton(Icons.Sessions, "Sessions", _main.ShowList));
+        left.Children.Add(Divider());
+        left.Children.Add(new ToolButton(Icons.Settings, "Settings", () => OpenEditor(null)));
+        // A phone has room for the few main buttons only: the package editor's own kind filter reaches the rest.
+        if (!_phone)
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2,
-            Children =
-            {
-                new ToolButton(Icons.Sessions, "Sessions", _main.ShowList),
-                Divider(),
-                new ToolButton(Icons.Settings, "Settings", () => OpenEditor(null)),
-                new ToolButton("abc", "Aliases", () => OpenEditor(SettingKind.Alias)),
-                new ToolButton("@A", "Variables", () => OpenEditor(SettingKind.Variable)),
-                new ToolButton(Icons.Triggers, "Triggers", () => OpenEditor(SettingKind.Trigger)),
-                new ToolButton(Icons.Paths, "Paths", () => OpenEditor(SettingKind.Path)),
-                new ToolButton(Icons.Macros, "Macros", () => OpenEditor(SettingKind.Macro)),
-                new ToolButton(Icons.Buttons, "Buttons", () => OpenEditor(SettingKind.Button)),
-                Divider(),
-                new ToolButton(Icons.Prefs, "Prefs", OpenPreferences),
-                WindowsButton(),
-            },
-        };
+            left.Children.Add(new ToolButton("abc", "Aliases", () => OpenEditor(SettingKind.Alias)));
+            left.Children.Add(new ToolButton("@A", "Variables", () => OpenEditor(SettingKind.Variable)));
+            left.Children.Add(new ToolButton(Icons.Triggers, "Triggers", () => OpenEditor(SettingKind.Trigger)));
+            left.Children.Add(new ToolButton(Icons.Paths, "Paths", () => OpenEditor(SettingKind.Path)));
+            left.Children.Add(new ToolButton(Icons.Macros, "Macros", () => OpenEditor(SettingKind.Macro)));
+            left.Children.Add(new ToolButton(Icons.Buttons, "Buttons", () => OpenEditor(SettingKind.Button)));
+            left.Children.Add(Divider());
+        }
+        left.Children.Add(new ToolButton(Icons.Prefs, "Prefs", OpenPreferences));
+        left.Children.Add(WindowsButton());
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _connectButton, MoreButton() } };
         var toolbarRow = new DockPanel { Margin = new Thickness(6, 3) };
         DockPanel.SetDock(right, Avalonia.Controls.Dock.Right);
@@ -179,6 +180,8 @@ internal sealed class SessionView : UserControl
         };
         _dock.RootChanged += () => _dockControl.Layout = _dock.Root;
         RestoreLayout();
+        // On a phone the same layout is shown as swipe pages; the DockControl is then never put on screen.
+        if (_phone) _deck = new PhoneDeck(_dock);
 
         // ---- status bar: connection | status items | messages, window size
         _connection = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.85 };
@@ -223,7 +226,14 @@ internal sealed class SessionView : UserControl
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         _root.Children.Add(toolbarBorder);
         _root.Children.Add(statusBar);
-        _root.Children.Add(new Panel { Children = { _dockControl, _overlay } });
+        _root.Children.Add(new Panel { Children = { (Control?)_deck ?? _dockControl, _overlay } });
+        if (_phone)
+        {
+            // A phone's status bar: the connection and the latest message; the window size and the divider go.
+            _size.IsVisible = false;
+            divider.IsVisible = false;
+            _status.MaxWidth = 170;
+        }
         // The pill that hides and shows the toolbar: centred on the toolbar's bottom edge, or at the top when it is hidden.
         _toolbarPill = new Button
         {
@@ -374,6 +384,7 @@ internal sealed class SessionView : UserControl
         _editor.ShowKind(kind);
         _editor.Refresh();
         _dock.Show(_editorPane!);
+        _deck?.Show(_editorPane!);
     }
 
     // File › Import Settings / Export Settings, through the system's file picker.
@@ -582,6 +593,7 @@ internal sealed class SessionView : UserControl
                     {
                         _closedByUser.Remove(pane.Id);
                         _dock.Show(pane, pane is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
+                        _deck?.Show(pane);
                     }
                 };
                 flyout.Items.Add(item);
@@ -613,10 +625,10 @@ internal sealed class SessionView : UserControl
             var load = new MenuItem { Header = "Load Layout" };
             foreach (var (name, file) in NamedLayouts())
                 load.Items.Add(Command(name, () => LoadLayout(file, name)));
-            if (File.Exists(_main.Store.DefaultLayoutFile))
+            if (File.Exists(DefaultLayoutFile))
             {
                 if (load.Items.Count > 0) load.Items.Add(new Separator());
-                load.Items.Add(Command("Default Layout", () => LoadLayout(_main.Store.DefaultLayoutFile, "the default layout")));
+                load.Items.Add(Command("Default Layout", () => LoadLayout(DefaultLayoutFile, "the default layout")));
             }
             if (load.Items.Count == 0) load.Items.Add(new MenuItem { Header = "No saved layouts", IsEnabled = false });
             flyout.Items.Add(load);
@@ -624,7 +636,7 @@ internal sealed class SessionView : UserControl
             {
                 var state = _dock.Capture();
                 state.Name = "Default";
-                Note(WriteLayout(_main.Store.DefaultLayoutFile, state)
+                Note(WriteLayout(DefaultLayoutFile, state)
                     ? "Saved as the default layout: sessions without a layout of their own start with it."
                     : "The layout could not be saved.");
             }));
@@ -664,7 +676,7 @@ internal sealed class SessionView : UserControl
     private void RestoreLayout()
     {
         var store = _main.Store;
-        foreach (var file in new[] { store.LayoutFile(Session.Profile), store.DesktopLayoutFile(Session.Profile), store.DefaultLayoutFile })
+        foreach (var file in new[] { OwnLayoutFile, store.DesktopLayoutFile(Session.Profile), DefaultLayoutFile })
             if (ReadLayout(file) is { } state && _dock.Restore(state)) return;
     }
 
@@ -698,8 +710,14 @@ internal sealed class SessionView : UserControl
         }
     }
 
+    /// <summary>The session's own layout file: the tablet's <c>layout.ipad.json</c>, or the phone's <c>layout.phone.json</c>.</summary>
+    private string OwnLayoutFile => _phone ? _main.Store.PhoneLayoutFile(Session.Profile) : _main.Store.LayoutFile(Session.Profile);
+
+    /// <summary>The layout sessions start with when they have none of their own: one for tablets, one for phones.</summary>
+    private string DefaultLayoutFile => _phone ? _main.Store.DefaultPhoneLayoutFile : _main.Store.DefaultLayoutFile;
+
     /// <summary>Saves the layout as the session's own (also done when going back to the list or closing the session).</summary>
-    public bool SaveLayout() => WriteLayout(_main.Store.LayoutFile(Session.Profile), _dock.Capture());
+    public bool SaveLayout() => WriteLayout(OwnLayoutFile, _dock.Capture());
 
     /// <summary>The session's named layouts: (name, file), by name. A layout's own name is used when it has one.</summary>
     private IEnumerable<(string Name, string File)> NamedLayouts()
@@ -951,6 +969,7 @@ internal sealed class SessionView : UserControl
             _dock.Register(_prefsPane);
         }
         _dock.Show(_prefsPane);
+        _deck?.Show(_prefsPane);
     }
 
     /// <summary>A preference changed: apply them, and save the session a moment later (not on every keystroke).</summary>
@@ -1007,6 +1026,7 @@ internal sealed class SessionView : UserControl
         {
             window.View.AddLine(line);
             NotifyIfWanted(line);
+            _deck?.MarkUnread(window.Pane);
         }
     }
 

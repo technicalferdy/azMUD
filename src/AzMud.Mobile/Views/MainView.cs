@@ -54,7 +54,7 @@ public sealed class MainView : UserControl
         var view = _open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, profile));
         if (view is null)
         {
-            view = new SessionView(this, _factory.Create(profile));
+            view = new SessionView(this, _factory.Create(profile), IsPhone);
             _open.Add(view);
             view.Connect();
         }
@@ -71,6 +71,26 @@ public sealed class MainView : UserControl
     }
 
     internal void Show(SessionView view) => Content = view;
+
+    /// <summary>
+    /// Whether to lay a session out for a phone (swipe pages) rather than a tablet (docked panes): a screen whose shorter
+    /// side is under 600 points, so turning the phone sideways keeps the same layout. AZMUD_PHONE=1 or 0 forces it (the
+    /// Mac preview).
+    /// </summary>
+    internal bool IsPhone
+    {
+        get
+        {
+            switch (Environment.GetEnvironmentVariable("AZMUD_PHONE"))
+            {
+                case "1": return true;
+                case "0": return false;
+            }
+            var size = TopLevel.GetTopLevel(this)?.ClientSize ?? Bounds.Size;
+            var shorter = Math.Min(size.Width, size.Height);
+            return shorter is > 0 and < 600;
+        }
+    }
 
     internal void ShowList()
     {

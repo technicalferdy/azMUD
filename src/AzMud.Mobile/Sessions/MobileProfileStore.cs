@@ -23,6 +23,9 @@ public sealed class MobileProfileStore(string dataRoot)
     /// <summary>The iPad's layout of the session (the desktop app's <c>layout.json</c> is left as it is).</summary>
     public string LayoutFile(Profile profile) => Path.Combine(FolderOf(profile), "layout.ipad.json");
 
+    /// <summary>The phone's layout of the session (its pages and pinned panes), kept apart from the tablet's.</summary>
+    public string PhoneLayoutFile(Profile profile) => Path.Combine(FolderOf(profile), "layout.phone.json");
+
     /// <summary>The desktop app's layout of the session, when its folder came from the desktop: the iPad starts from it.</summary>
     public string DesktopLayoutFile(Profile profile) => Path.Combine(FolderOf(profile), "layout.json");
 
@@ -33,6 +36,9 @@ public sealed class MobileProfileStore(string dataRoot)
 
     /// <summary>The layout sessions start with when they have none of their own (Windows › Save as Default Layout).</summary>
     public string DefaultLayoutFile => Path.Combine(DataRoot, "layouts", "default.json");
+
+    /// <summary>The phone's default layout (Save as Default Layout on a phone).</summary>
+    public string DefaultPhoneLayoutFile => Path.Combine(DataRoot, "layouts", "default.phone.json");
 
     public bool IsSaved(Profile profile) => File.Exists(Path.Combine(FolderOf(profile), ProfileFileName));
 

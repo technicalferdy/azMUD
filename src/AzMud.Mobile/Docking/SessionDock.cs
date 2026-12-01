@@ -102,6 +102,13 @@ public sealed class SessionDock
 
     public bool IsShown(Pane pane) => Dockables(Root).Contains(pane);
 
+    /// <summary>
+    /// The panes in the layout, in its order (tabs included), each with whether its dock runs along the top: the phone
+    /// shows those pinned above its pages (PhoneDeck) and the rest as pages.
+    /// </summary>
+    public IEnumerable<(Pane Pane, bool Top)> ShownPanes() =>
+        Dockables(Root).OfType<Pane>().Select(pane => (pane, pane.Owner is IToolDock { Alignment: Alignment.Top }));
+
     /// <summary>Shows a pane (in its home dock when it is not in the layout) and selects its tab.</summary>
     public void Show(Pane pane, string home = RightId)
     {

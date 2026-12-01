@@ -96,6 +96,21 @@ Each platform head only starts the app and supplies the three things only it can
 - **The icon** is the classic Zuggsoft Z on its gold tile on both platforms, drawn by the desktop's icon tool
   (`IconRender --ios`).
 
+### Phones
+
+On a phone (a screen whose shorter side is under 600 points) a session is laid out differently from a tablet:
+
+- **Swipe pages instead of docked panes.** The output and command line are the first page; the status window, the
+  capture windows (cap, gains, clan…), the package editor and Prefs are pages after it. Swipe left and right, or tap a
+  page's name in the row of tabs above. A tab gets a dot when its window has new text.
+- **Pinned panes.** Panes the layout docks along the top (the Vitals bar) stay above the pages, always in view.
+- **Its own layout file.** The phone saves `layout.phone.json` (and `layouts/default.phone.json`), so it never changes
+  the tablet's `layout.ipad.json`. Both start from the desktop's `layout.json` when they have none.
+- **A shorter toolbar** (Sessions, Settings, Prefs, Windows, Connect, More) and status bar.
+
+The same layout model drives both, so the Windows menu, saved layouts and new windows behave the same. To try the
+phone layout on the Mac: `AZMUD_PHONE=1 dotnet run --project src/AzMud.Mobile.Desktop`.
+
 ## Problems found on the way
 
 | Problem | Cause | Fix |

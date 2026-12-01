@@ -44,7 +44,12 @@ public sealed class MobileApp : Application
                 single.MainView = main;
                 break;
             case IClassicDesktopStyleApplicationLifetime desktop:
-                desktop.MainWindow = new Window { Title = "azMUD (iPad preview)", Width = 820, Height = 900, Content = main };
+                var phone = Environment.GetEnvironmentVariable("AZMUD_PHONE") == "1";
+                desktop.MainWindow = new Window
+                {
+                    Title = phone ? "azMUD (phone preview)" : "azMUD (iPad preview)",
+                    Width = phone ? 400 : 820, Height = phone ? 860 : 900, Content = main,
+                };
                 break;
         }
         base.OnFrameworkInitializationCompleted();

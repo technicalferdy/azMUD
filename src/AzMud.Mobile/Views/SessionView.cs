@@ -447,7 +447,9 @@ internal sealed class SessionView : UserControl
         {
             var file = client.LogPath;
             client.StopLog();
-            Note($"Log stopped: {System.IO.Path.GetFileName(file)} (Files › On My iPad › azMUD › sessions › {MobileProfileStore.SafeName(Session.Profile.Name)} › logs).");
+            Note(OperatingSystem.IsAndroid()
+                ? $"Log stopped: {System.IO.Path.GetFileName(file)} (More › Save Log As… copies it where you can open it)."
+                : $"Log stopped: {System.IO.Path.GetFileName(file)} (Files › On My iPad › azMUD › sessions › {MobileProfileStore.SafeName(Session.Profile.Name)} › logs).");
         }
         else if (client.StartLog() is { } file) Note($"Logging to {System.IO.Path.GetFileName(file)}.");
     }

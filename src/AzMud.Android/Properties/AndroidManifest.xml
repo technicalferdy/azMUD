@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
+  <!-- MUD connections. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Tell notifications (Android 13 and later ask the user). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!--
+    Keep Connection Alive: a foreground service, with its notification, keeps the app and its connections running while
+    another app is in front (Android's own way; the Play Store asks what the special use is: a MUD's live connection).
+  -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <application android:label="azMUD" android:icon="@drawable/icon" android:allowBackup="true" />
+</manifest>

@@ -29,6 +29,7 @@ app) and to `~/.azMUD-mobile-preview` elsewhere.
 |---------|------|
 | `src/AzMud.Mobile` | The UI and the session setup (net10.0, runs anywhere) |
 | `src/AzMud.iOS` | The iOS app: a thin head (net10.0-ios). Not in `AzMud.slnx`, which CI builds on Windows and Linux |
+| `src/AzMud.Android` | The Android app (tablets first): a thin head (net10.0-android). Not in `AzMud.slnx` yet |
 | `src/AzMud.Mobile.Desktop` | The same UI in an iPad-sized window on the Mac, without Xcode or the iOS workload |
 
 ## Running
@@ -48,6 +49,21 @@ The iOS build needs:
 To pick a simulator: `xcrun simctl list devices available`, then
 `dotnet run --project src/AzMud.iOS -p:_DeviceName=:v2:udid=<UDID>`. (`dotnet build -t:Run` alone no longer
 builds first in .NET 10's iOS SDK; `dotnet build src/AzMud.iOS "-t:Build;Run"` does both.)
+
+## Android
+
+```sh
+dotnet run --project src/AzMud.Android                 # a connected tablet (USB debugging on) or a running emulator
+```
+
+Needs the Android workload (`sudo dotnet workload install android`) and the Android SDK and a JDK (Android Studio
+installs both; set `ANDROID_HOME` if dotnet cannot find the SDK). What differs from iOS:
+
+- Keep Connection Alive is a foreground service with its own notification, Android's own way (no silent audio).
+- Tells are Android notifications; the bell plays the notification sound. Android 13 and later ask for permission.
+- Data is in the app's own storage, which file managers cannot see: logs and settings go out through Save Log As… and
+  Export.
+- Lua works in the emulator too (KeraLua ships Android libraries for every architecture).
 
 ## Not yet
 

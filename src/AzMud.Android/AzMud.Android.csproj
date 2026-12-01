@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Android app (tablets first): a thin head over AzMud.Mobile, like src/AzMud.iOS. Needs the Android workload
+    (dotnet workload install android) and the Android SDK and a JDK (Android Studio installs both). Not in AzMud.slnx
+    yet; CI could build it, since Android builds on Windows, Linux and macOS.
+    Run on a connected tablet or an emulator: dotnet run (project src/AzMud.Android). See src/AzMud.Mobile/README.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <!-- AzMud.Droid, not AzMud.Android: a namespace ending in Android would hide the Android.* namespaces in this code. -->
+    <RootNamespace>AzMud.Droid</RootNamespace>
+    <ApplicationTitle>azMUD</ApplicationTitle>
+    <ApplicationId>com.azmud.android</ApplicationId>
+    <!-- Plain numbers (MinVer's development versions are not valid here). -->
+    <ApplicationDisplayVersion>0.2</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" Version="12.1.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AzMud.Mobile\AzMud.Mobile.csproj" />
+  </ItemGroup>
+</Project>

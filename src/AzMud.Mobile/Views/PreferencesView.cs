@@ -136,7 +136,9 @@ internal sealed class PreferencesView : UserControl
                     Row("Format", _logFormat),
                     _logTimestamps,
                     _logOnConnect,
-                    Note("More › Start Log and Stop Log. Logs are kept in Files › On My iPad › azMUD › sessions › (session) › logs; More › Save Log As… puts a copy anywhere else (iCloud Drive, AirDrop…)."),
+                    Note(OperatingSystem.IsAndroid()
+                        ? "More › Start Log and Stop Log. Logs are kept in the app's own storage; More › Save Log As… puts a copy where you choose (Downloads, Drive…)."
+                        : "More › Start Log and Stop Log. Logs are kept in Files › On My iPad › azMUD › sessions › (session) › logs; More › Save Log As… puts a copy anywhere else (iCloud Drive, AirDrop…)."),
                     Section("Bell and notifications"),
                     _playBell,
                     _notify,

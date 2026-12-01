@@ -104,6 +104,8 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
 - **Output**: the game, movement buttons and command line, under the panes the layout pins along the top (the Vitals
   bar) and the gauges. The shield button in the header opens and closes the affects (the status window, #STWIN) as a
   panel floating over the top of the output, so the game text never moves; it stays as it was left.
+  The compass button left of the command line pops up a movement pad over the output (the eight directions round
+  look, with up, down and scan), so every direction is in reach without scrolling; it stays open while you walk.
 - **Chat**: every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
   window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
   what is new, and the tab shows the total. Press and hold a filter to hide that window from Chat; press and hold

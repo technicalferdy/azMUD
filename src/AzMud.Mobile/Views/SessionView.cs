@@ -61,6 +61,7 @@ internal sealed class SessionView : UserControl
     private readonly Border _toolbar;
     private readonly Button _toolbarPill;
     private const string ToolbarOption = "ipad.toolbar";
+    private const string AffectsOption = "phone.affects";
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
@@ -265,7 +266,13 @@ internal sealed class SessionView : UserControl
             // Chat lists every window the scripts capture to from the start, not only those that have had text yet.
             foreach (var name in CaptureTargets(Session.Profile)) EnsureWindow(name);
             _allChat = new OutputView(_linkCommand);
-            _shell = new PhoneShell(_dock, _gaugesPane, headerBar, mainColumn, _allChat, PhoneMenu());
+            _shell = new PhoneShell(_dock, _gaugesPane, headerBar, mainColumn, _allChat, PhoneMenu(),
+                Session.Profile.Options.GetValueOrDefault(AffectsOption) == "shown", shown =>
+                {
+                    Session.Profile.Options[AffectsOption] = shown ? "shown" : "hidden";
+                    _saveTimer.Stop();
+                    _saveTimer.Start();
+                });
             if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
             Content = new Panel { Children = { _shell, _overlay } };
         }

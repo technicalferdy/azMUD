@@ -99,11 +99,11 @@ Each platform head only starts the app and supplies the three things only it can
 ### Phones
 
 On a phone (a screen whose shorter side is under 600 points) a session is laid out differently from a tablet: a header
-(connection, session name, log indicator), one page at a time, and a tab bar along the bottom:
+(connection, session name, log indicator), one page at a time, and a tab bar along the bottom (Output, Chat, Scripts, More):
 
 - **Output**: the game, movement buttons and command line, under the panes the layout pins along the top (the Vitals
-  bar) and the gauges.
-- **Affects**: the status window (#STWIN).
+  bar) and the gauges. The shield button in the header opens and closes the affects (the status window, #STWIN) above
+  the output; it stays as it was left.
 - **Chat**: every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
   window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
   what is new, and the tab shows the total.

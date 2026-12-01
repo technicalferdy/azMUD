@@ -10,15 +10,15 @@ using Button = Avalonia.Controls.Button;
 namespace AzMud.Mobile.Views;
 
 /// <summary>
-/// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Affects, Chat, Scripts,
-/// More). Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
-/// gauges). Affects is the status window. Scripts is the package editor. More opens the session's menu. Chat holds every
+/// A session on a phone: a header, one page at a time, and a tab bar along the bottom (Output, Chat, Scripts, More).
+/// Output is the game with the command line, under the panes the layout pins along the top (the Vitals bar, the
+/// gauges); the shield button in the header opens and closes the affects (the status window) above it. Scripts is the package editor. More opens the session's menu. Chat holds every
 /// captured window (#CAPTURE, #WINDOW): All, which interleaves them with each line tagged by its window, and a filter
 /// for each window, each with a count of what is new; the tab shows the total.
 /// </summary>
 internal sealed class PhoneShell : UserControl
 {
-    public enum Tab { Output, Affects, Scripts, Chat }
+    public enum Tab { Output, Scripts, Chat }
 
     private static readonly IBrush Accent = new SolidColorBrush(Color.FromRgb(0x7F, 0xB3, 0xE6));
     private static readonly IBrush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA2));
@@ -36,8 +36,11 @@ internal sealed class PhoneShell : UserControl
     private readonly List<object> _pinnedKeys = [];
     private readonly Dictionary<object, PaneHost> _hosts = new(ReferenceEqualityComparer.Instance);
     private readonly Decorator _affectsSlot = new(), _scriptsSlot = new(), _extraSlot = new();
-    private readonly Control _outputPage, _affectsPage, _scriptsPage, _chatPage, _extraPage;
+    private readonly Control _outputPage, _scriptsPage, _chatPage, _extraPage;
     private readonly TextBlock _affectsHint;
+    private readonly Border _affectsPanel;
+    private readonly Button _affectsButton;
+    private readonly Action<bool> _rememberAffects;
     private readonly Dictionary<Tab, (Button Button, TextBlock Badge)> _tabs = new();
     private Tab? _tab = Tab.Output;
 
@@ -55,19 +58,32 @@ internal sealed class PhoneShell : UserControl
     /// <param name="outputColumn">The output with the movement buttons and the command line.</param>
     /// <param name="allChat">The view Chat › All shows (its font follows the preferences like the others).</param>
     /// <param name="more">The session menu the More tab opens.</param>
-    public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more)
+    /// <param name="affectsShown">Whether the affects start open (as they were left).</param>
+    /// <param name="rememberAffects">Called with the new state when the shield button opens or closes them.</param>
+    public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more,
+        bool affectsShown, Action<bool> rememberAffects)
     {
         _dock = dock;
         _gauges = gauges;
         _allChat = allChat;
+        _rememberAffects = rememberAffects;
 
+        // The affects: a panel along the top of the output, opened and closed by the shield button in the header.
+        _affectsHint = Hint("No affects yet. They appear here when your scripts fill the status window (#STWIN).");
+        _affectsHint.Margin = new Thickness(16, 10);
+        _affectsPanel = new Border
+        {
+            Child = new Panel { Children = { _affectsSlot, _affectsHint } },
+            MaxHeight = 240, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Black,
+            IsVisible = affectsShown,
+        };
         var output = new DockPanel();
         DockPanel.SetDock(_pinned, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(_affectsPanel, Avalonia.Controls.Dock.Top);
         output.Children.Add(_pinned);
+        output.Children.Add(_affectsPanel);
         output.Children.Add(new PaneHost(outputColumn));
         _outputPage = output;
-        _affectsHint = Hint("No affects yet. They appear here when your scripts fill the status window (#STWIN).");
-        _affectsPage = new Panel { Children = { _affectsSlot, _affectsHint } };
         _scriptsPage = _scriptsSlot;
         _extraPage = _extraSlot;
 
@@ -83,21 +99,20 @@ internal sealed class PhoneShell : UserControl
         chat.Children.Add(new Panel { Children = { _chatSlot, _chatEmpty } });
         _chatPage = chat;
 
-        foreach (var page in new[] { _outputPage, _affectsPage, _scriptsPage, _chatPage, _extraPage })
+        foreach (var page in new[] { _outputPage, _scriptsPage, _chatPage, _extraPage })
         {
             page.IsVisible = false;
             _pages.Children.Add(page);
         }
 
-        // The tab bar: Output, Affects, Chat, Scripts, More.
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*"), Background = BarBrush, Margin = new Thickness(0) };
+        // The tab bar: Output, Chat, Scripts, More.
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), Background = BarBrush, Margin = new Thickness(0) };
         AddTab(bar, 0, Tab.Output, Icons.Output, "Output");
-        AddTab(bar, 1, Tab.Affects, Icons.Affects, "Affects");
-        AddTab(bar, 2, Tab.Chat, Icons.Chat, "Chat");
-        AddTab(bar, 3, Tab.Scripts, Icons.Settings, "Scripts");
+        AddTab(bar, 1, Tab.Chat, Icons.Chat, "Chat");
+        AddTab(bar, 2, Tab.Scripts, Icons.Settings, "Scripts");
         var moreButton = TabButton(Icons.More, "More", out _);
         moreButton.Flyout = more;
-        Grid.SetColumn(moreButton, 4);
+        Grid.SetColumn(moreButton, 3);
         bar.Children.Add(moreButton);
         var barBorder = new Border
         {
@@ -105,10 +120,27 @@ internal sealed class PhoneShell : UserControl
             Padding = new Thickness(4, 4, 4, 6),
         };
 
+        // The header, with the shield button that shows or hides the affects on the right.
+        _affectsButton = new Button
+        {
+            Content = new PathIcon { Data = Icons.Affects, Width = 20, Height = 20 },
+            Width = 44, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(22),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 8, 0),
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_affectsButton, "Show or hide affects");
+        ToolTip.SetTip(_affectsButton, "Affects");
+        _affectsButton.Click += (_, _) => ToggleAffects();
+        var top = new DockPanel();
+        DockPanel.SetDock(_affectsButton, Avalonia.Controls.Dock.Right);
+        top.Children.Add(_affectsButton);
+        top.Children.Add(header);
+        UpdateAffectsButton();
+
         var root = new DockPanel();
-        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(top, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(barBorder, Avalonia.Controls.Dock.Bottom);
-        root.Children.Add(header);
+        root.Children.Add(top);
         root.Children.Add(barBorder);
         root.Children.Add(_pages);
         Content = root;
@@ -122,7 +154,22 @@ internal sealed class PhoneShell : UserControl
 
     // ------------------------------------------------------------------ pages
 
-    /// <summary>The status window's view, once the session has one: the Affects tab.</summary>
+    /// <summary>The header's shield button: opens or closes the affects above the output (and goes to the output).</summary>
+    public void ToggleAffects()
+    {
+        _affectsPanel.IsVisible = !_affectsPanel.IsVisible;
+        if (_affectsPanel.IsVisible && _tab != Tab.Output) Select(Tab.Output);
+        UpdateAffectsButton();
+        _rememberAffects(_affectsPanel.IsVisible);
+    }
+
+    private void UpdateAffectsButton()
+    {
+        _affectsButton.Background = _affectsPanel.IsVisible ? ChipOn : Brushes.Transparent;
+        _affectsButton.Foreground = _affectsPanel.IsVisible ? Brushes.White : Muted;
+    }
+
+    /// <summary>The status window's view, once the session has one: shown in the affects panel.</summary>
     public void SetAffects(Control view)
     {
         SetSlot(_affectsSlot, view);
@@ -141,7 +188,6 @@ internal sealed class PhoneShell : UserControl
 
     public void Select(Tab tab) => Show(tab switch
     {
-        Tab.Affects => _affectsPage,
         Tab.Scripts => _scriptsPage,
         Tab.Chat => _chatPage,
         _ => _outputPage,

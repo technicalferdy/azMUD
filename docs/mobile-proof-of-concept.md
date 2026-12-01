@@ -134,6 +134,8 @@ Checked in the Mac preview:
 Reported and fixed, but the fix not yet seen working:
 - Output that stopped following.
 - A tell's beep being silent.
+- The iPad Release build being killed while scrolling the output. The Release build itself (trimmed and fully
+  AOT-compiled) built and ran; only the scrolling ended it.
 
 Not yet checked on Android: everything beyond starting up (a MUD session, panes, the editor, import, Lua, keep-alive,
 notifications), and a real Android tablet.
@@ -143,8 +145,6 @@ Not yet checked on the iPad (written since the last build that was tried):
 - Keep-alive and tell notifications in the background.
 - Logs, split scrollback, keeping the last command, Remove All Packages, and layout files.
 - Import and export on the iPad, Prefs, the class tree, and Paths, Macros and Buttons in the editor.
-- A **Release** build: trimmed and fully AOT-compiled, it can behave differently from Debug. The first attempt stopped
-  at a compile error, which is fixed.
 - iPhone and Android phone layouts.
 
 ## Not done yet

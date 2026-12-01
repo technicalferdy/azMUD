@@ -42,6 +42,8 @@ internal sealed class SessionView : UserControl
     private readonly OutputView _output;
     private readonly TextBox _input;
     private readonly Control _quickRow;
+    private readonly Border? _movePad;
+    private readonly Button? _movePadButton;
     private readonly Grid _gauges = new() { Margin = new Thickness(12, 8), ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
     private readonly Dictionary<string, (ProgressBar Bar, TextBlock Caption, TextBlock Percent)> _gaugeViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
@@ -157,6 +159,27 @@ internal sealed class SessionView : UserControl
         var inputRow = new DockPanel { Margin = new Thickness(8, 6, 8, 6) };
         DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
         inputRow.Children.Add(sendButton);
+
+        // On a phone the movement buttons are a pad that pops up over the output from a compass button beside the
+        // command line, so every direction is in reach without scrolling and the pad takes no room when closed.
+        Control outputArea = _output;
+        if (_phone)
+        {
+            _movePad = MovementPad();
+            _movePadButton = new Button
+            {
+                Content = new PathIcon { Data = Icons.Compass, Width = 22, Height = 22 },
+                Width = 44, Height = 44, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 0), CornerRadius = new CornerRadius(10),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            Avalonia.Automation.AutomationProperties.SetName(_movePadButton, "Movement pad");
+            _movePadButton.Click += (_, _) => SetMovePadOpen(!_movePad!.IsVisible);
+            DockPanel.SetDock(_movePadButton, Avalonia.Controls.Dock.Left);
+            inputRow.Children.Add(_movePadButton);
+            outputArea = new Panel { Children = { _output, _movePad } };
+            _quickRow.IsVisible = false;
+            SetMovePadOpen(false);
+        }
         inputRow.Children.Add(_input);
 
         // ---- the output pane: output, movement buttons, command line
@@ -165,7 +188,7 @@ internal sealed class SessionView : UserControl
         DockPanel.SetDock(_quickRow, Avalonia.Controls.Dock.Bottom);
         mainColumn.Children.Add(inputRow);
         mainColumn.Children.Add(_quickRow);
-        mainColumn.Children.Add(_output);
+        mainColumn.Children.Add(outputArea);
 
         // ---- the dock layout: the output in the centre, the panes around it
         _dock = new SessionDock(new OutputPane(mainColumn)) { Resolve = MakePane };
@@ -505,7 +528,7 @@ internal sealed class SessionView : UserControl
     private MenuFlyout PhoneMenu()
     {
         var flyout = (MenuFlyout)((Button)MoreButton()).Flyout!;
-        foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string == "Hide Toolbar").ToList())
+        foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string is "Hide Toolbar" or "Movement Buttons").ToList())
             flyout.Items.Remove(hide);
         var connect = Command("Connect", ToggleConnection);
         var keepAlive = new MenuItem { Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox };
@@ -1043,6 +1066,62 @@ internal sealed class SessionView : UserControl
     }
 
     private void ToggleQuickRow() => _quickRow.IsVisible = !_quickRow.IsVisible;
+
+    /// <summary>
+    /// The phone's movement pad: the eight directions round look, with up, down and scan beside them, floating over the
+    /// bottom left of the output. It stays open while you walk; the compass button closes it.
+    /// </summary>
+    private Border MovementPad()
+    {
+        (string Label, string Command, bool Main)[] keys =
+        [
+            ("nw", "nw", false), ("n", "n", true), ("ne", "ne", false), ("up", "u", true),
+            ("w", "w", true), ("look", "look", false), ("e", "e", true), ("down", "d", true),
+            ("sw", "sw", false), ("s", "s", true), ("se", "se", false), ("scan", "scan", false),
+        ];
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var (label, command, main) = keys[i];
+            var key = new Button
+            {
+                Content = label, Height = 48, Margin = new Thickness(3), CornerRadius = new CornerRadius(9),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center, FontSize = label.Length > 2 ? 13 : 15,
+                Background = new SolidColorBrush(main ? Color.FromRgb(0x1E, 0x2A, 0x38) : Color.FromRgb(0x1A, 0x1A, 0x1E)),
+                Foreground = label == "look" ? (IBrush)new SolidColorBrush(Color.FromRgb(0x7F, 0xB3, 0xE6)) : Brushes.White,
+            };
+            key.Click += (_, _) => Send(command, remember: false);
+            Grid.SetColumn(key, i % 4);
+            Grid.SetRow(key, i / 4);
+            grid.Children.Add(key);
+        }
+        return new Border
+        {
+            Child = grid, Width = 260, Padding = new Thickness(7), Margin = new Thickness(10, 0, 0, 8),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ZIndex = 5,
+            CornerRadius = new CornerRadius(16),
+            Background = new SolidColorBrush(Color.FromArgb(0xF7, 0x15, 0x15, 0x18)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x42)), BorderThickness = new Thickness(1),
+            BoxShadow = BoxShadows.Parse("0 10 30 0 #B0000000"),
+        };
+    }
+
+    private void SetMovePadOpen(bool open)
+    {
+        if (_movePad is null || _movePadButton is null) return;
+        _movePad.IsVisible = open;
+        if (open)
+        {
+            _movePadButton.Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5));
+            _movePadButton.Foreground = Brushes.White;
+        }
+        else
+        {
+            _movePadButton.ClearValue(BackgroundProperty);
+            _movePadButton.ClearValue(ForegroundProperty);
+        }
+    }
 
     private void ChangeTextSize(int delta)
     {

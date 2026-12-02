@@ -39,7 +39,7 @@ internal sealed class OutputView : UserControl
 
     public const double DefaultTextSize = 14;
 
-    private static readonly IBrush DefaultForeground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0));
+    private static readonly IBrush DefaultForeground = AppTheme.OutputText;
 
     private readonly LineList _lines = [];
     private readonly List<StyledLine> _pending = [];
@@ -62,13 +62,13 @@ internal sealed class OutputView : UserControl
     {
         _linkCommand = linkCommand;
         _items = NewItems(new Thickness(8, 4));
-        _scroll = new ScrollViewer { Content = _items, Background = Brushes.Black };
+        _scroll = new ScrollViewer { Content = _items, Background = AppTheme.OutputBackground };
         _liveItems = NewItems(new Thickness(8, 2, 8, 4));
-        _live = new ScrollViewer { Content = _liveItems, Background = Brushes.Black, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        _live = new ScrollViewer { Content = _liveItems, Background = AppTheme.OutputBackground, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
         _liveFrame = new Border
         {
             Child = _live,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5)),
+            BorderBrush = AppTheme.Accent,
             BorderThickness = new Thickness(0, 2, 0, 0),
             IsVisible = false,
         };

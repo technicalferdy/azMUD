@@ -126,7 +126,7 @@ internal sealed class SessionView : UserControl
         var toolbarBorder = _toolbar = new Border
         {
             Child = toolbarRow,
-            Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x29)),
+            Background = AppTheme.Bar,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(0, 0, 0, 1),
         };
@@ -148,7 +148,7 @@ internal sealed class SessionView : UserControl
         _input = new TextBox
         {
             PlaceholderText = "Type a command — Return to send", FontFamily = OutputView.Mono, FontSize = 16,
-            Background = Brushes.Black,
+            Background = AppTheme.OutputBackground,
         };
         TextInputOptions.SetAutoCapitalization(_input, false);
         TextInputOptions.SetShowSuggestions(_input, false);
@@ -214,7 +214,7 @@ internal sealed class SessionView : UserControl
         _logIndicator = new TextBlock
         {
             Text = "● LOG", FontSize = 11, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C)), Margin = new Thickness(12, 0, 0, 0), IsVisible = false,
+            Foreground = AppTheme.Badge, Margin = new Thickness(12, 0, 0, 0), IsVisible = false,
         };
         var connection = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _connectionDot, _connection } };
         var items = new Border { Child = _statusItemsPanel, ClipToBounds = true, Margin = new Thickness(0, 0, 0, 0) };
@@ -240,7 +240,7 @@ internal sealed class SessionView : UserControl
         var statusBar = new Border
         {
             Child = statusRow,
-            Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x29)),
+            Background = AppTheme.Bar,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
@@ -257,7 +257,7 @@ internal sealed class SessionView : UserControl
             Width = 56, Height = 22, Padding = new Thickness(0), CornerRadius = new CornerRadius(11),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x3A, 0x3A, 0x40)),
+            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x3A, 0x2C, 0x1E)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
             Opacity = 0.75,
             ZIndex = 10,
@@ -276,7 +276,7 @@ internal sealed class SessionView : UserControl
             var title = new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Children = { new TextBlock { Text = Session.Profile.Name, FontSize = 16, FontWeight = FontWeight.SemiBold }, connection },
+                Children = { new TextBlock { Text = Session.Profile.Name, FontSize = 16, Classes = { "title" } }, connection },
             };
             var header = new DockPanel { Margin = new Thickness(14, 8, 14, 6) };
             DockPanel.SetDock(_logIndicator, Avalonia.Controls.Dock.Right);
@@ -285,7 +285,7 @@ internal sealed class SessionView : UserControl
             var headerBar = new Border
             {
                 Child = header,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x26)), BorderThickness = new Thickness(0, 0, 0, 1),
+                BorderBrush = AppTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Background = AppTheme.Bar,
             };
             // Chat lists every window the scripts capture to from the start, not only those that have had text yet.
             foreach (var name in CaptureTargets(Session.Profile)) EnsureWindow(name);
@@ -768,7 +768,7 @@ internal sealed class SessionView : UserControl
     {
         if (item.Id == PaneIds.StatusWindow)
         {
-            _statusWindowPane ??= new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = Brushes.Black });
+            _statusWindowPane ??= new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = AppTheme.OutputBackground });
             return _statusWindowPane;
         }
         if (!item.Id.StartsWith(PaneIds.WindowPrefix, StringComparison.Ordinal)) return null;
@@ -967,11 +967,11 @@ internal sealed class SessionView : UserControl
     /// <summary>A yes-or-no question over the session; <paramref name="yes"/> runs only on the confirming button.</summary>
     private void Confirm(string title, string message, string confirm, Action yes)
     {
-        var ok = new Button { Content = confirm, Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
+        var ok = new Button { Content = confirm, Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Danger };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
         var panel = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            Background = AppTheme.Panel,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
@@ -1010,7 +1010,7 @@ internal sealed class SessionView : UserControl
         var cancel = new Button { Content = "Cancel", IsCancel = true };
         var panel = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            Background = AppTheme.Panel,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
@@ -1090,8 +1090,9 @@ internal sealed class SessionView : UserControl
                 Content = label, Height = 48, Margin = new Thickness(3), CornerRadius = new CornerRadius(9),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center, FontSize = label.Length > 2 ? 13 : 15,
-                Background = new SolidColorBrush(main ? Color.FromRgb(0x1E, 0x2A, 0x38) : Color.FromRgb(0x1A, 0x1A, 0x1E)),
-                Foreground = label == "look" ? (IBrush)new SolidColorBrush(Color.FromRgb(0x7F, 0xB3, 0xE6)) : Brushes.White,
+                Background = main ? AppTheme.KeyMain : AppTheme.Key,
+                Foreground = label == "look" ? AppTheme.AccentText : AppTheme.Text,
+                BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             };
             key.Click += (_, _) => Send(command, remember: false);
             Grid.SetColumn(key, i % 4);
@@ -1103,8 +1104,8 @@ internal sealed class SessionView : UserControl
             Child = grid, Width = 260, Padding = new Thickness(7), Margin = new Thickness(10, 0, 0, 8),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ZIndex = 5,
             CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Color.FromArgb(0xF7, 0x15, 0x15, 0x18)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x42)), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.FromArgb(0xF7, 0x1F, 0x18, 0x12)),
+            BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             BoxShadow = BoxShadows.Parse("0 10 30 0 #B0000000"),
         };
     }
@@ -1115,8 +1116,8 @@ internal sealed class SessionView : UserControl
         _movePad.IsVisible = open;
         if (open)
         {
-            _movePadButton.Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5));
-            _movePadButton.Foreground = Brushes.White;
+            _movePadButton.Background = AppTheme.Accent;
+            _movePadButton.Foreground = AppTheme.OnAccent;
         }
         else
         {
@@ -1263,7 +1264,7 @@ internal sealed class SessionView : UserControl
         foreach (var line in DisplayText.ToLines(text)) _statusWindowLines.Children.Add(Styled(line, wrap: true));
         if (_statusWindowPane is null)
         {
-            _statusWindowPane = new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = Brushes.Black });
+            _statusWindowPane = new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = AppTheme.OutputBackground });
             _dock.Register(_statusWindowPane);
         }
         _shell?.SetAffects(_statusWindowPane.View);
@@ -1276,7 +1277,7 @@ internal sealed class SessionView : UserControl
         Line = line,
         LinkCommand = _linkCommand,
         FontFamily = MobileFonts.Family(_prefs.FontName),
-        Foreground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0)),
+        Foreground = AppTheme.OutputText,
         VerticalAlignment = VerticalAlignment.Center,
         TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
         MinHeight = wrap ? 16 : 0,

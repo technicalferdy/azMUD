@@ -37,7 +37,7 @@ internal sealed class SessionListView : UserControl
             Margin = new Thickness(20),
             Spacing = 10,
             MaxWidth = 640,
-            Children = { new TextBlock { Text = "azMUD", FontSize = 32, FontWeight = FontWeight.Bold }, _openHeader, _openList, Header("Sessions"), _savedList },
+            Children = { new TextBlock { Text = "azMUD", FontSize = 32, Classes = { "title" } }, _openHeader, _openList, Header("Sessions"), _savedList },
         };
         // With the preset as the only session there is nothing to add, so no New Session form.
         if (!PresetSession.Only)
@@ -102,11 +102,11 @@ internal sealed class SessionListView : UserControl
     private void ConfirmDelete(Profile profile)
     {
         var preset = ReferenceEquals(profile, _main.Preset);
-        var remove = new Button { Content = preset ? "Reset" : "Delete", Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(0xB3, 0x26, 0x1E)) };
+        var remove = new Button { Content = preset ? "Reset" : "Delete", Margin = new Thickness(0, 0, 8, 0), Background = AppTheme.Danger };
         var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
         var panel = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x32)),
+            Background = AppTheme.Panel,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),

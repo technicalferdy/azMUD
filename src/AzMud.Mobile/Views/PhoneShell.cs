@@ -22,14 +22,14 @@ internal sealed class PhoneShell : UserControl
 {
     public enum Tab { Output, Scripts, Chat }
 
-    private static readonly IBrush Accent = new SolidColorBrush(Color.FromRgb(0x7F, 0xB3, 0xE6));
-    private static readonly IBrush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA2));
-    private static readonly IBrush ChipOn = new SolidColorBrush(Color.FromRgb(0x3A, 0x6E, 0xA5));
-    private static readonly IBrush ChipBorder = new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x33));
-    private static readonly IBrush BadgeBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C));
-    private static readonly IBrush BarBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x17));
-    private static readonly IBrush LineBrush = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x26));
-    private static readonly TextStyle TagStyle = new(new RgbColor(0x9A, 0x9A, 0xA2), RgbColor.Default);
+    private static readonly IBrush Accent = AppTheme.AccentText;
+    private static readonly IBrush Muted = AppTheme.Muted;
+    private static readonly IBrush ChipOn = AppTheme.Accent;
+    private static readonly IBrush ChipBorder = AppTheme.Border;
+    private static readonly IBrush BadgeBrush = AppTheme.Badge;
+    private static readonly IBrush BarBrush = AppTheme.Bar;
+    private static readonly IBrush LineBrush = AppTheme.Line;
+    private static readonly TextStyle TagStyle = new(new RgbColor(0xA8, 0x95, 0x7A), RgbColor.Default);
 
     private readonly SessionDock _dock;
     private readonly GaugesPane _gauges;
@@ -89,8 +89,8 @@ internal sealed class PhoneShell : UserControl
         {
             Child = new Panel { Children = { _affectsSlot, _affectsHint } },
             MaxHeight = 240, VerticalAlignment = VerticalAlignment.Top, ZIndex = 5,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0, 0, 0, 1),
-            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0B, 0x0D)),
+            BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x1F, 0x18, 0x12)),
             BoxShadow = BoxShadows.Parse("0 8 20 0 #B0000000"),
             IsVisible = affectsShown,
         };
@@ -146,7 +146,7 @@ internal sealed class PhoneShell : UserControl
         Avalonia.Automation.AutomationProperties.SetName(_affectsButton, "Show or hide affects");
         ToolTip.SetTip(_affectsButton, "Affects");
         _affectsButton.Click += (_, _) => ToggleAffects();
-        var top = new DockPanel();
+        var top = new DockPanel { Background = BarBrush };
         DockPanel.SetDock(_affectsButton, Avalonia.Controls.Dock.Right);
         top.Children.Add(_affectsButton);
         top.Children.Add(header);
@@ -189,7 +189,7 @@ internal sealed class PhoneShell : UserControl
     private void UpdateAffectsButton()
     {
         _affectsButton.Background = _affectsPanel.IsVisible ? ChipOn : Brushes.Transparent;
-        _affectsButton.Foreground = _affectsPanel.IsVisible ? Brushes.White : Muted;
+        _affectsButton.Foreground = _affectsPanel.IsVisible ? AppTheme.OnAccent : Muted;
     }
 
     /// <summary>The status window's view, once the session has one: shown in the affects panel.</summary>
@@ -284,7 +284,7 @@ internal sealed class PhoneShell : UserControl
     public void ChatLine(WindowPane pane, StyledLine line)
     {
         if (_everPinned.Contains(pane) || _hidden.Contains(pane.WindowName)) return;
-        var tagged = new StyledLine($"[{pane.WindowName}] ", TagStyle) { IsLocal = line.IsLocal };
+        var tagged = new StyledLine($"[{ChatLabel(pane.WindowName)}] ", TagStyle) { IsLocal = line.IsLocal };
         for (var i = 0; i < line.SpanCount; i++)
         {
             var span = line.SpanAt(i);
@@ -317,7 +317,7 @@ internal sealed class PhoneShell : UserControl
         var restore = new MenuFlyout();
         foreach (var name in _hidden.Order(StringComparer.OrdinalIgnoreCase))
         {
-            var item = new MenuItem { Header = $"Show {name} in Chat" };
+            var item = new MenuItem { Header = $"Show {ChatLabel(name)} in Chat" };
             item.Click += (_, _) => SetHidden(name, false);
             restore.Items.Add(item);
         }
@@ -328,10 +328,18 @@ internal sealed class PhoneShell : UserControl
             var target = pane;
             var hide = new MenuItem { Header = "Hide from Chat" };
             hide.Click += (_, _) => SetHidden(target.WindowName, true);
-            _chips.Children.Add(Chip(pane.WindowName, ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target),
+            _chips.Children.Add(Chip(ChatLabel(pane.WindowName), ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target),
                 new MenuFlyout { Items = { hide } }));
         }
     }
+
+    /// <summary>
+    /// A window's name as Chat shows it: <c>cap</c> (where the scripts capture tells) is "Tells"; the rest start with a
+    /// capital (gains → Gains; OCLAN and OOC stay as they are). Only the label: the window keeps its name.
+    /// </summary>
+    private static string ChatLabel(string window) =>
+        string.Equals(window, "cap", StringComparison.OrdinalIgnoreCase) ? "Tells"
+        : window.Length == 0 ? window : char.ToUpperInvariant(window[0]) + window[1..];
 
     private void SetHidden(string name, bool hide)
     {
@@ -352,7 +360,7 @@ internal sealed class PhoneShell : UserControl
             VerticalContentAlignment = VerticalAlignment.Center,
             Background = on ? ChipOn : Brushes.Transparent,
             BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),
-            Foreground = on ? Brushes.White : unread > 0 ? Brushes.White : Muted,
+            Foreground = on ? AppTheme.OnAccent : unread > 0 ? AppTheme.Text : Muted,
         };
         button.Click += (_, _) => pick();
         button.ContextFlyout = menu;

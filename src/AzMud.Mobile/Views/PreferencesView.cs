@@ -57,8 +57,8 @@ internal sealed class PreferencesView : UserControl
         _sample = new TextBlock
         {
             Text = "You are hungry.  (808/808hp) |NESW|  0123456789",
-            Background = Brushes.Black,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xC0, 0xC0, 0xC0)),
+            Background = AppTheme.OutputBackground,
+            Foreground = AppTheme.OutputText,
             Padding = new Thickness(8, 6),
             TextWrapping = TextWrapping.Wrap,
         };
@@ -100,7 +100,7 @@ internal sealed class PreferencesView : UserControl
         TextInputOptions.SetAutoCapitalization(_notifyPatterns, false);
         TextInputOptions.SetShowSuggestions(_notifyPatterns, false);
         _notifyPatterns.TextChanged += (_, _) => Changed();
-        _notifyProblem = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x7A)), TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        _notifyProblem = new TextBlock { FontSize = 12, Foreground = AppTheme.Warning, TextWrapping = TextWrapping.Wrap, IsVisible = false };
 
         // ---- Anti-spam
         _spamLimit = Number(0, 1000, 1);

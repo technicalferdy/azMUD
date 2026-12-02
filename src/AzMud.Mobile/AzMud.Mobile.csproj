@@ -44,6 +44,12 @@
     panel) and the capture windows (Chat). DSLMUD starts with it on a phone; other sessions use it when they have no
     phone layout, desktop layout or saved default of their own.
   -->
+  <!-- The Tavern look's fonts (AppTheme.cs): Cinzel for titles, Source Sans 3 for the interface. SIL Open Font License. -->
+  <ItemGroup Label="Fonts">
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <None Include="Assets\Fonts\OFL-*.txt" />
+  </ItemGroup>
+
   <ItemGroup Label="Built-in layouts">
     <EmbeddedResource Include="Layouts\layout.phone.json" LogicalName="layout/phone.json" />
   </ItemGroup>

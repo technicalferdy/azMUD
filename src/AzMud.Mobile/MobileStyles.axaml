@@ -1,9 +1,41 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="AzMud.Mobile.MobileStyles">
-  <!-- The app's themes: Fluent, and Dock's for the panes (as the desktop app's App.axaml). -->
-  <FluentTheme />
+  <!--
+    The app's themes: Fluent, and Dock's for the panes (as the desktop app's App.axaml), in the "Tavern" look (see
+    AppTheme.cs): dark wood browns, a gold accent, parchment text, and Source Sans 3 for the interface.
+  -->
+  <Styles.Resources>
+    <FontFamily x:Key="ContentControlThemeFontFamily">avares://AzMud.Mobile/Assets/Fonts#Source Sans 3</FontFamily>
+  </Styles.Resources>
+  <FluentTheme>
+    <FluentTheme.Palettes>
+      <ColorPaletteResources x:Key="Dark"
+                             Accent="#A87A2C"
+                             RegionColor="#14100C"
+                             AltHigh="#14100C" AltLow="#14100C" AltMedium="#14100C" AltMediumHigh="#14100C" AltMediumLow="#14100C"
+                             BaseHigh="#EADFCB" BaseMediumHigh="#C9B89C" BaseMedium="#A8957A" BaseMediumLow="#7A6650" BaseLow="#4A3826"
+                             ChromeAltLow="#C9B89C" ChromeBlackHigh="#000000" ChromeBlackLow="#C9B89C" ChromeBlackMedium="#000000"
+                             ChromeBlackMediumLow="#000000" ChromeDisabledHigh="#4A3826" ChromeDisabledLow="#A8957A"
+                             ChromeGray="#8A7660" ChromeHigh="#8A7660" ChromeLow="#1F1812" ChromeMedium="#2C2116"
+                             ChromeMediumLow="#3A2C1E" ChromeWhite="#FFFFFF"
+                             ListLow="#2C2116" ListMedium="#4A3826"
+                             ErrorText="#FF7A7A" />
+    </FluentTheme.Palettes>
+  </FluentTheme>
   <DockFluentTheme />
+
+  <!-- The app's own window: the interface font everywhere (the game text sets its own). -->
+  <Style Selector="TopLevel">
+    <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+  </Style>
+
+  <!-- Headings in the Tavern title face. -->
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontFamily" Value="avares://AzMud.Mobile/Assets/Fonts#Cinzel" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="1" />
+  </Style>
 
   <!--
     Every text box in the app: no autocorrect, word suggestions or automatic capitals. MUD commands, aliases, triggers
@@ -60,25 +92,25 @@
 
   <!--
     Dividers between panes: wide enough for a finger (Dock's default is a 4-pixel line, hard to find and to hit on a
-    touchscreen), a lighter grey than the panes so they show, blue while touched or dragged.
+    touchscreen), a lighter brown than the panes so they show, gold while touched or dragged.
   -->
   <Style Selector="ProportionalStackPanelSplitter">
     <Setter Property="Thickness" Value="14" />
-    <Setter Property="Background" Value="#3A3F4A" />
+    <Setter Property="Background" Value="#4A3826" />
   </Style>
   <Style Selector="ProportionalStackPanelSplitter:pointerover">
-    <Setter Property="Background" Value="#3A6EA5" />
+    <Setter Property="Background" Value="#A87A2C" />
   </Style>
   <Style Selector="ProportionalStackPanelSplitter:pressed">
-    <Setter Property="Background" Value="#3A6EA5" />
+    <Setter Property="Background" Value="#A87A2C" />
   </Style>
 
   <!-- The app's own dividers (the output's split, the package editor's list and editor), the same. -->
   <Style Selector="GridSplitter.touch">
-    <Setter Property="Background" Value="#3A3F4A" />
+    <Setter Property="Background" Value="#4A3826" />
   </Style>
   <Style Selector="GridSplitter.touch:pointerover">
-    <Setter Property="Background" Value="#3A6EA5" />
+    <Setter Property="Background" Value="#A87A2C" />
   </Style>
 
   <!-- Preferences: section headings. -->

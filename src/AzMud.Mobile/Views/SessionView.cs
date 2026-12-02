@@ -48,6 +48,7 @@ internal sealed class SessionView : UserControl
     private readonly Dictionary<string, (ProgressBar Bar, TextBlock Caption, TextBlock Percent)> _gaugeViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Text)> _statusItems = [];
+    private Border? _statusStrip;
     private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
     private StatusWindowPane? _statusWindowPane;
@@ -288,6 +289,7 @@ internal sealed class SessionView : UserControl
             // dock layout still runs behind it (the Windows menu, pinned panes), but its DockControl is never shown.
             statusRow.Children.Remove(connection);
             statusRow.Children.Remove(_logIndicator);
+            statusRow.Children.Remove(items);
             _connection.FontSize = 11;
             _connection.Opacity = 0.6;
             var title = new StackPanel
@@ -299,9 +301,14 @@ internal sealed class SessionView : UserControl
             DockPanel.SetDock(_logIndicator, Avalonia.Controls.Dock.Right);
             header.Children.Add(_logIndicator);
             header.Children.Add(title);
+            // The scripts' status bar (#STATUS, #STW items) as a strip under the name: one item per line, so nothing is cut
+            // off on a narrow screen. It shows only once the scripts have put something in it.
+            _statusItemsPanel.Orientation = Orientation.Vertical;
+            _statusItemsPanel.Spacing = 2;
+            _statusStrip = new Border { Child = items, Margin = new Thickness(14, 0, 14, 6), IsVisible = _statusItems.Count > 0 };
             var headerBar = new Border
             {
-                Child = header,
+                Child = new StackPanel { Children = { header, _statusStrip } },
                 BorderBrush = AppTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1), Background = AppTheme.Bar,
             };
             // Chat lists every window the scripts capture to from the start, not only those that have had text yet.
@@ -1274,6 +1281,7 @@ internal sealed class SessionView : UserControl
         _statusItemsPanel.Children.Clear();
         foreach (var (_, itemText) in _statusItems)
             _statusItemsPanel.Children.Add(Styled(DisplayText.ToLine(OneLine(itemText))));
+        if (_statusStrip is not null) _statusStrip.IsVisible = _statusItems.Count > 0;
     }
 
     private void SetStatusWindow(string text)

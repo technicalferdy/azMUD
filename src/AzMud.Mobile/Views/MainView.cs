@@ -23,6 +23,7 @@ public sealed class MainView : UserControl
         Loopback = TakeSaved(MobileSessionFactory.IsLoopback) ?? MobileSessionFactory.CreateLoopbackProfile();
         // The session this build ships with: its saved copy, or made from the bundled settings and layout on first run.
         Preset = TakeSaved(PresetSession.Is) ?? PresetSession.Create(Store);
+        if (PresetSession.Update(Preset)) Store.Save(Preset);
         _list = new SessionListView(this);
         Content = _list;
     }

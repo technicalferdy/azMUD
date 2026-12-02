@@ -279,8 +279,14 @@ internal sealed class PhoneShell : UserControl
     {
         _rebuildQueued = false;
         var pinned = _dock.ShownPanes().Where(s => s.Top).Select(s => s.Pane).ToList();
-        if (_dock.IsShown(_gauges) && !pinned.Contains(_gauges)) pinned.Add(_gauges);
         foreach (var pane in pinned) _everPinned.Add(pane);
+        // The gauges, once there are any, are the phone's vitals row: they take the place of windows docked along the top
+        // (a script's Vitals text window), which would show the same numbers again and wrap on a narrow screen.
+        if (_dock.IsShown(_gauges))
+        {
+            pinned.RemoveAll(p => p is WindowPane);
+            if (!pinned.Contains(_gauges)) pinned.Insert(0, _gauges);
+        }
         if (!_pinnedKeys.SequenceEqual(pinned, ReferenceEqualityComparer.Instance))
         {
             _pinned.Children.Clear();

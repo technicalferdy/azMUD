@@ -87,6 +87,12 @@ internal sealed class SessionView : UserControl
     {
         _main = main;
         _phone = phone;
+        if (_phone)
+        {
+            // The phone's gauges are one row of columns (UpdatePhoneGauge), not the tablet's caption/bar/percent rows.
+            _gauges.ColumnDefinitions.Clear();
+            _gauges.Margin = new Thickness(9, 0);
+        }
         Session = session;
         _prefs = new SessionPreferences(session.Profile);
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -1321,6 +1327,11 @@ internal sealed class SessionView : UserControl
 
     private void UpdateGauge(string id, string caption, double value, double max, string? color)
     {
+        if (_phone)
+        {
+            UpdatePhoneGauge(id, caption, value, max, color);
+            return;
+        }
         if (!_gaugeViews.TryGetValue(id, out var gauge))
         {
             // One row per gauge: caption, a bar filling the pane's width, the percentage.
@@ -1351,6 +1362,50 @@ internal sealed class SessionView : UserControl
             gauge.Bar.Foreground = new SolidColorBrush(c);
             gauge.Percent.Foreground = new SolidColorBrush(c);
         }
+    }
+
+    private readonly Dictionary<string, (ProgressBar Bar, TextBlock Label)> _phoneGauges = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A phone's gauges: one row, a column each, the caption and numbers ("HP 1851/1851") above a thin bar. However
+    /// many there are, they share the width, so the row never wraps.
+    /// </summary>
+    private void UpdatePhoneGauge(string id, string caption, double value, double max, string? color)
+    {
+        caption = caption.Length > 0 ? DisplayText.StripAnsi(caption) : id;
+        if (!_phoneGauges.TryGetValue(id, out var gauge))
+        {
+            var column = _gauges.ColumnDefinitions.Count;
+            _gauges.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            if (_gauges.RowDefinitions.Count == 0) _gauges.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var label = new TextBlock { FontSize = 11, Foreground = AppTheme.Muted, TextTrimming = TextTrimming.CharacterEllipsis };
+            var brush = color is { Length: > 0 } && Color.TryParse(color, out var c) ? new SolidColorBrush(c) : GaugeBrush(caption, column);
+            var bar = new ProgressBar
+            {
+                Height = 5, MinHeight = 5, Minimum = 0, CornerRadius = new CornerRadius(3), Foreground = brush,
+                Background = new SolidColorBrush(Color.FromRgb(0x33, 0x28, 0x1C)),
+            };
+            var cell = new StackPanel { Spacing = 3, Margin = new Thickness(5, 7), Children = { label, bar } };
+            Grid.SetColumn(cell, column);
+            _gauges.Children.Add(cell);
+            gauge = (bar, label);
+            _phoneGauges[id] = gauge;
+            if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
+        }
+        gauge.Bar.Maximum = max > 0 ? max : 100;
+        gauge.Bar.Value = Math.Clamp(value, 0, gauge.Bar.Maximum);
+        gauge.Label.Text = max > 0 ? $"{caption} {value:0}/{max:0}" : $"{caption} {value:0}";
+    }
+
+    /// <summary>A gauge's colour when its source gives none: HP green, mana blue, move amber (the Tavern palette).</summary>
+    private static IBrush GaugeBrush(string caption, int column)
+    {
+        var name = caption.ToUpperInvariant();
+        var rgb = name.StartsWith("HP") || name.Contains("HEALTH") || name.StartsWith("HIT") ? (0x7F, 0xBF, 0x5F)
+            : name.StartsWith("M") && (name.StartsWith("MP") || name.StartsWith("MANA")) ? (0x5F, 0x9F, 0xDF)
+            : name.StartsWith("MV") || name.StartsWith("MOV") ? (0xC9, 0x8A, 0x3A)
+            : (column % 3) switch { 0 => (0x7F, 0xBF, 0x5F), 1 => (0x5F, 0x9F, 0xDF), _ => (0xC9, 0x8A, 0x3A) };
+        return new SolidColorBrush(Color.FromRgb((byte)rgb.Item1, (byte)rgb.Item2, (byte)rgb.Item3));
     }
 
     // ------------------------------------------------------------------ command line

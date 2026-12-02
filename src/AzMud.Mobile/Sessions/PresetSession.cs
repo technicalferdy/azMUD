@@ -26,6 +26,25 @@ internal static class PresetSession
     public static bool Is(Profile profile) => string.Equals(profile.Name, Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// DSL's vitals as gauges, read straight from the MUD's GMCP <c>char_data</c> (the values DSLPNP's own gauge buttons
+    /// use, which only the desktop's button bar draws). A phone shows them as its Vitals row.
+    /// </summary>
+    private const string Gauges = "HP = char_data.hp / char_data.max_hp\nMP = char_data.mana / char_data.max_mana\nMV = char_data.move / char_data.max_move";
+
+    private const string GaugesOption = "azmud.gmcp.gauges";
+
+    /// <summary>
+    /// Brings a saved DSLMUD up to what this version of the app gives it (the GMCP gauges), without touching anything
+    /// the user has set. True when it changed something (the caller saves it).
+    /// </summary>
+    public static bool Update(Profile profile)
+    {
+        if (!Is(profile) || profile.Options.ContainsKey(GaugesOption)) return false;
+        profile.Options[GaugesOption] = Gauges;
+        return true;
+    }
+
+    /// <summary>
     /// A new DSLMUD session: the bundled settings imported into it, saved, with the bundled layout as its starting layout.
     /// If the settings cannot be read the session is still made (empty), so the app always has it.
     /// </summary>
@@ -44,6 +63,7 @@ internal static class PresetSession
             // The XML holds no host; the merge only fills blanks, so put the connection back in case it did.
             profile.Host = Host;
             profile.Port = Port;
+            Update(profile);
             // On a phone, Chat leaves out the XPs window (the XP script's group tells); press and hold All to bring it back.
             profile.Options["phone.chat.hidden"] = "XPs";
         }

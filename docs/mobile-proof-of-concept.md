@@ -179,6 +179,11 @@ Not yet checked on the iPad (written since the last build that was tried):
 
 ## Building
 
+All of these are in one script, [`build/mobile.sh`](../build/mobile.sh): `build/mobile.sh ios-run`, `ios-build`,
+`ios-publish`, `android-run`, `android-build`, `android-publish`, `mac-phone`, `mac-tablet` and `pull`. Each keeps its
+output in `artifacts/<command>.log` and ends with the errors, if any. The iPhone or iPad it installs on is the identifier
+in `build/mobile.local` (one line, not in git) or `IOS_DEVICE`.
+
 ```sh
 dotnet run --project src/AzMud.Mobile.Desktop                         # the iPad UI in a window on the Mac
 cd src/AzMud.iOS && dotnet run                                         # the simulator

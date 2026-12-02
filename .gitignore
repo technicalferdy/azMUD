@@ -18,3 +18,6 @@ pages/tools/__pycache__/
 
 # The preset session's settings and layout (src/AzMud.Mobile/Presets): kept on the build machine only, never in git.
 src/AzMud.Mobile/Presets/
+
+# The iOS device identifier build/mobile.sh uses (personal, so not in git).
+build/mobile.local

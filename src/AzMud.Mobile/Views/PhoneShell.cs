@@ -73,14 +73,15 @@ internal sealed class PhoneShell : UserControl
     /// <param name="openScripts">Opens the package editor (the Scripts tab), making it the first time.</param>
     /// <param name="hidden">Windows left out of Chat (press and hold a filter › Hide from Chat).</param>
     /// <param name="rememberHidden">Called with the hidden windows whenever they change.</param>
-    /// <param name="vitalsSize">The pinned Vitals' size as it was left: small, medium, large or hidden.</param>
+    /// <param name="vitalsSize">The pinned Vitals' size as it was left: small (the default), medium, large or hidden.</param>
     /// <param name="rememberVitals">Called with the new size when it is changed (press and hold the Vitals).</param>
     public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more,
         bool affectsShown, Action<bool> rememberAffects, Action openScripts,
         IEnumerable<string> hidden, Action<IReadOnlyCollection<string>> rememberHidden,
         string? vitalsSize, Action<string> rememberVitals)
     {
-        _vitalsSize = vitalsSize is "small" or "large" or "hidden" ? vitalsSize : "medium";
+        // Small unless chosen otherwise: the most room for the game.
+        _vitalsSize = vitalsSize is "medium" or "large" or "hidden" ? vitalsSize : "small";
         _rememberVitals = rememberVitals;
         _openScripts = openScripts;
         _hidden = new HashSet<string>(hidden, StringComparer.OrdinalIgnoreCase);
@@ -114,7 +115,7 @@ internal sealed class PhoneShell : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center, Focusable = false, IsVisible = false,
         };
-        _vitalsShow.Click += (_, _) => SetVitalsSize("medium");
+        _vitalsShow.Click += (_, _) => SetVitalsSize("small");
         var pinnedArea = new StackPanel { Children = { _pinnedScale, _vitalsShow } };
         var output = new DockPanel();
         DockPanel.SetDock(pinnedArea, Avalonia.Controls.Dock.Top);

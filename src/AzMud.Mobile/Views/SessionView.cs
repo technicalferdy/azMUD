@@ -91,7 +91,7 @@ internal sealed class SessionView : UserControl
         {
             // The phone's gauges are one row of columns (UpdatePhoneGauge), not the tablet's caption/bar/percent rows.
             _gauges.ColumnDefinitions.Clear();
-            _gauges.Margin = new Thickness(9, 0);
+            _gauges.Margin = new Thickness(3, 0);
         }
         Session = session;
         _prefs = new SessionPreferences(session.Profile);
@@ -1385,7 +1385,8 @@ internal sealed class SessionView : UserControl
                 Height = 5, MinHeight = 5, Minimum = 0, CornerRadius = new CornerRadius(3), Foreground = brush,
                 Background = new SolidColorBrush(Color.FromRgb(0x33, 0x28, 0x1C)),
             };
-            var cell = new StackPanel { Spacing = 3, Margin = new Thickness(5, 7), Children = { label, bar } };
+            // 11 points either side: a clear gap between the bars (22 points; still about 16 at Small).
+            var cell = new StackPanel { Spacing = 3, Margin = new Thickness(11, 7), Children = { label, bar } };
             Grid.SetColumn(cell, column);
             _gauges.Children.Add(cell);
             gauge = (bar, label);

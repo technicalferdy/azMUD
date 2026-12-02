@@ -1378,7 +1378,7 @@ internal sealed class SessionView : UserControl
     /// An invisible, zero-sized control beside the command line that the focus visits for a moment in
     /// <see cref="EnsureKeyboard"/>: moving off the command line and back makes the system show the keyboard again.
     /// </summary>
-    private readonly Border _focusSink = new() { Focusable = true, Width = 0, Height = 0, IsTabStop = false };
+    private readonly Border _focusSink = new() { Focusable = true, Width = 0, Height = 0 };
 
     /// <summary>
     /// On a touchscreen, the keyboard is up for the command line: if it went down while the line kept its focus (Return

@@ -49,6 +49,7 @@ internal sealed class SessionView : UserControl
     private readonly Dictionary<string, (WindowPane Pane, OutputView View)> _windowViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Text)> _statusItems = [];
     private Border? _statusStrip;
+    private const double StatusFontSizePhone = 11;
     private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
     private StatusWindowPane? _statusWindowPane;
@@ -311,7 +312,7 @@ internal sealed class SessionView : UserControl
             // The scripts' status bar (#STATUS, #STW items) as a strip under the name: one item per line, so nothing is cut
             // off on a narrow screen. It shows only once the scripts have put something in it.
             _statusItemsPanel.Orientation = Orientation.Vertical;
-            _statusItemsPanel.Spacing = 2;
+            _statusItemsPanel.Spacing = 1;
             _statusStrip = new Border { Child = items, Margin = new Thickness(14, 0, 14, 6), IsVisible = _statusItems.Count > 0 };
             var headerBar = new Border
             {
@@ -1294,7 +1295,12 @@ internal sealed class SessionView : UserControl
         else _statusItems.Add((id, text));
         _statusItemsPanel.Children.Clear();
         foreach (var (_, itemText) in _statusItems)
-            _statusItemsPanel.Children.Add(Styled(DisplayText.ToLine(OneLine(itemText))));
+        {
+            var item = Styled(DisplayText.ToLine(OneLine(itemText)));
+            // The phone's status lines sit under the header in smaller text, to leave room for the game.
+            if (_phone) item.FontSize = StatusFontSizePhone;
+            _statusItemsPanel.Children.Add(item);
+        }
         if (_statusStrip is not null) _statusStrip.IsVisible = _statusItems.Count > 0;
     }
 

@@ -45,6 +45,17 @@ android_env() {
         export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
     fi
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+    # The trimming step runs in a separate .NET task host that needs to be told where dotnet is.
+    if [[ -z "${DOTNET_HOST_PATH:-}" ]] && command -v dotnet >/dev/null 2>&1; then
+        local dotnet_path
+        dotnet_path="$(command -v dotnet)"
+        while [[ -L "$dotnet_path" ]]; do
+            local target
+            target="$(readlink "$dotnet_path")"
+            [[ "$target" == /* ]] && dotnet_path="$target" || dotnet_path="$(dirname "$dotnet_path")/$target"
+        done
+        export DOTNET_HOST_PATH="$dotnet_path"
+    fi
 }
 
 # Runs a command, keeping its output in the log, and ends with its errors or "succeeded".
@@ -88,7 +99,8 @@ case "$command" in
         ;;
     android-run)
         android_env
-        run dotnet run --project src/AzMud.Android -c Release -f net10.0-android
+        # Build, install and start in one go (dotnet run's separate deploy step loses track of dotnet).
+        run dotnet build src/AzMud.Android -t:Run -c Release -f net10.0-android
         ;;
     android-publish)
         android_env

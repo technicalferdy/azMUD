@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -346,7 +348,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             new PathIcon { Data = Icons.Sessions, Width = 22, Height = 22, Foreground = Folder },
             folder.Name, detail, mono: false, warn: !folder.Enabled, dim: !folder.IsEffectivelyEnabled,
             chevron: true, () => Open(folder));
-        row.ContextFlyout = RowMenu(folder);
+        AttachHold(row, folder);
         return RowWithSwitch(row, folder);
     }
 
@@ -356,7 +358,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         if (showPath && item.Parent is { IsRoot: false } parent) detail = $"{parent.FullPath} · {detail}";
         var row = RowButton(KindIcon(item.Kind), title, detail, mono: item is Trigger, warn: false, dim: !item.IsEffectivelyEnabled,
             chevron: false, () => Edit(item, isNew: false, inClass: null));
-        row.ContextFlyout = RowMenu(item);
+        AttachHold(row, item);
         return RowWithSwitch(row, item);
     }
 
@@ -412,8 +414,63 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Center, Opacity = dim ? 0.55 : 1,
         };
-        button.Click += (_, _) => open();
+        button.Click += (_, _) =>
+        {
+            // The finger lifting after a hold is not a tap.
+            if (_held)
+            {
+                _held = false;
+                return;
+            }
+            open();
+        };
         return button;
+    }
+
+    private bool _held;
+
+    /// <summary>
+    /// Press and hold on a row (or right-click): its actions in a card. A timer of our own rather than a context menu,
+    /// which on a phone closed again as the finger lifted (and the lift opened the row).
+    /// </summary>
+    private void AttachHold(Button row, SettingItem item)
+    {
+        DispatcherTimer? timer = null;
+        var start = new Point();
+        void Cancel()
+        {
+            timer?.Stop();
+            timer = null;
+        }
+        row.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            _held = false;
+            Cancel();
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            start = e.GetPosition(row);
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            timer.Tick += (_, _) =>
+            {
+                Cancel();
+                _held = true;
+                ShowActions(item);
+            };
+            timer.Start();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        row.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (timer is null) return;
+            var moved = e.GetPosition(row) - start;
+            // Scrolling the list is not a hold.
+            if (Math.Abs(moved.X) > 10 || Math.Abs(moved.Y) > 10) Cancel();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        row.AddHandler(PointerReleasedEvent, (_, _) => Cancel(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        row.PointerCaptureLost += (_, _) => Cancel();
+        row.ContextRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (!_overlay.IsVisible) ShowActions(item);
+        };
     }
 
     /// <summary>The row with its on/off switch on the right, and a line under it.</summary>
@@ -429,31 +486,58 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         return new Border { Child = line, BorderBrush = AppTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
-    /// <summary>Press and hold on a row.</summary>
-    private MenuFlyout RowMenu(SettingItem item)
+    /// <summary>A row's actions, in a card over the list (stays open when the finger lifts; tap outside to close).</summary>
+    private void ShowActions(SettingItem item)
     {
-        var menu = new MenuFlyout();
-        void Add(string header, Action act)
+        var actions = new List<(string Label, Action Act, bool Danger)>
         {
-            var entry = new MenuItem { Header = header };
-            entry.Click += (_, _) => act();
-            menu.Items.Add(entry);
-        }
-        Add(item.Enabled ? "Turn off" : "Turn on", () => SetEnabled(item, !item.Enabled));
+            (item.Enabled ? "Turn off" : "Turn on", () => SetEnabled(item, !item.Enabled), false),
+        };
         if (item is ClassFolder folder)
         {
-            Add("Rename…", () => Edit(folder, isNew: false, inClass: null));
-            Add("Move to class…", () => PickClass(folder.Parent, into => MoveTo(folder, into), folder));
+            actions.Add(("Rename…", () => Edit(folder, isNew: false, inClass: null), false));
+            actions.Add(("Move to class…", () => PickClass(folder.Parent, into => MoveTo(folder, into), folder), false));
         }
         else
         {
-            Add("Duplicate", () => Duplicate(item));
-            Add("Move to class…", () => PickClass(item.Parent, into => MoveTo(item, into), null));
-            if (item is Trigger) Add("Test against a line…", () => { Edit(item, isNew: false, inClass: null); Dispatcher.UIThread.Post(() => _testLine.Focus()); });
+            actions.Add(("Edit", () => Edit(item, isNew: false, inClass: null), false));
+            actions.Add(("Duplicate", () => Duplicate(item), false));
+            actions.Add(("Move to class…", () => PickClass(item.Parent, into => MoveTo(item, into), null), false));
+            if (item is Trigger)
+                actions.Add(("Test against a line…", () => { Edit(item, isNew: false, inClass: null); Dispatcher.UIThread.Post(() => _testLine.Focus()); }, false));
         }
-        menu.Items.Add(new Separator());
-        Add("Delete…", () => ConfirmDelete(item));
-        return menu;
+        actions.Add(("Delete…", () => ConfirmDelete(item), true));
+
+        var list = new StackPanel { Spacing = 2, Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var (label, act, danger) in actions)
+        {
+            var button = new Button
+            {
+                Content = label, MinHeight = 48, Padding = new Thickness(12, 0), FontSize = 16,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(9),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Foreground = danger ? AppTheme.Warning : AppTheme.Text,
+            };
+            // Each action closes the card first: some open another (Move to class, Delete's question).
+            button.Click += (_, _) => { CloseOverlay(); act(); };
+            list.Children.Add(button);
+        }
+        var (title, _) = item is ClassFolder f ? (f.Name, "") : RowText(item);
+        ShowOverlay(new Border
+        {
+            Width = 310, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(10, 14, 10, 8),
+            CornerRadius = new CornerRadius(16), Background = AppTheme.Bar, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
+            BoxShadow = BoxShadows.Parse("0 16 40 0 #B0000000"),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0), Foreground = AppTheme.Muted },
+                    list,
+                },
+            },
+        });
     }
 
     private void SetEnabled(SettingItem item, bool on)
@@ -870,7 +954,16 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
     private void ShowOverlay(Control card)
     {
         var shade = new Border { Background = Dim };
-        shade.PointerPressed += (_, e) => { CloseOverlay(); e.Handled = true; };
+        // Closes on a tap outside the card: pressed and lifted on the shade (the lift ending a hold is not that).
+        var pressed = false;
+        shade.PointerPressed += (_, e) => { pressed = true; e.Handled = true; };
+        shade.PointerReleased += (_, e) =>
+        {
+            if (!pressed) return;
+            pressed = false;
+            e.Handled = true;
+            CloseOverlay();
+        };
         _overlay.Children.Clear();
         _overlay.Children.Add(shade);
         _overlay.Children.Add(card);

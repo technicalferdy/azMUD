@@ -68,6 +68,8 @@ internal sealed class SessionView : UserControl
     private const string AffectsOption = "phone.affects";
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
+    private const string MovePadOption = "phone.movepad.offset";
+    private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
@@ -202,7 +204,10 @@ internal sealed class SessionView : UserControl
             _movePadButton.Click += (_, _) => SetMovePadOpen(!_movePad!.IsVisible);
             DockPanel.SetDock(_movePadButton, Avalonia.Controls.Dock.Left);
             inputRow.Children.Add(_movePadButton);
-            outputArea = new Panel { Children = { _output, _movePad } };
+            var padArea = new Panel { Children = { _output, _movePad } };
+            // Keep the pad on screen when the output gets smaller (the keyboard opening, the phone turning).
+            padArea.SizeChanged += (_, _) => Dispatcher.UIThread.Post(() => MoveMovePad(_movePadOffset.X, _movePadOffset.Y));
+            outputArea = padArea;
             _quickRow.IsVisible = false;
             SetMovePadOpen(false);
         }
@@ -1110,7 +1115,7 @@ internal sealed class SessionView : UserControl
 
     /// <summary>
     /// The phone's movement pad: the eight directions round look, with up, down and scan beside them, floating over the
-    /// bottom left of the output. It stays open while you walk; the compass button closes it.
+    /// bottom left of the output until dragged elsewhere by its handle. It stays open while you walk; the compass button closes it.
     /// </summary>
     private Border MovementPad()
     {
@@ -1120,7 +1125,8 @@ internal sealed class SessionView : UserControl
             ("w", "w", true), ("look", "look", false), ("e", "e", true), ("down", "d", true),
             ("sw", "sw", false), ("s", "s", true), ("se", "se", false), ("scan", "scan", false),
         ];
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+        grid.Children.Add(MovePadGrip());
         for (var i = 0; i < keys.Length; i++)
         {
             var (label, command, main) = keys[i];
@@ -1136,12 +1142,13 @@ internal sealed class SessionView : UserControl
             key.Focusable = false;
             key.Click += (_, _) => Send(command, remember: false);
             Grid.SetColumn(key, i % 4);
-            Grid.SetRow(key, i / 4);
+            Grid.SetRow(key, i / 4 + 1);
             grid.Children.Add(key);
         }
         return new Border
         {
-            Child = grid, Width = 260, Padding = new Thickness(7), Margin = new Thickness(10, 0, 0, 8),
+            Child = grid, Width = 260, Padding = new Thickness(7, 0, 7, 7), Margin = new Thickness(10, 0, 0, 8),
+            RenderTransform = _movePadOffset,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ZIndex = 5,
             CornerRadius = new CornerRadius(16),
             Background = new SolidColorBrush(Color.FromArgb(0xF7, 0x1F, 0x18, 0x12)),
@@ -1150,12 +1157,95 @@ internal sealed class SessionView : UserControl
         };
     }
 
+    /// <summary>
+    /// The handle along the top of the movement pad: drag it to move the pad anywhere over the output (it stays where it
+    /// was left, next time too); double-tap it to put the pad back in the bottom left corner.
+    /// </summary>
+    private Control MovePadGrip()
+    {
+        var grip = new Border
+        {
+            Height = 26, Background = Brushes.Transparent,
+            Child = new Border
+            {
+                Width = 44, Height = 5, CornerRadius = new CornerRadius(3), Background = AppTheme.Border,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetColumnSpan(grip, 4);
+        Avalonia.Automation.AutomationProperties.SetName(grip, "Move the movement pad");
+        Point? start = null;
+        var startOffset = new Point();
+        grip.PointerPressed += (_, e) =>
+        {
+            if (_movePad?.Parent is not Visual area) return;
+            start = e.GetPosition(area);
+            startOffset = new Point(_movePadOffset.X, _movePadOffset.Y);
+            e.Pointer.Capture(grip);
+            e.Handled = true;
+        };
+        grip.PointerMoved += (_, e) =>
+        {
+            if (start is not { } from || _movePad?.Parent is not Visual area) return;
+            var delta = e.GetPosition(area) - from;
+            MoveMovePad(startOffset.X + delta.X, startOffset.Y + delta.Y);
+            e.Handled = true;
+        };
+        void Finish()
+        {
+            if (start is null) return;
+            start = null;
+            Session.Profile.Options[MovePadOption] = FormattableString.Invariant($"{_movePadOffset.X:0},{_movePadOffset.Y:0}");
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
+        grip.PointerReleased += (_, e) =>
+        {
+            Finish();
+            e.Pointer.Capture(null);
+        };
+        grip.PointerCaptureLost += (_, _) => Finish();
+        grip.DoubleTapped += (_, e) =>
+        {
+            MoveMovePad(0, 0);
+            Session.Profile.Options.Remove(MovePadOption);
+            _saveTimer.Stop();
+            _saveTimer.Start();
+            e.Handled = true;
+        };
+        // Where it was left last time.
+        var saved = Session.Profile.Options.GetValueOrDefault(MovePadOption)?.Split(',');
+        if (saved is [var x, var y]
+            && double.TryParse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sx)
+            && double.TryParse(y, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sy))
+        {
+            _movePadOffset.X = sx;
+            _movePadOffset.Y = sy;
+        }
+        return grip;
+    }
+
+    /// <summary>Moves the movement pad by the given offset from its corner, kept wholly inside the output.</summary>
+    private void MoveMovePad(double x, double y)
+    {
+        if (_movePad?.Parent is not Control area || area.Bounds.Width <= 0 || _movePad.Bounds.Width <= 0)
+        {
+            _movePadOffset.X = x;
+            _movePadOffset.Y = y;
+            return;
+        }
+        var pad = _movePad.Bounds;
+        _movePadOffset.X = Math.Clamp(x, -pad.X, Math.Max(-pad.X, area.Bounds.Width - pad.Right));
+        _movePadOffset.Y = Math.Clamp(y, Math.Min(0, -pad.Y), Math.Max(0, area.Bounds.Height - pad.Bottom));
+    }
+
     private void SetMovePadOpen(bool open)
     {
         if (_movePad is null || _movePadButton is null) return;
         _movePad.IsVisible = open;
         if (open)
         {
+            Dispatcher.UIThread.Post(() => MoveMovePad(_movePadOffset.X, _movePadOffset.Y), DispatcherPriority.Loaded);
             _movePadButton.Background = AppTheme.Accent;
             _movePadButton.Foreground = AppTheme.OnAccent;
         }

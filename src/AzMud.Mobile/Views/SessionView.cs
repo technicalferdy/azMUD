@@ -163,7 +163,10 @@ internal sealed class SessionView : UserControl
         };
         TextInputOptions.SetAutoCapitalization(_input, false);
         TextInputOptions.SetShowSuggestions(_input, false);
-        TextInputOptions.SetReturnKeyType(_input, TextInputReturnKeyType.Send);
+        // iOS puts the keyboard away when a Send (Done, Go, Search) key is pressed (Avalonia's iOS text input resigns
+        // there), so the command line's key there is a plain Return: the keyboard stays up between commands, with no
+        // flicker. Android keeps its Send key, which leaves the keyboard up.
+        TextInputOptions.SetReturnKeyType(_input, OperatingSystem.IsIOS() ? TextInputReturnKeyType.Return : TextInputReturnKeyType.Send);
         _input.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
         // Tapping the command line while the keyboard is down brings it back (the line may still have focus, and
         // tapping a focused box does not ask the system for the keyboard again).
@@ -1570,7 +1573,7 @@ internal sealed class SessionView : UserControl
         if (_password || _prefs.AutoClear) _input.Text = "";
         else SelectInput();
         _input.Focus();
-        // iOS closes the keyboard on Return: open it again, ready for the next command. It may close a moment later
+        // Should the keyboard close anyway, open it again, ready for the next command. It may close a moment later
         // than this, so the keyboard's closing within a second of sending is caught too (once: OnInputPaneChanged).
         _reopenKeyboardUntil = DateTime.UtcNow.AddSeconds(1);
         Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background);

@@ -154,7 +154,12 @@ internal sealed class SessionView : UserControl
         TextInputOptions.SetShowSuggestions(_input, false);
         TextInputOptions.SetReturnKeyType(_input, TextInputReturnKeyType.Send);
         _input.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
-        var sendButton = new Button { Content = "Send", Margin = new Thickness(6, 0, 0, 0) };
+        // Tapping the command line while the keyboard is down brings it back (the line may still have focus, and
+        // tapping a focused box does not ask the system for the keyboard again).
+        _input.AddHandler(PointerReleasedEvent, (_, _) => Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background),
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Send never takes the focus, so tapping it leaves the keyboard up.
+        var sendButton = new Button { Content = "Send", Margin = new Thickness(6, 0, 0, 0), Focusable = false };
         sendButton.Click += (_, _) => SubmitInput();
         var inputRow = new DockPanel { Margin = new Thickness(8, 6, 8, 6) };
         DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
@@ -173,6 +178,7 @@ internal sealed class SessionView : UserControl
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             };
             Avalonia.Automation.AutomationProperties.SetName(_movePadButton, "Movement pad");
+            _movePadButton.Focusable = false;
             _movePadButton.Click += (_, _) => SetMovePadOpen(!_movePad!.IsVisible);
             DockPanel.SetDock(_movePadButton, Avalonia.Controls.Dock.Left);
             inputRow.Children.Add(_movePadButton);
@@ -1094,6 +1100,7 @@ internal sealed class SessionView : UserControl
                 Foreground = label == "look" ? AppTheme.AccentText : AppTheme.Text,
                 BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             };
+            key.Focusable = false;
             key.Click += (_, _) => Send(command, remember: false);
             Grid.SetColumn(key, i % 4);
             Grid.SetRow(key, i / 4);
@@ -1356,6 +1363,29 @@ internal sealed class SessionView : UserControl
         // a password never stays, and Auto-clear empties the line.
         if (_password || _prefs.AutoClear) _input.Text = "";
         else SelectInput();
+        _input.Focus();
+        // iOS closes the keyboard on Return: open it again, ready for the next command. It may close a moment later
+        // than this, so the keyboard's closing within a second of sending is caught too (once: OnInputPaneChanged).
+        _reopenKeyboardUntil = DateTime.UtcNow.AddSeconds(1);
+        Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background);
+    }
+
+    private DateTime _reopenKeyboardUntil;
+
+    /// <summary>
+    /// On a touchscreen, the keyboard is up for the command line: if it went down while the line kept its focus (Return
+    /// on iOS), the focus is dropped and given back, which makes the system show the keyboard again. Nothing happens
+    /// where there is no on-screen keyboard, or when it is already up.
+    /// </summary>
+    private void EnsureKeyboard()
+    {
+        if (_inputPane is null || _inputPane.State == InputPaneState.Open || !_input.IsEffectivelyVisible) return;
+        var start = _input.SelectionStart;
+        var end = _input.SelectionEnd;
+        TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+        _input.Focus();
+        _input.SelectionStart = start;
+        _input.SelectionEnd = end;
     }
 
     private void SelectInput()
@@ -1427,6 +1457,11 @@ internal sealed class SessionView : UserControl
     /// </summary>
     private void OnInputPaneChanged(object? sender, InputPaneStateEventArgs e)
     {
+        if (_inputPane is { State: InputPaneState.Closed } && DateTime.UtcNow < _reopenKeyboardUntil)
+        {
+            _reopenKeyboardUntil = default;
+            Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background);
+        }
         var covered = 0.0;
         if (_inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
             && this.TranslatePoint(new Point(0, Bounds.Height), top) is { } bottom)

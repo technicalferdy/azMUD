@@ -72,7 +72,7 @@ internal sealed class SessionView : UserControl
     private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
-    private SettingsEditorView? _editor;
+    private ISettingsEditor? _editor;
     private EditorPane? _editorPane;
     private readonly SessionPreferences _prefs;
     private readonly DispatcherTimer _saveTimer;
@@ -487,12 +487,17 @@ internal sealed class SessionView : UserControl
     {
         if (_editor is null)
         {
-            _editor = new SettingsEditorView(Session, () => _main.Save(Session.Profile), () =>
+            Action close = () =>
             {
                 if (_editorPane is not null) _dock.Hide(_editorPane);
                 _shell?.Select(PhoneShell.Tab.Output);
-            });
-            _editorPane = new EditorPane(_editor);
+            };
+            // The phone edits page by page (list, then the setting full screen); the iPad keeps list above editor.
+            Control view = _phone
+                ? new PhoneSettingsEditorView(Session, () => _main.Save(Session.Profile), close)
+                : new SettingsEditorView(Session, () => _main.Save(Session.Profile), close);
+            _editor = (ISettingsEditor)view;
+            _editorPane = new EditorPane(view);
             _dock.Register(_editorPane);
         }
         _editor.ShowKind(kind);
@@ -500,7 +505,7 @@ internal sealed class SessionView : UserControl
         _dock.Show(_editorPane!);
         if (_shell is not null)
         {
-            _shell.SetScripts(_editor);
+            _shell.SetScripts(_editorPane!.View);
             _shell.Select(PhoneShell.Tab.Scripts);
         }
     }

@@ -46,5 +46,12 @@ internal static class Icons
 
     public static readonly Geometry ChevronDown = Parse("M12,16.4 L4.6,9 L6.4,7.2 L12,12.8 L17.6,7.2 L19.4,9 Z");
 
+    /// <summary>The phone's package editor: back, a folder's chevron, and New.</summary>
+    public static readonly Geometry ChevronLeft = Parse("M7.6,12 L15,4.6 L16.8,6.4 L11.2,12 L16.8,17.6 L15,19.4 Z");
+
+    public static readonly Geometry ChevronRight = Parse("M16.4,12 L9,19.4 L7.2,17.6 L12.8,12 L7.2,6.4 L9,4.6 Z");
+
+    public static readonly Geometry Plus = Parse("M11,4 H13 V11 H20 V13 H13 V20 H11 V13 H4 V11 H11 Z");
+
     private static Geometry Parse(string data) => StreamGeometry.Parse(data);
 }

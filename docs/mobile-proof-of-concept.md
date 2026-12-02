@@ -111,7 +111,13 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
   what is new, and the tab shows the total. Press and hold a filter to hide that window from Chat; press and hold
   **All** to bring hidden ones back (DSLMUD starts with XPs hidden).
-- **Scripts**: the package editor.
+- **Scripts**: the package editor, a page at a time. The list shows the classes as folders (each with an on/off
+  switch; a class that is off says so) and the settings in the class you are in, with kind chips (All, Triggers,
+  Aliases… with counts), a search and a path back up. Every row has its own switch; press and hold one for Turn
+  off, Duplicate, Move to class, Test against a line and Delete. Tapping a setting opens it full screen: Save at the
+  top (a dot while there are unsaved changes; going back asks), the fields for its kind, the class picked from the
+  class tree, and for a trigger a box to paste a line from the game and see whether it matches and what %1, %2… are.
+  The iPad keeps its list-above-editor layout.
 - **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
 
 The phone keeps its own `layout.phone.json` (and `layouts/default.phone.json`), so it never changes the tablet's

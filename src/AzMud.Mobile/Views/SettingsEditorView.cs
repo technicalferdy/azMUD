@@ -18,7 +18,7 @@ namespace AzMud.Mobile.Views;
 /// an editor for the selected one. Aliases, triggers, variables, events and functions can be added; every kind can be
 /// edited, enabled or deleted. Saving applies the change to the running session at once and saves the session.
 /// </summary>
-internal sealed class SettingsEditorView : UserControl
+internal sealed class SettingsEditorView : UserControl, ISettingsEditor
 {
     private static readonly (string Label, SettingKind? Kind)[] Filters =
     [
@@ -398,7 +398,7 @@ internal sealed class SettingsEditorView : UserControl
         Refresh();
     }
 
-    private static SettingItem Create(SettingKind kind) => kind switch
+    internal static SettingItem Create(SettingKind kind) => kind switch
     {
         SettingKind.Class => new ClassFolder(),
         SettingKind.Alias => new Alias(),
@@ -412,7 +412,7 @@ internal sealed class SettingsEditorView : UserControl
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not created in the touch editor."),
     };
 
-    private static string Hint(SettingItem item) => item switch
+    internal static string Hint(SettingItem item) => item switch
     {
         ClassFolder => "A class groups settings: turning it off turns off everything in it (#T- name), and packages are made of classes.",
         Alias => "An alias replaces a command you type: name \"hi\", script \"say Hello there!\".",
@@ -426,7 +426,7 @@ internal sealed class SettingsEditorView : UserControl
         _ => "",
     };
 
-    private static string KindName(SettingKind kind) => kind switch
+    internal static string KindName(SettingKind kind) => kind switch
     {
         SettingKind.Class => "Class",
         SettingKind.Alias => "Alias",
@@ -447,7 +447,7 @@ internal sealed class SettingsEditorView : UserControl
         _ => kind.ToString(),
     };
 
-    private static string Title(SettingItem item) => item switch
+    internal static string Title(SettingItem item) => item switch
     {
         Trigger t => t.Pattern.Length > 0 ? t.Pattern : t.Name,
         EventSetting e => e.EventName,
@@ -499,7 +499,7 @@ internal sealed class SettingsEditorView : UserControl
         };
     }
 
-    private static bool IsInside(ClassFolder folder, ClassFolder ancestor)
+    internal static bool IsInside(ClassFolder folder, ClassFolder ancestor)
     {
         for (var p = folder.Parent; p is not null; p = p.Parent)
             if (ReferenceEquals(p, ancestor)) return true;
@@ -508,9 +508,19 @@ internal sealed class SettingsEditorView : UserControl
 
     private static TextBlock Label(string text) => new() { Text = text, FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 0) };
 
-    private static void NoAutoCorrect(TextBox box)
+    internal static void NoAutoCorrect(TextBox box)
     {
         TextInputOptions.SetAutoCapitalization(box, false);
         TextInputOptions.SetShowSuggestions(box, false);
     }
+}
+
+/// <summary>What the session view asks of a package editor: the iPad's (list above editor) or the phone's (page by page).</summary>
+internal interface ISettingsEditor
+{
+    /// <summary>Shows only settings of a kind (null: all).</summary>
+    void ShowKind(SettingKind? kind);
+
+    /// <summary>Lists the settings again (after the session or the editor changed them).</summary>
+    void Refresh();
 }

@@ -164,6 +164,8 @@ internal sealed class SessionView : UserControl
         var inputRow = new DockPanel { Margin = new Thickness(8, 6, 8, 6) };
         DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
         inputRow.Children.Add(sendButton);
+        DockPanel.SetDock(_focusSink, Avalonia.Controls.Dock.Right);
+        inputRow.Children.Add(_focusSink);
 
         // On a phone the movement buttons are a pad that pops up over the output from a compass button beside the
         // command line, so every direction is in reach without scrolling and the pad takes no room when closed.
@@ -1373,6 +1375,12 @@ internal sealed class SessionView : UserControl
     private DateTime _reopenKeyboardUntil;
 
     /// <summary>
+    /// An invisible, zero-sized control beside the command line that the focus visits for a moment in
+    /// <see cref="EnsureKeyboard"/>: moving off the command line and back makes the system show the keyboard again.
+    /// </summary>
+    private readonly Border _focusSink = new() { Focusable = true, Width = 0, Height = 0, IsTabStop = false };
+
+    /// <summary>
     /// On a touchscreen, the keyboard is up for the command line: if it went down while the line kept its focus (Return
     /// on iOS), the focus is dropped and given back, which makes the system show the keyboard again. Nothing happens
     /// where there is no on-screen keyboard, or when it is already up.
@@ -1382,7 +1390,7 @@ internal sealed class SessionView : UserControl
         if (_inputPane is null || _inputPane.State == InputPaneState.Open || !_input.IsEffectivelyVisible) return;
         var start = _input.SelectionStart;
         var end = _input.SelectionEnd;
-        TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+        _focusSink.Focus();
         _input.Focus();
         _input.SelectionStart = start;
         _input.SelectionEnd = end;

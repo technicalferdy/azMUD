@@ -66,6 +66,7 @@ internal sealed class SessionView : UserControl
     private const string ToolbarOption = "ipad.toolbar";
     private const string AffectsOption = "phone.affects";
     private const string ChatHiddenOption = "phone.chat.hidden";
+    private const string VitalsSizeOption = "phone.vitals.size";
     private readonly Panel _overlay = new();
     private readonly List<string> _history = [];
     private SettingsEditorView? _editor;
@@ -331,6 +332,13 @@ internal sealed class SessionView : UserControl
                 hidden =>
                 {
                     Session.Profile.Options[ChatHiddenOption] = string.Join('|', hidden);
+                    _saveTimer.Stop();
+                    _saveTimer.Start();
+                },
+                Session.Profile.Options.GetValueOrDefault(VitalsSizeOption),
+                size =>
+                {
+                    Session.Profile.Options[VitalsSizeOption] = size;
                     _saveTimer.Stop();
                     _saveTimer.Start();
                 });

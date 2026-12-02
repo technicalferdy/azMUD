@@ -46,6 +46,10 @@ internal sealed class PhoneShell : UserControl
     private readonly Border _tabBar;
     private readonly Action _openScripts;
     private readonly HashSet<string> _hidden;
+    private readonly LayoutTransformControl _pinnedScale;
+    private readonly Button _vitalsShow;
+    private readonly Action<string> _rememberVitals;
+    private string _vitalsSize;
     private readonly Action<IReadOnlyCollection<string>> _rememberHidden;
     private readonly Dictionary<Tab, (Button Button, TextBlock Badge)> _tabs = new();
     private Tab? _tab = Tab.Output;
@@ -69,10 +73,15 @@ internal sealed class PhoneShell : UserControl
     /// <param name="openScripts">Opens the package editor (the Scripts tab), making it the first time.</param>
     /// <param name="hidden">Windows left out of Chat (press and hold a filter › Hide from Chat).</param>
     /// <param name="rememberHidden">Called with the hidden windows whenever they change.</param>
+    /// <param name="vitalsSize">The pinned Vitals' size as it was left: small, medium, large or hidden.</param>
+    /// <param name="rememberVitals">Called with the new size when it is changed (press and hold the Vitals).</param>
     public PhoneShell(SessionDock dock, GaugesPane gauges, Control header, Control outputColumn, OutputView allChat, MenuFlyout more,
         bool affectsShown, Action<bool> rememberAffects, Action openScripts,
-        IEnumerable<string> hidden, Action<IReadOnlyCollection<string>> rememberHidden)
+        IEnumerable<string> hidden, Action<IReadOnlyCollection<string>> rememberHidden,
+        string? vitalsSize, Action<string> rememberVitals)
     {
+        _vitalsSize = vitalsSize is "small" or "large" or "hidden" ? vitalsSize : "medium";
+        _rememberVitals = rememberVitals;
         _openScripts = openScripts;
         _hidden = new HashSet<string>(hidden, StringComparer.OrdinalIgnoreCase);
         _rememberHidden = rememberHidden;
@@ -94,9 +103,22 @@ internal sealed class PhoneShell : UserControl
             BoxShadow = BoxShadows.Parse("0 8 20 0 #B0000000"),
             IsVisible = affectsShown,
         };
+        // The pinned panes (the Vitals): press and hold them for Small, Medium, Large or Hide. The size scales the whole
+        // strip, so at Small the Vitals text also gets more width and a line that wrapped fits on one. Hidden, a thin
+        // "Vitals" bar is left in its place: tap it to bring them back.
+        _pinnedScale = new LayoutTransformControl { Child = _pinned, ContextFlyout = VitalsMenu() };
+        _vitalsShow = new Button
+        {
+            Content = "Vitals  ▾", FontSize = 11, Height = 22, Padding = new Thickness(0), Background = BarBrush,
+            Foreground = Muted, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = LineBrush, CornerRadius = new CornerRadius(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center, Focusable = false, IsVisible = false,
+        };
+        _vitalsShow.Click += (_, _) => SetVitalsSize("medium");
+        var pinnedArea = new StackPanel { Children = { _pinnedScale, _vitalsShow } };
         var output = new DockPanel();
-        DockPanel.SetDock(_pinned, Avalonia.Controls.Dock.Top);
-        output.Children.Add(_pinned);
+        DockPanel.SetDock(pinnedArea, Avalonia.Controls.Dock.Top);
+        output.Children.Add(pinnedArea);
         output.Children.Add(new Panel { Children = { new PaneHost(outputColumn), _affectsPanel } });
         _outputPage = output;
         _scriptsPage = _scriptsSlot;
@@ -271,7 +293,46 @@ internal sealed class PhoneShell : UserControl
                 _pinnedKeys.Add(pane);
             }
         }
+        ApplyVitals();
         if (_tab == Tab.Chat) RebuildChips();
+    }
+
+    private MenuFlyout VitalsMenu()
+    {
+        var menu = new MenuFlyout();
+        var sizes = new List<(MenuItem Item, string Size)>();
+        foreach (var (label, size) in new[] { ("Small", "small"), ("Medium", "medium"), ("Large", "large") })
+        {
+            var item = new MenuItem { Header = label, ToggleType = MenuItemToggleType.CheckBox };
+            item.Click += (_, _) => SetVitalsSize(size);
+            menu.Items.Add(item);
+            sizes.Add((item, size));
+        }
+        menu.Items.Add(new Separator());
+        var hide = new MenuItem { Header = "Hide Vitals" };
+        hide.Click += (_, _) => SetVitalsSize("hidden");
+        menu.Items.Add(hide);
+        menu.Opening += (_, _) =>
+        {
+            foreach (var (item, size) in sizes) item.IsChecked = size == _vitalsSize;
+        };
+        return menu;
+    }
+
+    private void SetVitalsSize(string size)
+    {
+        _vitalsSize = size;
+        ApplyVitals();
+        _rememberVitals(size);
+    }
+
+    private void ApplyVitals()
+    {
+        var hidden = _vitalsSize == "hidden";
+        _pinnedScale.IsVisible = !hidden;
+        _vitalsShow.IsVisible = hidden && _pinnedKeys.Count > 0;
+        var scale = _vitalsSize switch { "small" => 0.72, "large" => 1.35, _ => 1.0 };
+        _pinnedScale.LayoutTransform = new ScaleTransform(scale, scale);
     }
 
     // ------------------------------------------------------------------ chat

@@ -158,6 +158,15 @@ internal sealed class SessionView : UserControl
         // tapping a focused box does not ask the system for the keyboard again).
         _input.AddHandler(PointerReleasedEvent, (_, _) => Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background),
             RoutingStrategies.Tunnel, handledEventsToo: true);
+        // A tap on the game text (not a scroll) puts the keyboard away; tapping the command line brings it back.
+        _output.AddHandler(PointerPressedEvent, (_, e) => _outputTapStart = e.GetPosition(this), RoutingStrategies.Tunnel, handledEventsToo: true);
+        _output.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (_outputTapStart is not { } start) return;
+            _outputTapStart = null;
+            var moved = e.GetPosition(this) - start;
+            if (Math.Abs(moved.X) < 10 && Math.Abs(moved.Y) < 10) HideKeyboard();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Send never takes the focus, so tapping it leaves the keyboard up.
         var sendButton = new Button { Content = "Send", Margin = new Thickness(6, 0, 0, 0), Focusable = false };
         sendButton.Click += (_, _) => SubmitInput();
@@ -1373,6 +1382,15 @@ internal sealed class SessionView : UserControl
     }
 
     private DateTime _reopenKeyboardUntil;
+    private Point? _outputTapStart;
+
+    /// <summary>Puts the on-screen keyboard away (the focus leaves the command line), if it is up.</summary>
+    private void HideKeyboard()
+    {
+        if (_inputPane is not { State: InputPaneState.Open } || !_input.IsFocused) return;
+        _reopenKeyboardUntil = default;
+        _focusSink.Focus();
+    }
 
     /// <summary>
     /// An invisible, zero-sized control beside the command line that the focus visits for a moment in

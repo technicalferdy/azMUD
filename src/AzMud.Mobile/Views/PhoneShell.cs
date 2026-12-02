@@ -333,13 +333,36 @@ internal sealed class PhoneShell : UserControl
         _rememberVitals(size);
     }
 
+    /// <summary>
+    /// Draws the gauges at a size itself (text and bars laid out at that size, so they stay sharp on every screen)
+    /// rather than having the pinned area scale a finished picture of them.
+    /// </summary>
+    public void SetGaugeScaler(Action<double> scaleGauges)
+    {
+        _scaleGauges = scaleGauges;
+        ApplyVitals();
+    }
+
+    private Action<double>? _scaleGauges;
+
     private void ApplyVitals()
     {
         var hidden = _vitalsSize == "hidden";
         _pinnedScale.IsVisible = !hidden;
         _vitalsShow.IsVisible = hidden && _pinnedKeys.Count > 0;
         var scale = _vitalsSize switch { "small" => 0.72, "large" => 1.35, _ => 1.0 };
-        _pinnedScale.LayoutTransform = new ScaleTransform(scale, scale);
+        // Only the gauges pinned (the usual case): they size themselves. Scaling the picture blurs it on Android,
+        // whose screens aren't a whole multiple of points the way an iPhone's are.
+        if (_scaleGauges is not null && _pinnedKeys.All(k => ReferenceEquals(k, _gauges)))
+        {
+            _pinnedScale.LayoutTransform = null;
+            _scaleGauges(scale);
+        }
+        else
+        {
+            _scaleGauges?.Invoke(1);
+            _pinnedScale.LayoutTransform = new ScaleTransform(scale, scale);
+        }
     }
 
     // ------------------------------------------------------------------ chat

@@ -94,7 +94,7 @@ internal sealed class SessionView : UserControl
         {
             // The phone's gauges are one row of columns (UpdatePhoneGauge), not the tablet's caption/bar/percent rows.
             _gauges.ColumnDefinitions.Clear();
-            _gauges.Margin = new Thickness(3, 0);
+            _gauges.Margin = new Thickness(2, 0);
         }
         Session = session;
         _prefs = new SessionPreferences(session.Profile);
@@ -354,6 +354,7 @@ internal sealed class SessionView : UserControl
                     _saveTimer.Stop();
                     _saveTimer.Start();
                 });
+            _shell.SetGaugeScaler(ScalePhoneGauges);
             if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
             Content = new Panel { Children = { _shell, _overlay } };
         }
@@ -1460,7 +1461,26 @@ internal sealed class SessionView : UserControl
         }
     }
 
-    private readonly Dictionary<string, (ProgressBar Bar, TextBlock Label)> _phoneGauges = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (ProgressBar Bar, TextBlock Label, StackPanel Cell)> _phoneGauges = new(StringComparer.OrdinalIgnoreCase);
+    private double _phoneGaugeScale = 1;
+
+    /// <summary>Lays the phone's gauges out at a size (Small 0.72, Medium 1, Large 1.35), in whole pixels so they stay sharp.</summary>
+    private void ScalePhoneGauges(double scale)
+    {
+        _phoneGaugeScale = scale;
+        _gauges.Margin = new Thickness(Math.Round(3 * scale), 0);
+        foreach (var (bar, label, cell) in _phoneGauges.Values) SizePhoneGauge(bar, label, cell);
+    }
+
+    private void SizePhoneGauge(ProgressBar bar, TextBlock label, StackPanel cell)
+    {
+        var s = _phoneGaugeScale;
+        label.FontSize = Math.Max(9, Math.Round(11 * s));
+        bar.Height = bar.MinHeight = Math.Max(3, Math.Round(5 * s));
+        cell.Spacing = Math.Max(2, Math.Round(3 * s));
+        // A clear gap between the bars: 11 either side at Medium (22 between), never under 8 (16 between).
+        cell.Margin = new Thickness(Math.Max(8, Math.Round(11 * s)), Math.Max(4, Math.Round(7 * s)));
+    }
 
     /// <summary>
     /// A phone's gauges: one row, a column each, the caption and numbers ("HP 1851/1851") above a thin bar. However
@@ -1478,14 +1498,16 @@ internal sealed class SessionView : UserControl
             var brush = color is { Length: > 0 } && Color.TryParse(color, out var c) ? new SolidColorBrush(c) : GaugeBrush(caption, column);
             var bar = new ProgressBar
             {
-                Height = 5, MinHeight = 5, Minimum = 0, CornerRadius = new CornerRadius(3), Foreground = brush,
+                Height = 5, MinHeight = 5, MinWidth = 0, Minimum = 0, CornerRadius = new CornerRadius(3), Foreground = brush,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 Background = new SolidColorBrush(Color.FromRgb(0x33, 0x28, 0x1C)),
             };
-            // 11 points either side: a clear gap between the bars (22 points; still about 16 at Small).
-            var cell = new StackPanel { Spacing = 3, Margin = new Thickness(11, 7), Children = { label, bar } };
+            // MinWidth 0: the theme's own minimum bar width could push the bars into each other on a narrow phone.
+            var cell = new StackPanel { ClipToBounds = true, Children = { label, bar } };
+            SizePhoneGauge(bar, label, cell);
             Grid.SetColumn(cell, column);
             _gauges.Children.Add(cell);
-            gauge = (bar, label);
+            gauge = (bar, label, cell);
             _phoneGauges[id] = gauge;
             if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
         }

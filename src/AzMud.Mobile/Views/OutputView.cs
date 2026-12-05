@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Avalonia.Media;
@@ -401,7 +402,7 @@ internal sealed class OutputView : UserControl
             Children = { MakeButton("Close", false, CloseCopy), MakeButton("Copy All", false, () => Copy(true)), MakeButton("Copy", true, () => Copy(false)) },
         };
         var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        DockPanel.SetDock(buttons, Dock.Right);
+        DockPanel.SetDock(buttons, Avalonia.Controls.Dock.Right);
         foot.Children.Add(buttons);
         foot.Children.Add(status);
         var head = new TextBlock

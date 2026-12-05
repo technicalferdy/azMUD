@@ -74,6 +74,8 @@ internal sealed class SessionView : UserControl
     private readonly List<string> _history = [];
     private ISettingsEditor? _editor;
     private EditorPane? _editorPane;
+    private FloatingWindow? _editorWindow;
+    private const string EditorWindowOption = "tablet.editor.window";
     private readonly SessionPreferences _prefs;
     private readonly DispatcherTimer _saveTimer;
     private PreferencesPane? _prefsPane;
@@ -488,6 +490,11 @@ internal sealed class SessionView : UserControl
 
     private void OpenEditor(SettingKind? kind)
     {
+        if (!_phone)
+        {
+            OpenFloatingEditor(kind);
+            return;
+        }
         if (_editor is null)
         {
             Action close = () =>
@@ -511,6 +518,35 @@ internal sealed class SessionView : UserControl
             _shell.SetScripts(_editorPane!.View);
             _shell.Select(PhoneShell.Tab.Scripts);
         }
+    }
+
+    /// <summary>
+    /// A tablet's package editor: a floating window over the session (moved by its bar, resized by its corner, ⤢ to fill
+    /// the screen), the list and the setting side by side when it is wide enough. Closing keeps it as it was left.
+    /// </summary>
+    private void OpenFloatingEditor(SettingKind? kind)
+    {
+        if (_editorWindow is null)
+        {
+            var view = new PhoneSettingsEditorView(Session, () => _main.Save(Session.Profile), CloseFloatingEditor);
+            view.SetDoneVisible(false);
+            _editor = view;
+            _editorWindow = new FloatingWindow("Package Editor", view, Session.Profile.Options.GetValueOrDefault(EditorWindowOption), frame =>
+            {
+                Session.Profile.Options[EditorWindowOption] = frame;
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }, CloseFloatingEditor);
+        }
+        _editor!.ShowKind(kind);
+        _editor.Refresh();
+        // Under any question or note shown over the session.
+        if (!_overlay.Children.Contains(_editorWindow)) _overlay.Children.Insert(0, _editorWindow);
+    }
+
+    private void CloseFloatingEditor()
+    {
+        if (_editorWindow is not null) _overlay.Children.Remove(_editorWindow);
     }
 
     // File › Import Settings / Export Settings, through the system's file picker.

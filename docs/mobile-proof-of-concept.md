@@ -117,7 +117,10 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   off, Duplicate, Move to class, Test against a line and Delete. Tapping a setting opens it full screen: Save at the
   top (a dot while there are unsaved changes; going back asks), the fields for its kind, the class picked from the
   class tree, and for a trigger a box to paste a line from the game and see whether it matches and what %1, %2… are.
-  The iPad keeps its list-above-editor layout.
+  On a tablet (iPad, Android) the same editor floats over the session in a window: drag its bar to move it, its
+  bottom-right corner to resize it, ⤢ (or a double-tap on the bar) to fill the screen and back, ✕ to close it (it
+  opens again as it was left, where it was left). From 720 points wide the list and the setting sit side by side;
+  narrower, it goes a page at a time.
 - **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
 
 The phone keeps its own `layout.phone.json` (and `layouts/default.phone.json`), so it never changes the tablet's

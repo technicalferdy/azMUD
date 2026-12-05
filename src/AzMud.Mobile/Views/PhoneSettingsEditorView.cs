@@ -20,7 +20,8 @@ namespace AzMud.Mobile.Views;
 /// on/off switch; kind chips with counts; a search), and a setting's editor full screen (Save at the top, a dot while
 /// there are unsaved changes; for a trigger, a box to test the pattern against a line from the game). A setting's class
 /// is picked from the class tree rather than typed. Press and hold a row for Turn off, Duplicate, Move to class and Delete.
-/// The iPad keeps <see cref="SettingsEditorView"/>.
+/// On a tablet it lives in a floating window: when that is wide enough (<see cref="SplitWidth"/>) the list and the
+/// setting sit side by side; narrower, it goes a page at a time as on the phone.
 /// </summary>
 internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
 {
@@ -36,6 +37,11 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
     private static readonly IBrush Good = new SolidColorBrush(Color.FromRgb(0x7F, 0xBF, 0x5F));
     private static readonly IBrush GoodBack = new SolidColorBrush(Color.FromRgb(0x18, 0x20, 0x0F));
     private static readonly IBrush Dim = new SolidColorBrush(Color.FromArgb(0x99, 0x08, 0x06, 0x04));
+
+    /// <summary>From this width the list and the setting show side by side.</summary>
+    public const double SplitWidth = 720;
+
+    private const double SplitListWidth = 380;
 
     private readonly IMudSession _session;
     private readonly Func<bool> _save;
@@ -56,6 +62,12 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
 
     // ---- the editor
     private readonly Grid _editPage;
+    private readonly Grid _pages = new();
+    private readonly Panel _editHost = new();
+    private readonly Border _listHost;
+    private readonly TextBlock _placeholder;
+    private readonly Button _backButton, _doneButton;
+    private bool _split;
     private readonly TextBlock _editTitle, _nameLabel, _valueLabel, _hint, _message;
     private readonly Border _dirtyDot;
     private readonly TextBox _name, _value, _script, _testLine;
@@ -80,8 +92,8 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         // ================================================================ the list page
         _upButton = IconButton(Icons.ChevronLeft, "Up one class", () => Open(_folder?.Parent is { IsRoot: false } up ? up : null));
         _listTitle = Title("Package Editor");
-        var done = TextButton("Done", () => _close());
-        var listBar = Bar(_upButton, _listTitle, done);
+        _doneButton = TextButton("Done", () => _close());
+        var listBar = Bar(_upButton, _listTitle, _doneButton);
 
         _search = new TextBox
         {
@@ -127,7 +139,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         Place(_listPage, new Panel { Children = { _rowsScroll, newButton } }, 4);
 
         // ================================================================ the editor page
-        var back = IconButton(Icons.ChevronLeft, "Back to the list", Back);
+        _backButton = IconButton(Icons.ChevronLeft, "Back to the list", Back);
         _editTitle = Title("");
         _dirtyDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = AppTheme.AccentText, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(_dirtyDot, "Unsaved changes");
@@ -137,7 +149,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             Background = AppTheme.Accent, Foreground = AppTheme.OnAccent, BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center,
         };
         saveButton.Click += (_, _) => Save();
-        var editBar = Bar(back, _editTitle, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _dirtyDot, saveButton } });
+        var editBar = Bar(_backButton, _editTitle, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _dirtyDot, saveButton } });
 
         _nameLabel = Caption("NAME");
         _name = Field(mono: true);
@@ -179,7 +191,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             CornerRadius = new CornerRadius(10), Background = AppTheme.Key, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        _classButton.Click += (_, _) => PickClass(_target, folder => { _target = folder; ShowTarget(); Changed(); }, _item as ClassFolder);
+        _classButton.Click += (_, _) => PickClass(_target, folder => { _target = folder; ShowTarget(); Changed(); }, _item as ClassFolder, "Class");
 
         _enabledSwitch = Switch(false, () => { _enabled = !_enabled; SetSwitch(_enabledSwitch, _enabled); Changed(); });
         var enabledRow = new DockPanel { MinHeight = 44 };
@@ -214,13 +226,53 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         Place(_editPage, editBar, 0);
         Place(_editPage, _editScroll, 1);
 
-        Content = new Panel { Background = AppTheme.Background, Children = { _listPage, _editPage, _overlay } };
+        _placeholder = new TextBlock
+        {
+            Text = "Pick a setting to edit it here, or tap New.", Foreground = AppTheme.Muted, FontSize = 15,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center, Margin = new Thickness(24),
+        };
+        _editHost.Children.Add(_editPage);
+        _editHost.Children.Add(_placeholder);
+        _listHost = new Border { Child = _listPage, BorderBrush = AppTheme.Line };
+        _pages.Children.Add(_listHost);
+        _pages.Children.Add(_editHost);
+        Content = new Panel { Background = AppTheme.Background, Children = { _pages, _overlay } };
+        SizeChanged += (_, e) =>
+        {
+            var split = e.NewSize.Width >= SplitWidth;
+            if (split == _split) return;
+            _split = split;
+            Arrange();
+            Refresh();
+        };
+        Arrange();
         Refresh();
     }
 
     private ClassFolder Root => _session.Profile.Root;
 
     // ------------------------------------------------------------------ ISettingsEditor
+
+    /// <summary>Shows or hides Done (a floating window has its own close button).</summary>
+    public void SetDoneVisible(bool visible) => _doneButton.IsVisible = visible;
+
+    /// <summary>
+    /// Side by side (list left, setting right) or a page at a time, by the width: what shows follows whether a setting
+    /// is open.
+    /// </summary>
+    private void Arrange()
+    {
+        _pages.ColumnDefinitions = _split ? new ColumnDefinitions($"{SplitListWidth},*") : new ColumnDefinitions("*");
+        Grid.SetColumn(_listHost, 0);
+        Grid.SetColumn(_editHost, _split ? 1 : 0);
+        _listHost.BorderThickness = new Thickness(0, 0, _split ? 1 : 0, 0);
+        _listHost.IsVisible = _split || _item is null;
+        _editHost.IsVisible = _split || _item is not null;
+        _editPage.IsVisible = _item is not null;
+        _placeholder.IsVisible = _split && _item is null;
+        _backButton.IsVisible = !_split;
+    }
 
     public void ShowKind(SettingKind? kind)
     {
@@ -357,9 +409,25 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         var (title, detail) = RowText(item);
         if (showPath && item.Parent is { IsRoot: false } parent) detail = $"{parent.FullPath} · {detail}";
         var row = RowButton(KindIcon(item.Kind), title, detail, mono: item is Trigger, warn: false, dim: !item.IsEffectivelyEnabled,
-            chevron: false, () => Edit(item, isNew: false, inClass: null));
+            chevron: false, () => OpenSetting(item));
+        if (_split && ReferenceEquals(item, _item)) row.Background = AppTheme.KeyMain;
         AttachHold(row, item);
         return RowWithSwitch(row, item);
+    }
+
+    /// <summary>Opens a setting from the list; side by side, unsaved changes to the open one are asked about first.</summary>
+    private void OpenSetting(SettingItem item)
+    {
+        if (ReferenceEquals(item, _item)) return;
+        if (!_dirty || _item is null)
+        {
+            Edit(item, isNew: false, inClass: null);
+            return;
+        }
+        Ask(_isNew ? "Keep the new setting?" : "Save your changes first?", "",
+            ("Save", true, () => { if (Save()) Edit(item, isNew: false, inClass: null); }),
+            ("Discard", false, () => Edit(item, isNew: false, inClass: null)),
+            ("Keep editing", false, () => { }));
     }
 
     /// <summary>A row's two lines: what it is called and what it does.</summary>
@@ -638,16 +706,15 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         _loading = false;
         SetDirty(isNew);
         RunTest();
-        _listPage.IsVisible = false;
-        _editPage.IsVisible = true;
+        Arrange();
+        if (_split) Refresh(); // the open setting is marked in the list
         _editScroll.Offset = default;
     }
 
     private void ShowList()
     {
         _item = null;
-        _editPage.IsVisible = false;
-        _listPage.IsVisible = true;
+        Arrange();
         Refresh();
     }
 
@@ -660,7 +727,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             return;
         }
         Ask(_isNew ? "Keep this new setting?" : "Save your changes?", "",
-            ("Save", true, Save), ("Discard", false, ShowList), ("Keep editing", false, () => { }));
+            ("Save", true, () => Save()), ("Discard", false, ShowList), ("Keep editing", false, () => { }));
     }
 
     private void Changed()
@@ -756,19 +823,19 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         _testResultBox.Background = matched == true ? GoodBack : Brushes.Transparent;
     }
 
-    private void Save()
+    private bool Save()
     {
-        if (_item is not { } item) return;
+        if (_item is not { } item) return false;
         var name = _name.Text?.Trim() ?? "";
         if (name.Length == 0)
         {
             _message.Text = $"The {_nameLabel.Text?.ToLowerInvariant() ?? "name"} is empty.";
-            return;
+            return false;
         }
         if (item is ClassFolder moving && _target is { } into && (ReferenceEquals(into, moving) || SettingsEditorView.IsInside(into, moving)))
         {
             _message.Text = "A class cannot go inside itself.";
-            return;
+            return false;
         }
         switch (item)
         {
@@ -805,8 +872,11 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         // Back to the class it is in, with the change in the list.
         _folder = target.IsRoot ? null : target;
         _search.Text = "";
-        ShowList();
+        // Side by side the setting stays open (saved); a page at a time it goes back to the list.
+        if (_split) Edit(item, isNew: false, inClass: null);
+        else ShowList();
         if (!saved) Ask("Applied, but not saved", "The change works in this session, but the session could not be saved.", ("OK", true, () => { }));
+        return true;
     }
 
     private void DeleteFromEditor()
@@ -829,7 +899,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
     /// A sheet listing the class tree (Top level first; classes that are off say so): picking one calls
     /// <paramref name="picked"/>. <paramref name="moving"/> is a class being moved, which cannot go inside itself.
     /// </summary>
-    private void PickClass(ClassFolder? current, Action<ClassFolder?> picked, ClassFolder? moving)
+    private void PickClass(ClassFolder? current, Action<ClassFolder?> picked, ClassFolder? moving, string heading = "Move to class")
     {
         var list = new StackPanel();
         void Option(ClassFolder? folder, int depth)
@@ -901,7 +971,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         addRow.Children.Add(newName);
         list.Children.Add(addRow);
 
-        var title = new TextBlock { Text = moving is not null || _editPage.IsVisible == false ? "Move to class" : "Class", FontFamily = AppTheme.TitleFont, FontSize = 16, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = heading, FontFamily = AppTheme.TitleFont, FontSize = 16, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
         var close = IconButton(Icons.ChevronDown, "Close", CloseOverlay);
         var head = new DockPanel { Margin = new Thickness(16, 6, 6, 6) };
         DockPanel.SetDock(close, Avalonia.Controls.Dock.Right);

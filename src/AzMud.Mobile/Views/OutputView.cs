@@ -6,6 +6,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using AzMud.App.Controls;
@@ -26,6 +28,8 @@ namespace AzMud.Mobile.Views;
 /// height can be dragged.</para>
 /// <para><b>Batching.</b> Lines arriving together (a flood) are added at once, before the next frame is drawn, and the
 /// oldest are trimmed in one step: adding them one at a time laid the list out again for each line.</para>
+/// <para><b>Copying.</b> Press and hold on the text: the lines around the one held open in a card as selectable text
+/// (drag the handles to choose), with Copy and Copy All. The held line starts selected.</para>
 /// </remarks>
 internal sealed class OutputView : UserControl
 {
@@ -80,7 +84,8 @@ internal sealed class OutputView : UserControl
         _splitter = TouchSplitter.AddRows(_grid, 1, out _splitterGrip);
         _splitter.IsVisible = _splitterGrip.IsVisible = false;
         _grid.Children.Add(_liveFrame);
-        Content = _grid;
+        Content = new Panel { Children = { _grid, _copyLayer } };
+        AttachHold();
 
         // The user's own scrolling: touch and mouse drags (and their flick) and the wheel. Only these stop following.
         _scroll.AddHandler(PointerPressedEvent, (_, _) => _userScrolling = true, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -297,6 +302,151 @@ internal sealed class OutputView : UserControl
                     if (_liveFrame.IsVisible && !IsAtBottom(_live)) QueueLiveScroll(attempt + 1);
                 }, DispatcherPriority.Background);
         }, DispatcherPriority.Background);
+    }
+
+    // ------------------------------------------------------------------ copying (press and hold)
+
+    /// <summary>Lines either side of the held one put in the copy card.</summary>
+    private const int CopyContext = 60;
+
+    private readonly Panel _copyLayer = new() { IsVisible = false, ZIndex = 30 };
+
+    /// <summary>Press and hold on the text (not a scroll: moving cancels it) opens the copy card.</summary>
+    private void AttachHold()
+    {
+        DispatcherTimer? timer = null;
+        var start = new Point();
+        StyledLine? held = null;
+        void Cancel()
+        {
+            timer?.Stop();
+            timer = null;
+        }
+        _scroll.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            Cancel();
+            if (!e.GetCurrentPoint(_scroll).Properties.IsLeftButtonPressed) return;
+            start = e.GetPosition(_scroll);
+            held = (e.Source as Visual)?.FindAncestorOfType<StyledTextBlock>(includeSelf: true)?.Line;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            timer.Tick += (_, _) =>
+            {
+                Cancel();
+                ShowCopy(held);
+            };
+            timer.Start();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _scroll.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (timer is null) return;
+            var moved = e.GetPosition(_scroll) - start;
+            if (Math.Abs(moved.X) > 10 || Math.Abs(moved.Y) > 10) Cancel();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _scroll.AddHandler(PointerReleasedEvent, (_, _) => Cancel(), Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    /// <summary>
+    /// The copy card: the lines around <paramref name="held"/> (or the last ones) as read-only text that can be selected
+    /// with the system's handles, the held line selected to start with.
+    /// </summary>
+    private void ShowCopy(StyledLine? held)
+    {
+        if (_lines.Count == 0) return;
+        var index = held is null ? -1 : _lines.IndexOf(held);
+        var first = index < 0 ? Math.Max(0, _lines.Count - 2 * CopyContext) : Math.Max(0, index - CopyContext);
+        var last = index < 0 ? _lines.Count - 1 : Math.Min(_lines.Count - 1, index + CopyContext);
+        var text = new System.Text.StringBuilder();
+        int selStart = 0, selEnd = 0;
+        for (var i = first; i <= last; i++)
+        {
+            if (i == index) selStart = text.Length;
+            text.Append(_lines[i].Text);
+            if (i == index) selEnd = text.Length;
+            if (i < last) text.Append('\n');
+        }
+
+        var box = new TextBox
+        {
+            Text = text.ToString(), IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            FontFamily = _font, FontSize = Math.Min(_textSize, 15), Background = AppTheme.InputBackground, Foreground = AppTheme.OutputText,
+            BorderBrush = AppTheme.Border, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8),
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Disabled);
+        var status = new TextBlock { Foreground = AppTheme.Muted, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+
+        async void Copy(bool all)
+        {
+            var chosen = all ? box.Text ?? "" : box.SelectedText;
+            if (string.IsNullOrEmpty(chosen)) chosen = index >= 0 ? _lines[index].Text : "";
+            if (chosen.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            await clipboard.SetTextAsync(chosen);
+            var count = chosen.Split('\n').Length;
+            status.Text = count == 1 ? "Copied." : $"Copied {count} lines.";
+        }
+        Button MakeButton(string label, bool main, Action act)
+        {
+            var button = new Button
+            {
+                Content = label, Height = 40, Padding = new Thickness(16, 0), CornerRadius = new CornerRadius(8), FontWeight = main ? FontWeight.Bold : FontWeight.Normal,
+                Background = main ? AppTheme.Accent : AppTheme.Key, Foreground = main ? AppTheme.OnAccent : AppTheme.Text,
+                BorderBrush = AppTheme.Border, BorderThickness = new Thickness(main ? 0 : 1), VerticalContentAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0), Focusable = false,
+            };
+            button.Click += (_, _) => act();
+            return button;
+        }
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { MakeButton("Close", false, CloseCopy), MakeButton("Copy All", false, () => Copy(true)), MakeButton("Copy", true, () => Copy(false)) },
+        };
+        var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        DockPanel.SetDock(buttons, Dock.Right);
+        foot.Children.Add(buttons);
+        foot.Children.Add(status);
+        var head = new TextBlock
+        {
+            Text = "Drag the handles to choose, then Copy. Copy with nothing chosen takes the line you held.",
+            Foreground = AppTheme.Muted, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+        };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        Grid.SetRow(box, 1);
+        Grid.SetRow(foot, 2);
+        layout.Children.Add(head);
+        layout.Children.Add(box);
+        layout.Children.Add(foot);
+        var card = new Border
+        {
+            Child = layout, MaxWidth = 720, Margin = new Thickness(12, 24), Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(16), Background = AppTheme.Bar, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
+            BoxShadow = BoxShadows.Parse("0 16 40 0 #B0000000"),
+        };
+        var shade = new Border { Background = new SolidColorBrush(Color.FromArgb(0x99, 0x08, 0x06, 0x04)) };
+        // Closes on a tap outside the card (pressed and lifted there: the lift ending the hold is not that).
+        var pressed = false;
+        shade.PointerPressed += (_, e) => { pressed = true; e.Handled = true; };
+        shade.PointerReleased += (_, e) =>
+        {
+            if (!pressed) return;
+            e.Handled = true;
+            CloseCopy();
+        };
+        _copyLayer.Children.Clear();
+        _copyLayer.Children.Add(shade);
+        _copyLayer.Children.Add(card);
+        _copyLayer.IsVisible = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            box.Focus();
+            box.SelectionStart = selStart;
+            box.SelectionEnd = selEnd;
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void CloseCopy()
+    {
+        _copyLayer.IsVisible = false;
+        _copyLayer.Children.Clear();
     }
 
     /// <summary>The scrollback: an observable list that can add many lines and drop many old ones in one change each.</summary>

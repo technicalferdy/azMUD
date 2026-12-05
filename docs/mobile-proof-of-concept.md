@@ -46,6 +46,9 @@ Each platform head only starts the app and supplies the three things only it can
 - **Sessions.** Saved sessions in the desktop's own format (`sessions/<name>/session.azmud.json`), so a session folder
   works in both apps. There are two built-in test worlds: Demo World (fake) and Loopback MUD (the real engine with GMCP,
   zScript and Lua, in-process). Any host, port and TLS can be added.
+- **Copying text.** Press and hold on the output (or a named window): the lines around the one held open in a card as
+  selectable text, the held line already selected. Drag the handles to choose; Copy (the selection, or the held line)
+  and Copy All.
 - **Session screen, laid out like the desktop.**
   - A toolbar with the desktop's icons: Sessions; Settings, Aliases, Variables, Triggers, Paths, Macros, Buttons;
     Prefs, Windows; Connect; and More. A floating pill hides and shows the toolbar.

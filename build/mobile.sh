@@ -8,6 +8,7 @@
 #   build/mobile.sh ios-publish      an .ipa (signed as for ios-run unless CODESIGN_KEY / CODESIGN_PROVISION are set)
 #   build/mobile.sh android-build    build the Android app (Release)
 #   build/mobile.sh android-run      install and start on a connected Android device or a running emulator
+#                                    (ANDROID_DEVICE=<serial from adb devices> to pick one)
 #   build/mobile.sh android-publish  an .apk (debug-signed unless ANDROID_KEYSTORE is set, see below)
 #   build/mobile.sh mac-phone        the phone layout in a window on the Mac
 #   build/mobile.sh mac-tablet       the tablet layout in a window on the Mac
@@ -100,7 +101,12 @@ case "$command" in
     android-run)
         android_env
         # Build, install and start in one go (dotnet run's separate deploy step loses track of dotnet).
-        run dotnet build src/AzMud.Android -t:Run -c Release -f net10.0-android
+        # With more than one emulator or device: ANDROID_DEVICE=emulator-5556 (a serial from `adb devices`).
+        if [[ -n "${ANDROID_DEVICE:-}" ]]; then
+            run dotnet build src/AzMud.Android -t:Run -c Release -f net10.0-android "-p:AdbTarget=-s $ANDROID_DEVICE"
+        else
+            run dotnet build src/AzMud.Android -t:Run -c Release -f net10.0-android
+        fi
         ;;
     android-publish)
         android_env

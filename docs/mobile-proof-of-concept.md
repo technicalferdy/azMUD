@@ -125,6 +125,9 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   bottom-right corner to resize it, ⤢ (or a double-tap on the bar) to fill the screen and back, ✕ to close it (it
   opens again as it was left, where it was left). From 720 points wide the list and the setting sit side by side;
   narrower, it goes a page at a time.
+- **Preferences** look and work the same way: a list of sections (Text, Word wrap, Command line, Logging, Bell and
+  notifications, Anti-spam), each saying how it is set, and a section's settings on their own page with switches. On a
+  tablet they float in their own window (side by side when wide); on a phone, a page at a time.
 - **More**: Sessions, Connect, Preferences, keep-alive, Windows (show or hide each), then the session menu.
 
 The phone keeps its own `layout.phone.json` (and `layouts/default.phone.json`), so it never changes the tablet's

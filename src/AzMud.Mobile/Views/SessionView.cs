@@ -540,8 +540,9 @@ internal sealed class SessionView : UserControl
         }
         _editor!.ShowKind(kind);
         _editor.Refresh();
-        // Under any question or note shown over the session.
-        if (!_overlay.Children.Contains(_editorWindow)) _overlay.Children.Insert(0, _editorWindow);
+        // Under any question or note shown over the session, over the other floating window.
+        _overlay.Children.Remove(_editorWindow);
+        _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _editorWindow);
     }
 
     private void CloseFloatingEditor()
@@ -1311,6 +1312,29 @@ internal sealed class SessionView : UserControl
 
     private void OpenPreferences()
     {
+        if (!_phone)
+        {
+            // A tablet: a floating window, like the package editor (its own place and size).
+            if (_prefsWindow is null)
+            {
+                var view = new PreferencesView(_prefs, PreferencesChanged, ClosePreferencesWindow);
+                view.SetDoneVisible(false);
+                _prefsWindow = new FloatingWindow("Preferences", view, Session.Profile.Options.GetValueOrDefault(PrefsWindowOption), frame =>
+                {
+                    Session.Profile.Options[PrefsWindowOption] = frame;
+                    _saveTimer.Stop();
+                    _saveTimer.Start();
+                }, ClosePreferencesWindow, new Size(780, 620));
+            }
+            if (!_overlay.Children.Contains(_prefsWindow)) _overlay.Children.Insert(0, _prefsWindow);
+            else
+            {
+                // Already open: to the front, over the package editor.
+                _overlay.Children.Remove(_prefsWindow);
+                _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _prefsWindow);
+            }
+            return;
+        }
         if (_prefsPane is null)
         {
             _prefsPane = new PreferencesPane(new PreferencesView(_prefs, PreferencesChanged, () =>
@@ -1322,6 +1346,14 @@ internal sealed class SessionView : UserControl
         }
         _dock.Show(_prefsPane);
         _shell?.ShowExtra(_prefsPane.View);
+    }
+
+    private FloatingWindow? _prefsWindow;
+    private const string PrefsWindowOption = "tablet.prefs.window";
+
+    private void ClosePreferencesWindow()
+    {
+        if (_prefsWindow is not null) _overlay.Children.Remove(_prefsWindow);
     }
 
     /// <summary>A preference changed: apply them, and save the session a moment later (not on every keystroke).</summary>

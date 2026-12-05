@@ -20,12 +20,15 @@ internal sealed class FloatingWindow : Border
 
     private readonly Action<string> _remember;
     private readonly Button _maximize;
+    private readonly Size _firstSize;
     private Rect _frame;
     private bool _max, _placed;
 
-    public FloatingWindow(string title, Control content, string? saved, Action<string> remember, Action close)
+    /// <param name="firstSize">Its size the first time (then as it was left); 900 × 720 if not given.</param>
+    public FloatingWindow(string title, Control content, string? saved, Action<string> remember, Action close, Size? firstSize = null)
     {
         _remember = remember;
+        _firstSize = firstSize ?? new Size(900, 720);
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         CornerRadius = new CornerRadius(16);
@@ -164,8 +167,8 @@ internal sealed class FloatingWindow : Border
             if (!_placed)
             {
                 // First time: wide enough for the list and the setting side by side, in the middle.
-                var w = Math.Min(900, room.Width - 2 * Edge);
-                var h = Math.Min(720, room.Height - 2 * Edge);
+                var w = Math.Min(_firstSize.Width, room.Width - 2 * Edge);
+                var h = Math.Min(_firstSize.Height, room.Height - 2 * Edge);
                 _frame = new Rect((room.Width - w) / 2, (room.Height - h) / 2, w, h);
                 _placed = true;
             }

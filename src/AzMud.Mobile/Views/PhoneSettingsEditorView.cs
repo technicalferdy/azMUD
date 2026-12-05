@@ -1099,7 +1099,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
     }
 
     /// <summary>An on/off switch drawn in the app's colours (a pill with a knob).</summary>
-    private static Button Switch(bool on, Action toggle)
+    internal static Button Switch(bool on, Action toggle)
     {
         var button = new Button
         {
@@ -1111,7 +1111,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         return button;
     }
 
-    private static void SetSwitch(Button button, bool on)
+    internal static void SetSwitch(Button button, bool on)
     {
         button.Content = new Border
         {
@@ -1165,7 +1165,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         chip.Foreground = on ? AppTheme.Text : AppTheme.Muted;
     }
 
-    private static Control Bar(Control left, Control title, Control right)
+    internal static Control Bar(Control left, Control title, Control right)
     {
         var bar = new DockPanel { MinHeight = 56, Margin = new Thickness(6, 4, 10, 4) };
         DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
@@ -1177,13 +1177,13 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         return new Border { Child = bar, Background = AppTheme.Bar, BorderBrush = AppTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
-    private static TextBlock Title(string text) => new()
+    internal static TextBlock Title(string text) => new()
     {
         Text = text, FontFamily = AppTheme.TitleFont, FontSize = 17, FontWeight = FontWeight.Bold, LetterSpacing = 1,
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
 
-    private static Button IconButton(Geometry icon, string name, Action act)
+    internal static Button IconButton(Geometry icon, string name, Action act)
     {
         var button = new Button
         {
@@ -1197,7 +1197,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         return button;
     }
 
-    private static Button TextButton(string text, Action act)
+    internal static Button TextButton(string text, Action act)
     {
         var button = new Button
         {
@@ -1209,7 +1209,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         return button;
     }
 
-    private static TextBlock Caption(string text) => new()
+    internal static TextBlock Caption(string text) => new()
     {
         Text = text, FontSize = 12, FontWeight = FontWeight.Bold, LetterSpacing = 1, Foreground = AppTheme.Muted,
     };

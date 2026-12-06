@@ -2,7 +2,10 @@ using AzMud.App.Services;
 using AzMud.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 
 namespace AzMud.App.Views;
@@ -12,10 +15,13 @@ public partial class SessionsWindow : Window
     /// <summary>The drag's data format: the dragged session's name.</summary>
     internal static readonly DataFormat<string> SessionFormat = DataFormat.CreateInProcessFormat<string>("azmud-session");
 
+    // The drag that starts here is done with the pointer captured on the list, not Avalonia's DragDrop: on macOS that
+    // starts an NSDraggingSession, and AppKit raises an Objective-C exception setting it up (macOS 27) that ends the app.
+    // The drop handlers below stay for drops that arrive as drag-and-drop events.
     private ProfileItemViewModel? _dragItem, _dragged;
-    private PointerPressedEventArgs? _dragPress;
     private Point _dragStart;
     private bool _dragging;
+    private ListBoxItem? _dropItem;
 
     public SessionsWindow()
     {
@@ -26,6 +32,18 @@ public partial class SessionsWindow : Window
         // cMUD: "click on a session icon and drag it over the folder and release the mouse button to drop the icon into the folder".
         ProfileList.AddHandler(PointerPressedEvent, OnListPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ProfileList.AddHandler(PointerMovedEvent, OnListPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ProfileList.AddHandler(PointerReleasedEvent, OnListPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ProfileList.AddHandler(PointerCaptureLostEvent, (_, _) => ResetListDrag(), Avalonia.Interactivity.RoutingStrategies.Direct);
+        ProfileList.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Escape || !_dragging) return;
+            ResetListDrag();
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ProfileList.Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class("dropTarget").Template().OfType<ContentPresenter>())
+        {
+            Setters = { new Setter(ContentPresenter.BackgroundProperty, new SolidColorBrush(Color.FromArgb(80, 90, 150, 255))) },
+        });
         ProfileList.AddHandler(DragDrop.DragOverEvent, OnListDragOver);
         ProfileList.AddHandler(DragDrop.DropEvent, OnListDrop);
         ProfileList.ContextRequested += OnListContextRequested;
@@ -116,35 +134,60 @@ public partial class SessionsWindow : Window
 
     private void OnListPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        _dragItem = null;
-        _dragging = false;
+        ResetListDrag();
         if (!e.GetCurrentPoint(ProfileList).Properties.IsLeftButtonPressed || EntryAt(e.Source) is not ProfileItemViewModel item) return;
         _dragItem = item;
-        _dragPress = e;
         _dragStart = e.GetPosition(ProfileList);
     }
 
-    private async void OnListPointerMoved(object? sender, PointerEventArgs e)
+    private void OnListPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_dragItem is null || _dragPress is null || _dragging) return;
-        var delta = e.GetPosition(ProfileList) - _dragStart;
-        if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6) return;
-        _dragging = true;
-        _dragged = _dragItem;
-        // The drag carries the session's name as text too: macOS's drag session needs an item it can put on the pasteboard.
-        var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(SessionFormat, _dragged.Name));
-        data.Add(DataTransferItem.CreateText(_dragged.Name));
-        try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move); }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { } // no drag on this platform
-        finally
+        if (_dragItem is null) return;
+        if (!e.GetCurrentPoint(ProfileList).Properties.IsLeftButtonPressed) { ResetListDrag(); return; }
+        if (!_dragging)
         {
-            _dragItem = null;
-            _dragPress = null;
-            _dragging = false;
-            _dragged = null;
+            var delta = e.GetPosition(ProfileList) - _dragStart;
+            if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6) return;
+            _dragging = true;
+            _dragged = _dragItem;
+            e.Pointer.Capture(ProfileList);
         }
+        var item = ItemAt(e);
+        var valid = item?.DataContext is SessionFolderItemViewModel;
+        if (!ReferenceEquals(item, _dropItem))
+        {
+            _dropItem?.Classes.Set("dropTarget", false);
+            _dropItem = valid ? item : null;
+            _dropItem?.Classes.Set("dropTarget", true);
+        }
+        ProfileList.Cursor = new Cursor(valid ? StandardCursorType.DragMove : StandardCursorType.No);
+        e.Handled = true;
     }
+
+    private void OnListPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var session = _dragging ? _dragged : null;
+        var folder = ItemAt(e)?.DataContext as SessionFolderItemViewModel;
+        ResetListDrag();
+        if (session is null || folder is null || ViewModel is not { } vm) return;
+        e.Handled = true;
+        try { vm.MoveToFolder(session, folder.Path); }
+        catch (Exception ex) { CrashReporter.Current?.ReportNonFatal("Dropping a session on a folder", ex); }
+    }
+
+    private void ResetListDrag()
+    {
+        var wasDragging = _dragging;
+        _dragItem = null;
+        _dragged = null;
+        _dragging = false;
+        _dropItem?.Classes.Set("dropTarget", false);
+        _dropItem = null;
+        if (wasDragging) ProfileList.Cursor = null;
+    }
+
+    private ListBoxItem? ItemAt(PointerEventArgs e) =>
+        (ProfileList.InputHitTest(e.GetPosition(ProfileList)) as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
 
     /// <summary>The session dragged and the folder under the mouse, or null when it is not a session over a folder.</summary>
     private (ProfileItemViewModel Session, SessionFolderItemViewModel Folder)? DropInfo(DragEventArgs e)

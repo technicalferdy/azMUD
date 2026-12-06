@@ -134,6 +134,8 @@ internal sealed class PhoneShell : UserControl
         var chat = new DockPanel();
         DockPanel.SetDock(chips, Avalonia.Controls.Dock.Top);
         chat.Children.Add(chips);
+        DockPanel.SetDock(_replySlot, Avalonia.Controls.Dock.Bottom);
+        chat.Children.Add(_replySlot);
         chat.Children.Add(new Panel { Children = { _chatSlot, _chatEmpty } });
         _chatPage = chat;
 
@@ -375,6 +377,7 @@ internal sealed class PhoneShell : UserControl
     public void ChatLine(WindowPane pane, StyledLine line)
     {
         if (_everPinned.Contains(pane) || _hidden.Contains(pane.WindowName)) return;
+        _composer?.Line(pane.WindowName, line.Text);
         var tagged = new StyledLine($"[{ChatLabel(pane.WindowName)}] ", TagStyle) { IsLocal = line.IsLocal };
         for (var i = 0; i < line.SpanCount; i++)
         {
@@ -388,9 +391,23 @@ internal sealed class PhoneShell : UserControl
         UpdateBadge();
     }
 
+    /// <summary>
+    /// The reply box along the bottom of Chat (see <see cref="ChatComposer"/>): set once the session can send.
+    /// </summary>
+    public void SetChatReply(ChatComposer composer)
+    {
+        _composer = composer;
+        _replySlot.Child = composer;
+        composer.SetWindow(_channel?.WindowName);
+    }
+
+    private readonly Decorator _replySlot = new();
+    private ChatComposer? _composer;
+
     private void ShowChannel(WindowPane? channel)
     {
         _channel = channel;
+        _composer?.SetWindow(channel?.WindowName);
         if (channel is null) _unread.Clear();
         else _unread.Remove(channel);
         _chatSlot.Child = HostFor(channel is null ? (object)_allChat : channel);
@@ -419,8 +436,14 @@ internal sealed class PhoneShell : UserControl
             var target = pane;
             var hide = new MenuItem { Header = "Hide from Chat" };
             hide.Click += (_, _) => SetHidden(target.WindowName, true);
+            var reply = new MenuItem { Header = "Set reply command…" };
+            reply.Click += (_, _) =>
+            {
+                ShowChannel(target);
+                _composer?.EditCommand(target.WindowName, ChatLabel(target.WindowName));
+            };
             _chips.Children.Add(Chip(ChatLabel(pane.WindowName), ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target),
-                new MenuFlyout { Items = { hide } }));
+                new MenuFlyout { Items = { reply, hide } }));
         }
     }
 

@@ -2,6 +2,15 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
+## Next
+
+### Phones
+
+- **Reply from Chat:** pick a window's chip in Chat and a reply box appears along the bottom. "hi all" on Gossip sends
+  `gossip hi all`; Clan, Kingdom, OCLAN and OOC work the same way. On Tells it sends `tell <name> …`, with the name filled
+  in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply command…** to give any
+  other window its own command, or none.
+
 ## v0.1.0-test (5 December 2026)
 
 The first test build of azMUD for touch screens. It runs the same engine as the desktop app (zScript, Lua, GMCP,

@@ -68,6 +68,7 @@ internal sealed class SessionView : UserControl
     private const string AffectsOption = "phone.affects";
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
+    private const string ChatReplyOption = "phone.chat.reply";
     private const string MovePadOption = "phone.movepad.offset";
     private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
@@ -361,6 +362,19 @@ internal sealed class SessionView : UserControl
                 });
             _shell.SetGaugeScaler(ScalePhoneGauges);
             if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
+            // Chat's reply box: windows' own commands are kept as "window=command|…".
+            var replies = (Session.Profile.Options.GetValueOrDefault(ChatReplyOption) ?? "")
+                .Split('|', StringSplitOptions.RemoveEmptyEntries)
+                .Select(pair => pair.Split('=', 2))
+                .Where(pair => pair.Length == 2)
+                .GroupBy(pair => pair[0], StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Last()[1], StringComparer.OrdinalIgnoreCase);
+            _shell.SetChatReply(new ChatComposer(text => Send(text, remember: true), replies, commands =>
+            {
+                Session.Profile.Options[ChatReplyOption] = string.Join('|', commands.Select(c => $"{c.Key}={c.Value}"));
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }));
             Content = new Panel { Children = { _shell, _overlay } };
         }
         SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);

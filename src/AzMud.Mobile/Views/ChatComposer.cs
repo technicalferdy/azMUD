@@ -1,0 +1,232 @@
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.TextInput;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Button = Avalonia.Controls.Button;
+
+namespace AzMud.Mobile.Views;
+
+/// <summary>
+/// The reply box along the bottom of the phone's Chat tab: with a window's filter chosen, what is typed goes out on that
+/// window's channel ("hi all" on Gossip sends <c>gossip hi all</c>). A tells window (cap) sends <c>tell &lt;name&gt; …</c> to
+/// whoever told you something last (the name can be changed). The commands are DSL's (from Shattered Archive's channel
+/// list); any window can be given its own (press and hold its chip › Set reply command…), or none. Windows with no
+/// command (Gains, XPs) and All show no box.
+/// </summary>
+internal sealed class ChatComposer : Border
+{
+    /// <summary>DSL's channel commands, by the window names scripts usually capture to.</summary>
+    private static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["cap"] = "tell", ["tell"] = "tell", ["tells"] = "tell",
+        ["gossip"] = "gossip", ["clan"] = "clan", ["cgossip"] = "cgossip", ["clangossip"] = "cgossip",
+        ["kingdom"] = "king", ["king"] = "king", ["okingdom"] = "oking", ["oking"] = "oking",
+        ["oclan"] = "oclan", ["ooc"] = "ooc", ["gtell"] = "gtell", ["group"] = "gtell",
+        ["say"] = "say", ["yell"] = "yell", ["shout"] = "shout", ["whisper"] = "whisper", ["pray"] = "pray",
+        ["radio"] = "radio", ["newbie"] = "newbie", ["quest"] = "quest", ["auction"] = "auction", ["grats"] = "grats",
+        ["ask"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
+    };
+
+    private readonly Dictionary<string, string> _custom;
+    private readonly Action<string> _send;
+    private readonly Action<IReadOnlyDictionary<string, string>> _remember;
+    private readonly TextBlock _destination = new() { FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBox _recipient, _message, _commandBox;
+    private readonly TextBlock _commandLabel;
+    private readonly Control _sendRow, _editRow;
+    private string? _window;
+    private string? _editing;
+
+    /// <param name="send">Sends a command to the game.</param>
+    /// <param name="custom">Commands set for windows (an empty one: no reply box for that window).</param>
+    /// <param name="remember">Called with the windows' own commands when one is set or cleared.</param>
+    public ChatComposer(Action<string> send, IReadOnlyDictionary<string, string> custom, Action<IReadOnlyDictionary<string, string>> remember)
+    {
+        _send = send;
+        _custom = new Dictionary<string, string>(custom, StringComparer.OrdinalIgnoreCase);
+        _remember = remember;
+        Background = AppTheme.Bar;
+        BorderBrush = AppTheme.Line;
+        BorderThickness = new Thickness(0, 1, 0, 0);
+        Padding = new Thickness(8, 6);
+        IsVisible = false;
+
+        // ---- sending
+        var chip = new Border
+        {
+            Child = _destination, Padding = new Thickness(10, 0), Height = 36, CornerRadius = new CornerRadius(18),
+            Background = AppTheme.KeyMain, BorderBrush = AppTheme.Accent, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _recipient = Box("Name", 110);
+        _recipient.Margin = new Thickness(0, 0, 6, 0);
+        _message = Box("Message", double.NaN);
+        _message.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Return)) return;
+            e.Handled = true;
+            SendMessage();
+        };
+        _recipient.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Return)) return;
+            e.Handled = true;
+            _message.Focus();
+        };
+        var sendButton = SmallButton("Send", main: true, SendMessage);
+        sendButton.Margin = new Thickness(6, 0, 0, 0);
+        var sendRow = new DockPanel();
+        DockPanel.SetDock(chip, Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(_recipient, Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
+        sendRow.Children.Add(chip);
+        sendRow.Children.Add(_recipient);
+        sendRow.Children.Add(sendButton);
+        sendRow.Children.Add(_message);
+        _sendRow = sendRow;
+
+        // ---- setting a window's command
+        _commandLabel = new TextBlock { FontSize = 13, Foreground = AppTheme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 6) };
+        _commandBox = Box("e.g. cgossip  (empty: no reply box)", double.NaN);
+        _commandBox.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Return)) return;
+            e.Handled = true;
+            SaveCommand();
+        };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(6, 0, 0, 0),
+            Children = { SmallButton("Cancel", main: false, () => EndEdit()), SmallButton("Save", main: true, SaveCommand) },
+        };
+        var editLine = new DockPanel();
+        DockPanel.SetDock(buttons, Avalonia.Controls.Dock.Right);
+        editLine.Children.Add(buttons);
+        editLine.Children.Add(_commandBox);
+        _editRow = new StackPanel { Children = { _commandLabel, editLine }, IsVisible = false };
+
+        Child = new Panel { Children = { _sendRow, _editRow } };
+    }
+
+    /// <summary>The window Chat shows now (null: All).</summary>
+    public void SetWindow(string? window)
+    {
+        if (!string.Equals(window, _window, StringComparison.OrdinalIgnoreCase)) EndEdit(update: false);
+        _window = window;
+        Update();
+    }
+
+    /// <summary>A line in a window: in a tells window, the name of whoever told you something (or whom you told) is kept.</summary>
+    public void Line(string window, string text)
+    {
+        if (CommandFor(window) != "tell" || _recipient.IsFocused) return;
+        var match = TellLine.Match(text);
+        if (match.Success) _recipient.Text = match.Groups["from"].Success ? match.Groups["from"].Value : match.Groups["to"].Value;
+    }
+
+    /// <summary>Asks for the command a window's replies go out with (press and hold its chip).</summary>
+    public void EditCommand(string window, string label)
+    {
+        _editing = window;
+        _commandLabel.Text = $"Reply command for {label}: what is typed goes after it.";
+        _commandBox.Text = _custom.TryGetValue(window, out var own) ? own : CommandFor(window) ?? "";
+        _sendRow.IsVisible = false;
+        _editRow.IsVisible = true;
+        IsVisible = true;
+        Dispatcher.UIThread.Post(() => _commandBox.Focus());
+    }
+
+    /// <summary>The command a window's replies use, or null for none.</summary>
+    private string? CommandFor(string? window)
+    {
+        if (window is null) return null;
+        if (_custom.TryGetValue(window, out var own)) return own.Trim().Length == 0 ? null : own.Trim();
+        return Known.GetValueOrDefault(window);
+    }
+
+    private void Update()
+    {
+        if (_editing is not null) return;
+        var command = CommandFor(_window);
+        IsVisible = command is not null;
+        _sendRow.IsVisible = true;
+        _editRow.IsVisible = false;
+        if (command is null) return;
+        var tell = command == "tell";
+        _destination.Text = tell ? "Tell" : command;
+        _recipient.IsVisible = tell;
+        _message.PlaceholderText = tell ? "Message" : $"Message on {command}";
+    }
+
+    private void SendMessage()
+    {
+        var command = CommandFor(_window);
+        var text = _message.Text?.Trim() ?? "";
+        if (command is null || text.Length == 0) return;
+        if (command == "tell")
+        {
+            var name = _recipient.Text?.Trim() ?? "";
+            if (name.Length == 0)
+            {
+                _recipient.Focus();
+                return;
+            }
+            _send($"tell {name} {text}");
+        }
+        else _send($"{command} {text}");
+        _message.Text = "";
+        _message.Focus();
+    }
+
+    private void SaveCommand()
+    {
+        if (_editing is not { } window) return;
+        var command = (_commandBox.Text ?? "").Trim();
+        // The same as the built-in one: nothing of its own to keep.
+        if (Known.TryGetValue(window, out var known) && known == command) _custom.Remove(window);
+        else _custom[window] = command;
+        _remember(_custom);
+        EndEdit();
+    }
+
+    private void EndEdit(bool update = true)
+    {
+        _editing = null;
+        if (update) Update();
+    }
+
+    private static TextBox Box(string placeholder, double width)
+    {
+        var box = new TextBox
+        {
+            PlaceholderText = placeholder, Width = width, MinHeight = 40, VerticalContentAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(10), Background = AppTheme.InputBackground, BorderBrush = AppTheme.Border,
+            FontFamily = OutputView.Mono, FontSize = 15,
+        };
+        TextInputOptions.SetAutoCapitalization(box, false);
+        TextInputOptions.SetShowSuggestions(box, false);
+        // A plain Return key on iOS: its Send key puts the keyboard away after every message.
+        TextInputOptions.SetReturnKeyType(box, OperatingSystem.IsIOS() ? TextInputReturnKeyType.Return : TextInputReturnKeyType.Send);
+        return box;
+    }
+
+    private static Button SmallButton(string text, bool main, Action act)
+    {
+        var button = new Button
+        {
+            Content = text, Height = 40, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(10), Focusable = false,
+            FontWeight = main ? FontWeight.Bold : FontWeight.Normal, VerticalContentAlignment = VerticalAlignment.Center,
+            Background = main ? AppTheme.Accent : AppTheme.Key, Foreground = main ? AppTheme.OnAccent : AppTheme.Text,
+            BorderBrush = AppTheme.Border, BorderThickness = new Thickness(main ? 0 : 1),
+        };
+        button.Click += (_, _) => act();
+        return button;
+    }
+
+    /// <summary>"Kael tells you '…'" (or "[Tells] Kael tells you…") and "You tell Kael '…'".</summary>
+    private static readonly Regex TellLine = new(@"^\s*(?:\[[^\]]*\]\s*)?(?:(?<from>[A-Z][A-Za-z']+) tells you|You tell (?<to>[A-Za-z']+))");
+}

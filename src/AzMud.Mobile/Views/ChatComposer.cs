@@ -31,7 +31,15 @@ internal sealed class ChatComposer : Border
         ["ask"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
     };
 
+    /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking).</summary>
+    private static readonly Dictionary<string, string> Alternates = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["king"] = "oking",
+    };
+
     private readonly Dictionary<string, string> _custom;
+    /// <summary>Windows switched to their other command (by a tap on the chip), for as long as the app runs.</summary>
+    private readonly HashSet<string> _switched = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string> _send;
     private readonly Action<IReadOnlyDictionary<string, string>> _remember;
     private readonly TextBlock _destination = new() { FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -56,11 +64,18 @@ internal sealed class ChatComposer : Border
         IsVisible = false;
 
         // ---- sending
-        var chip = new Border
+        var chip = new Button
         {
-            Child = _destination, Padding = new Thickness(10, 0), Height = 36, CornerRadius = new CornerRadius(18),
+            Content = _destination, Padding = new Thickness(10, 0), Height = 36, CornerRadius = new CornerRadius(18), Focusable = false,
             Background = AppTheme.KeyMain, BorderBrush = AppTheme.Accent, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 6, 0),
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Foreground = AppTheme.Text,
+        };
+        // A channel with another command (Kingdom: king and oking): a tap on the chip switches between them.
+        chip.Click += (_, _) =>
+        {
+            if (_window is not { } window || BaseCommand(window) is not { } command || !Alternates.ContainsKey(command)) return;
+            if (!_switched.Remove(window)) _switched.Add(window);
+            Update();
         };
         _recipient = Box("Name", 110);
         _recipient.Margin = new Thickness(0, 0, 6, 0);
@@ -133,15 +148,22 @@ internal sealed class ChatComposer : Border
     {
         _editing = window;
         _commandLabel.Text = $"Reply command for {label}: what is typed goes after it.";
-        _commandBox.Text = _custom.TryGetValue(window, out var own) ? own : CommandFor(window) ?? "";
+        _commandBox.Text = _custom.TryGetValue(window, out var own) ? own : BaseCommand(window) ?? "";
         _sendRow.IsVisible = false;
         _editRow.IsVisible = true;
         IsVisible = true;
         Dispatcher.UIThread.Post(() => _commandBox.Focus());
     }
 
-    /// <summary>The command a window's replies use, or null for none.</summary>
+    /// <summary>The command a window's replies use now (switched to its other one, if tapped), or null for none.</summary>
     private string? CommandFor(string? window)
+    {
+        var command = BaseCommand(window);
+        return command is not null && window is not null && _switched.Contains(window) && Alternates.TryGetValue(command, out var other) ? other : command;
+    }
+
+    /// <summary>The command set or known for a window, or null for none.</summary>
+    private string? BaseCommand(string? window)
     {
         if (window is null) return null;
         if (_custom.TryGetValue(window, out var own)) return own.Trim().Length == 0 ? null : own.Trim();
@@ -157,7 +179,8 @@ internal sealed class ChatComposer : Border
         _editRow.IsVisible = false;
         if (command is null) return;
         var tell = command == "tell";
-        _destination.Text = tell ? "Tell" : command;
+        var switchable = BaseCommand(_window) is { } baseCommand && Alternates.ContainsKey(baseCommand);
+        _destination.Text = tell ? "Tell" : switchable ? $"{command} ⇄" : command;
         _recipient.IsVisible = tell;
         _message.PlaceholderText = tell ? "Message" : $"Message on {command}";
     }

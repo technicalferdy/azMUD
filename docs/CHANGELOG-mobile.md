@@ -7,7 +7,8 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
 ### Phones
 
 - **Reply from Chat:** pick a window's chip in Chat and a reply box appears along the bottom. "hi all" on Gossip sends
-  `gossip hi all`; Clan, Kingdom, OCLAN and OOC work the same way. On Tells it sends `tell <name> …`, with the name filled
+  `gossip hi all`; Clan, Kingdom, OCLAN and OOC work the same way. On Kingdom, tap the gold chip to switch between
+  `king` and `oking`. On Tells it sends `tell <name> …`, with the name filled
   in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply command…** to give any
   other window its own command, or none.
 

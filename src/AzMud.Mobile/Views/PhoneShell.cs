@@ -448,11 +448,12 @@ internal sealed class PhoneShell : UserControl
     }
 
     /// <summary>
-    /// A window's name as Chat shows it: <c>cap</c> (where the scripts capture tells) is "Tells"; the rest start with a
+    /// A window's name as Chat shows it: <c>cap</c> (where the scripts capture tells) is "Tells", <c>askanswer</c> is "Ask/Answer"; the rest start with a
     /// capital (gains → Gains; OCLAN and OOC stay as they are). Only the label: the window keeps its name.
     /// </summary>
     private static string ChatLabel(string window) =>
         string.Equals(window, "cap", StringComparison.OrdinalIgnoreCase) ? "Tells"
+        : string.Equals(window, "askanswer", StringComparison.OrdinalIgnoreCase) ? "Ask/Answer"
         : window.Length == 0 ? window : char.ToUpperInvariant(window[0]) + window[1..];
 
     private void SetHidden(string name, bool hide)

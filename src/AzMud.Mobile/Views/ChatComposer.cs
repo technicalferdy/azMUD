@@ -28,14 +28,15 @@ internal sealed class ChatComposer : Border
         ["oclan"] = "oclan", ["ooc"] = "ooc", ["gtell"] = "gtell", ["group"] = "gtell",
         ["say"] = "say", ["yell"] = "yell", ["shout"] = "shout", ["whisper"] = "whisper", ["pray"] = "pray",
         ["radio"] = "radio", ["newbie"] = "newbie", ["quest"] = "quest", ["auction"] = "auction", ["grats"] = "grats",
-        ["ask"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
+        ["ask"] = "ask", ["askanswer"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
     };
 
-    /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking; Gossip: gossip ⇄ cgossip).</summary>
+    /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking; Gossip: gossip ⇄ cgossip; Ask/Answer: ask ⇄ answer).</summary>
     private static readonly Dictionary<string, string> Alternates = new(StringComparer.OrdinalIgnoreCase)
     {
         ["king"] = "oking",
         ["gossip"] = "cgossip",
+        ["ask"] = "answer",
     };
 
     private readonly Dictionary<string, string> _custom;

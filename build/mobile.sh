@@ -6,6 +6,8 @@
 #   build/mobile.sh ios-build        build for a device (Release, ios-arm64)
 #   build/mobile.sh ios-run          build and install on the device, then start it
 #   build/mobile.sh ios-publish      an .ipa (signed as for ios-run unless CODESIGN_KEY / CODESIGN_PROVISION are set)
+#                                    For TestFlight: CODESIGN_KEY="Apple Distribution: …" CODESIGN_PROVISION="<profile name>"
+#                                    IOS_VERSION=0.1.0 IOS_BUILD=<one more than the last upload>
 #   build/mobile.sh android-build    build the Android app (Release)
 #   build/mobile.sh android-run      install and start on a connected Android device or a running emulator
 #                                    (ANDROID_DEVICE=<serial from adb devices> to pick one)
@@ -91,6 +93,9 @@ case "$command" in
         signing=()
         [[ -n "${CODESIGN_KEY:-}" ]] && signing+=("-p:CodesignKey=$CODESIGN_KEY")
         [[ -n "${CODESIGN_PROVISION:-}" ]] && signing+=("-p:CodesignProvision=$CODESIGN_PROVISION")
+        # TestFlight: every upload needs a higher build number (IOS_BUILD), and the version people see is IOS_VERSION.
+        [[ -n "${IOS_VERSION:-}" ]] && signing+=("-p:ApplicationDisplayVersion=$IOS_VERSION")
+        [[ -n "${IOS_BUILD:-}" ]] && signing+=("-p:ApplicationVersion=$IOS_BUILD")
         run dotnet publish src/AzMud.iOS -c Release -r ios-arm64 -p:ArchiveOnBuild=true ${signing[@]+"${signing[@]}"}
         find src/AzMud.iOS/bin/Release -name "*.ipa" -mmin -10 2>/dev/null | head -3
         ;;

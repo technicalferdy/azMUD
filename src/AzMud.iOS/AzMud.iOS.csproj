@@ -13,7 +13,7 @@
     <!-- Change to your own reverse-domain ID before signing for a device or TestFlight. -->
     <ApplicationId>com.azmud.ios</ApplicationId>
     <!-- iOS wants plain numbers here; MinVer's development versions (0.2.1-alpha.0.3) are not. -->
-    <ApplicationDisplayVersion>0.2</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
     <!-- The icon: Assets.xcassets/AppIcon.appiconset, Classic Refined's Z, drawn by build/icon/IconRender (its ios option). -->
     <AppIcon>AppIcon</AppIcon>

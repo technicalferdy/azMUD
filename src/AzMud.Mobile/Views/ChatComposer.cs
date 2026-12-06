@@ -31,10 +31,11 @@ internal sealed class ChatComposer : Border
         ["ask"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
     };
 
-    /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking).</summary>
+    /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking; Gossip: gossip ⇄ cgossip).</summary>
     private static readonly Dictionary<string, string> Alternates = new(StringComparer.OrdinalIgnoreCase)
     {
         ["king"] = "oking",
+        ["gossip"] = "cgossip",
     };
 
     private readonly Dictionary<string, string> _custom;
@@ -70,7 +71,7 @@ internal sealed class ChatComposer : Border
             Background = AppTheme.KeyMain, BorderBrush = AppTheme.Accent, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Foreground = AppTheme.Text,
         };
-        // A channel with another command (Kingdom: king and oking): a tap on the chip switches between them.
+        // A channel with another command (Kingdom: king and oking; Gossip: gossip and cgossip): a tap on the chip switches between them.
         chip.Click += (_, _) =>
         {
             if (_window is not { } window || BaseCommand(window) is not { } command || !Alternates.ContainsKey(command)) return;

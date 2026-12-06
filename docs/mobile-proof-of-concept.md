@@ -116,7 +116,7 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   what is new, and the tab shows the total. Press and hold a filter to hide that window from Chat; press and hold
   **All** to bring hidden ones back (DSLMUD starts with XPs hidden).
   With a window chosen, a reply box along the bottom sends on its channel (DSL's commands: Gossip `gossip`, Clan
-  `clan`, Kingdom `king` (tap its chip to switch to `oking` and back), OCLAN `oclan`, OOC `ooc`…); Tells sends `tell <name>` to whoever told you something last
+  `clan`, Kingdom `king` (tap its chip to switch to `oking` and back; on Gossip, to `cgossip`), OCLAN `oclan`, OOC `ooc`…); Tells sends `tell <name>` to whoever told you something last
   (the name can be changed). Press and hold a filter › Set reply command… for any other window (empty: no box).
 - **Scripts**: the package editor, a page at a time. The list shows the classes as folders (each with an on/off
   switch; a class that is off says so) and the settings in the class you are in, with kind chips (All, Triggers,

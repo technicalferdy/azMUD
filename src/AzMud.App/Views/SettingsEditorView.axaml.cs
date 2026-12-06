@@ -734,10 +734,17 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
         // drag with only an in-process item aborts the app inside AppKit.
         _dragToken = Guid.NewGuid().ToString("N");
         _draggedNode = _dragNode;
+        // Both formats go on ONE item: as two items, the in-process one had nothing for AppKit to put on the pasteboard.
+        var item = DataTransferItem.Create(SettingFormat, _dragToken);
+        item.SetText(_dragNode.Label is { Length: > 0 } label ? label : _dragNode.KindName);
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(SettingFormat, _dragToken));
-        data.Add(DataTransferItem.CreateText(_dragNode.Label is { Length: > 0 } label ? label : _dragNode.KindName));
+        data.Add(item);
         try { await DragDrop.DoDragDropAsync(_dragPress, data, DragDropEffects.Move | DragDropEffects.Copy); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler: anything thrown here would otherwise be raised on the UI thread unhandled.
+            CrashReporter.Current?.ReportNonFatal("Dragging a setting in the package editor", ex);
+        }
         finally
         {
             ResetDrag();

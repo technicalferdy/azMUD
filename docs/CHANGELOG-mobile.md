@@ -1,0 +1,92 @@
+# azMUD touch app: changelog
+
+The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
+
+## v0.1.0-test (5 December 2026)
+
+The first test build of azMUD for touch screens. It runs the same engine as the desktop app (zScript, Lua, GMCP,
+triggers, aliases, variables, classes) and reads the desktop's sessions, settings and layout files.
+
+### Install
+
+- **Android (phones and tablets):** download `azMUD-android-0.1.0.apk` below and open it. Android asks once to allow
+  installs from your browser or file app.
+- **iPhone and iPad:** not downloadable yet. Test builds are installed from a Mac with Xcode (`build/mobile.sh ios-run`);
+  TestFlight will follow.
+
+### Sessions
+
+- Comes with one session ready to use: **DSLMUD** (dsl.dsl-mud.org, port 443), with its scripts and window layout
+  already loaded.
+- Press and hold DSLMUD in the session list to **Reset Session…** (loads the built-in settings again).
+- Import and export settings through the system's file picker: cMUD XML, .pkg, zMUD and azMUD files in; cMUD XML or
+  .pkg out.
+- Keep Connection Alive in Background (Windows menu), so the game stays connected while azMUD is not on screen.
+
+### Phones
+
+- Bottom tabs: **Output**, **Chat**, **Scripts** and **More**; the tab bar stays put when the keyboard opens.
+- **Chat** gathers every window the scripts capture to (#CAP / #CAPTURE), with a filter chip for each (Tells, Gossip,
+  Clan…) and unread counts. Hold a chip to hide that window from Chat.
+- **Affects** open from the shield button at the top and float over the game text instead of pushing it down.
+- **Vitals:** one row of HP, MP and MV bars with the numbers above them. Press and hold for Small (the default), Medium,
+  Large or Hide.
+- The scripts' **status line** shows as a strip under the session name, in smaller text.
+- **Movement pad:** the compass button beside the command line opens a pad with all ten directions plus look and scan.
+  Drag its handle to move it anywhere; double-tap the handle to put it back.
+- The command line sits right on top of the keyboard. The keyboard stays up between commands, and tapping the game text
+  puts it away.
+
+### Tablets (iPad and Android)
+
+- Laid out like the desktop: a toolbar with the desktop's icons, dockable panes that can be dragged, split and resized,
+  named windows as tabs, gauges and a status bar.
+- Window layouts: Save Layout, Save Layout As…, Load Layout and Save as Default Layout, plus import and export of the
+  desktop's layout files.
+- The toolbar can be hidden with the small floating pill.
+- **Package editor** and **Preferences** open in floating windows over the game: drag the top bar to move them, drag the
+  corner to resize, ⤢ to fill the screen, ✕ to close. Wide windows show the list and the details side by side.
+
+### Package editor (all devices)
+
+- Classes appear as folders, each with its own on/off switch. A class that is off says so, so you can see at a glance
+  why its triggers aren't firing.
+- Chips for All, Triggers, Aliases, Variables and the rest, with counts; a search across names, patterns and scripts.
+- Every row has an on/off switch. Press and hold a row for Turn off, Edit, Duplicate, Move to class, Test against a line
+  and Delete.
+- A setting opens on its own page, showing only the fields for its kind. Save is at the top, and a dot shows unsaved
+  changes; leaving asks before throwing them away.
+- **Test a trigger:** paste a line from the game and see straight away whether it matches and what %1, %2… would be.
+- Pick a setting's class from the class tree instead of typing it, or make a new class there.
+
+### Preferences (all devices)
+
+- A list of sections, each showing how it is set: Text, Word wrap, Command line, Logging, Bell and notifications,
+  Anti-spam.
+- Font and size (monospaced fonts first), word wrap, whether the command line clears after sending (off by default, the
+  cMUD way: the last command stays, selected), logging, and anti-spam.
+
+### Game text
+
+- **Select and copy:** press and hold a word to select it, drag the handles across as many lines as you need, then Copy
+  (or Whole lines). New lines don't move the text while you select.
+- Split scrollback: while you read back, the live game continues in a strip underneath.
+- The MUD's colours, status items and #STWIN status window shown in colour.
+
+### Logs, bell and notifications
+
+- More › Start Log, Stop Log and Save Log As…; #LOG and #WRITELOG; plain text, ANSI or HTML, with optional timestamps
+  and logging on connect.
+- The MUD's bell and #BEEP play the system sound while azMUD is open.
+- Notifications for tells (and any lines you choose) while azMUD is in the background.
+
+### Look
+
+- The "Tavern" style: warm dark browns and gold, Cinzel titles and Source Sans 3 text.
+- Autocorrect and automatic capitals are off everywhere, so commands are typed as you mean them.
+
+### Known gaps
+
+- iPhone and iPad builds are not downloadable yet (TestFlight to come).
+- Tablet floating windows don't come to the front when tapped; reopen one from the toolbar to bring it forward.
+- Settings changed on a device stay on that device; Reset Session… brings back the built-in DSLMUD settings.

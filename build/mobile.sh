@@ -12,6 +12,7 @@
 #   build/mobile.sh android-run      install and start on a connected Android device or a running emulator
 #                                    (ANDROID_DEVICE=<serial from adb devices> to pick one)
 #   build/mobile.sh android-publish  an .apk (debug-signed unless ANDROID_KEYSTORE is set, see below)
+#                                    ANDROID_VERSION=0.1.1 ANDROID_BUILD=<one more than the last APK> for an update
 #   build/mobile.sh mac-phone        the phone layout in a window on the Mac
 #   build/mobile.sh mac-tablet       the tablet layout in a window on the Mac
 #
@@ -121,6 +122,9 @@ case "$command" in
                 "-p:AndroidSigningKeyAlias=${ANDROID_KEY_ALIAS:-azmud}"
                 -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASS -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASS)
         fi
+        # The version people see (ANDROID_VERSION) and the number that must go up for an update to install (ANDROID_BUILD).
+        [[ -n "${ANDROID_VERSION:-}" ]] && signing+=("-p:ApplicationDisplayVersion=$ANDROID_VERSION")
+        [[ -n "${ANDROID_BUILD:-}" ]] && signing+=("-p:ApplicationVersion=$ANDROID_BUILD")
         run dotnet publish src/AzMud.Android -c Release -f net10.0-android ${signing[@]+"${signing[@]}"}
         ls -1 src/AzMud.Android/bin/Release/net10.0-android/publish/*.apk 2>/dev/null
         ;;

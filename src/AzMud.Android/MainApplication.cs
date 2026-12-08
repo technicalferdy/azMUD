@@ -6,7 +6,7 @@ using AzMud.Mobile;
 
 namespace AzMud.Droid;
 
-/// <summary>Starts Avalonia with the touch app (<see cref="MobileApp"/>), and gives it Android's keep-alive and notifications.</summary>
+/// <summary>Starts Avalonia with the touch app (<see cref="MobileApp"/>), and gives it Android's keep-alive, notifications and updates.</summary>
 [Application]
 public sealed class MainApplication : AvaloniaAndroidApplication<MobileApp>
 {
@@ -18,6 +18,7 @@ public sealed class MainApplication : AvaloniaAndroidApplication<MobileApp>
     {
         KeepAlive.Platform = new ConnectionKeepAlive(this);
         Notifications.Platform = new AndroidNotifier(this);
+        AppUpdates.Platform = new AndroidInstaller(this);
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }
 }

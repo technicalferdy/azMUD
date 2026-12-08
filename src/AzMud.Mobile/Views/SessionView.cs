@@ -650,6 +650,12 @@ internal sealed class SessionView : UserControl
                 Item("Close Session", () => _main.Close(this)),
             },
         };
+        // Android: a newer test build from GitHub, downloaded and installed from here.
+        if (AppUpdates.Platform is not null)
+        {
+            flyout.Items.Add(new Separator());
+            flyout.Items.Add(Item("Check for Updates…", () => _main.Updates.Check(asked: true)));
+        }
         flyout.Opening += (_, _) =>
         {
             moves.IsChecked = _quickRow.IsVisible;

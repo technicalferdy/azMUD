@@ -27,7 +27,25 @@ public sealed class MainView : UserControl
         Preset = TakeSaved(PresetSession.Is) ?? PresetSession.Create(Store);
         if (PresetSession.Update(Preset)) Store.Save(Preset);
         _list = new SessionListView(this);
-        Content = _list;
+        // The screen shown (the session list or a session), with a layer over it for the update card.
+        _screen.Child = _list;
+        base.Content = new Panel { Children = { _screen, _updateLayer } };
+        Updates = new UpdatePrompt(_updateLayer);
+        // A newer release (Android): offered once the app is up.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Updates.Check(asked: false), Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private readonly Decorator _screen = new();
+    private readonly Panel _updateLayer = new() { IsVisible = false, ZIndex = 100 };
+
+    /// <summary>The update card (Android: More › Check for Updates; also checked at start).</summary>
+    internal UpdatePrompt Updates { get; }
+
+    /// <summary>The screen shown: the session list or a session.</summary>
+    private new Control? Content
+    {
+        get => _screen.Child;
+        set => _screen.Child = value;
     }
 
     internal MobileProfileStore Store => _factory.Store;

@@ -197,6 +197,14 @@ Not yet checked on the iPad (written since the last build that was tried):
 - Auto-reconnect.
 - The Claude assistant: it runs Claude Code as a separate program, which iOS does not allow.
 
+## Updates (Android)
+
+The Android app checks the fork's GitHub releases (`AppUpdates.Repository`) at start and from More › Check for
+Updates…: the newest release whose tag's version (`v0.1.2-test` → 0.1.2) is above the installed version name and that
+has an `.apk` attached. It downloads it into the app's cache and hands it to Android's installer through a FileProvider
+(`REQUEST_INSTALL_PACKAGES`; Android asks the user once to allow it). For an update to install, publish with
+`ANDROID_VERSION` matching the tag and a higher `ANDROID_BUILD`, signed with the same key as before.
+
 ## Building
 
 All of these are in one script, [`build/mobile.sh`](../build/mobile.sh): `build/mobile.sh ios-run`, `ios-build`,

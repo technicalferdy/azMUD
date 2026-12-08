@@ -113,8 +113,8 @@ internal sealed class PreferencesView : UserControl
         _themeRows = new StackPanel { Spacing = 8 };
         _sections =
         [
-            new("Theme", () => AzMud.App.Themes.NamedThemes.Find(_prefs.Theme)?.Name ?? "Tavern",
-                Page(Note("The colours of the app for this session, applied at once. The game's own colours stay as they are."), _themeRows)),
+            new("Theme", () => AppTheme.Current.Name,
+                Page(Note("The app's colours, for every session, applied at once and kept. The game's own colours stay as they are."), _themeRows)),
             new("Text", () => $"{FontLabel(_prefs.FontName)} · {_prefs.FontSize:0} pt",
                 Page(Row("Font", _font), Row("Size", _size), Block(PhoneSettingsEditorView.Caption("SAMPLE"), _sample))),
             new("Word wrap", () => !_prefs.WordWrap ? "Off" : _prefs.AutoWrap ? "At the window's width" : $"At column {_prefs.WrapColumn}",
@@ -181,7 +181,7 @@ internal sealed class PreferencesView : UserControl
         foreach (var theme in AzMud.App.Themes.NamedThemes.All)
         {
             var target = theme;
-            var chosen = string.Equals(theme.Id, _prefs.Theme, StringComparison.OrdinalIgnoreCase);
+            var chosen = ReferenceEquals(theme, AppTheme.Current);
             Border Stripe(Color color) => new() { Width = 14, Background = new SolidColorBrush(color) };
             var swatch = new Border
             {
@@ -209,11 +209,9 @@ internal sealed class PreferencesView : UserControl
             };
             row.Click += (_, _) =>
             {
-                _prefs.Theme = target.Id;
                 AppTheme.Apply(target.Id);
                 RefreshThemes();
                 RefreshRows();
-                _changed();
             };
             _themeRows.Children.Add(row);
         }

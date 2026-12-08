@@ -17,6 +17,8 @@ public sealed class MainView : UserControl
     public MainView(MobileSessionFactory factory)
     {
         _factory = factory;
+        // The theme the app was left in, before anything is drawn.
+        AppTheme.Load(Store.ThemeFile);
         Profiles = Store.LoadAll();
         // The two test worlds are always there; their saved copies (with any settings added to them) when they have one.
         Demo = TakeSaved(MobileSessionFactory.IsDemo) ?? MobileSessionFactory.CreateDemoProfile();

@@ -67,8 +67,40 @@ public static class AppTheme
 
     static AppTheme() => SetBrushes(NamedThemes.Tavern);
 
-    /// <summary>Shows the app in a theme (by id; an unknown id is Tavern), at once.</summary>
+    private static string? _file;
+
+    /// <summary>
+    /// Where the chosen theme is kept (one line, its id): the theme there is shown now, and every later change is written
+    /// to it, so the app opens in the theme it was left in.
+    /// </summary>
+    public static void Load(string file)
+    {
+        _file = file;
+        string? id = null;
+        try
+        {
+            if (File.Exists(file)) id = File.ReadAllText(file).Trim();
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        Show(id);
+    }
+
+    /// <summary>Shows the app in a theme (by id; an unknown id is Tavern), at once, and keeps it for next time.</summary>
     public static void Apply(string? id)
+    {
+        Show(id);
+        if (_file is null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            File.WriteAllText(_file, Current.Id);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void Show(string? id)
     {
         var theme = NamedThemes.Find(id) ?? NamedThemes.Tavern;
         Current = theme;

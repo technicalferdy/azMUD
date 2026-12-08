@@ -1779,8 +1779,6 @@ internal sealed class SessionView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        // The session's theme, for the whole app while it is on screen.
-        AppTheme.Apply(_prefs.Theme);
         _inputPane = TopLevel.GetTopLevel(this)?.InputPane;
         if (_inputPane is not null) _inputPane.StateChanged += OnInputPaneChanged;
         UpdateConnection();

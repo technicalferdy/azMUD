@@ -17,6 +17,9 @@ public sealed class MobileProfileStore(string dataRoot)
 
     public string SessionsDirectory => Path.Combine(DataRoot, "sessions");
 
+    /// <summary>The app's theme (one line: its id), for every session.</summary>
+    public string ThemeFile => Path.Combine(DataRoot, "theme.txt");
+
     /// <summary>The session folder of <paramref name="profile"/>: Lua scripts, zScript data and the saved profile.</summary>
     public string FolderOf(Profile profile) => Path.Combine(SessionsDirectory, SafeName(profile.Name));
 

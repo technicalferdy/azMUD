@@ -27,13 +27,6 @@ public sealed class SessionPreferences(Profile profile)
 
     private void SetInt(string id, int value) => Set(id, value.ToString(CultureInfo.InvariantCulture));
 
-    /// <summary>The session's theme (one of azMUD's named themes, by id): the whole app takes it while the session is open.</summary>
-    public string Theme
-    {
-        get => Get("TouchTheme") is { Length: > 0 } id && AzMud.App.Themes.NamedThemes.Find(id) is not null ? id : AzMud.App.Themes.NamedThemes.Tavern.Id;
-        set => Set("TouchTheme", value);
-    }
-
     /// <summary>The output's and the command line's font (a monospaced one keeps MUD maps and tables aligned).</summary>
     public string FontName
     {

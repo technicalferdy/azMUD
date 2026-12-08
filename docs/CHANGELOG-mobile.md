@@ -2,28 +2,41 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
-## Next
+## v0.1.2-test (8 December 2026)
+
+### Install
+
+- **Android (phones and tablets):** download `azMUD-android-0.1.2.apk` below and open it; it installs over 0.1.1. From
+  this version on, azMUD offers newer test builds itself (see below).
+- **iPhone and iPad:** through TestFlight (ask to be invited).
+
+### Android
+
+- **Updates in the app:** when a newer test build is on GitHub, azMUD offers it as it starts ("azMUD 0.1.3 is
+  available", with the release notes), and **More › Check for Updates…** looks on request (and says when you are up to
+  date). **Update** downloads it with a progress bar and opens Android's install screen; your sessions and settings
+  stay. The first time, Android asks to allow azMUD to install apps: the card opens that switch.
+- **Exporting works:** More › Export as cMUD XML… and Export as cMUD Package… failed with "Export failed:
+  Arg_NotSupportedException" or "Xml_CannotStartDocumentOnFragment". Save Log As… and saving window layouts had the
+  same problem with the files Android's picker gives.
 
 ### iPhone and iPad
 
 - **Keep Connection Alive holds through music and interruptions:** iOS could stop the keep-alive's silent sound (music
-  starting, Siri, a call or alarm, a notification's sound, headphones or Bluetooth changing) and it never restarted, so
-  the connection dropped once the screen locked. It now starts again each time.
+  starting, Siri, a call or an alarm, a notification's sound, headphones or Bluetooth changing) and it never started
+  again, so the connection dropped once the screen locked. It now starts again each time, and is checked whenever azMUD
+  goes to the background.
 
 ### Chat
 
-- **Dragon** joins the language button's list, but only while the game says the character is a dragon (GMCP race) or
-  has an alterform among its affects.
+- **Dragon** joins the language button's list, but only while the game says the character is a dragon (its race) or
+  has an alterform among its affects; it goes again when neither is true.
 
-### Android
+### DSLMUD's settings
 
-- **Updates in the app:** when a newer test build is on GitHub, azMUD offers it when it starts ("azMUD 0.1.2 is
-  available", with the release notes), and **More › Check for Updates…** looks on request. **Update** downloads it with a
-  progress bar and opens Android's install screen; your sessions and settings stay. The first time, Android asks to allow
-  azMUD to install apps (the card opens that switch).
-- **Export works on Android:** More › Export as cMUD XML… and Export as cMUD Package… failed ("Export failed:
-  Arg_NotSupportedException" / "Xml_CannotStartDocumentOnFragment"). Save Log As… and layout exports had the same
-  file problem.
+- **@Character comes from the game's GMCP** (its login data) as each character logs in, instead of from `whoami`:
+  the "You are logged in as" trigger is gone and nothing sends `whoami` any more (the mist triggers send `worth` alone).
+  This arrives with the Captures class on the next launch, without a Reset Session.
 
 ## v0.1.1-test (8 December 2026)
 

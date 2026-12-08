@@ -69,6 +69,7 @@ internal sealed class SessionView : UserControl
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
     private const string ChatReplyOption = "phone.chat.reply";
+    private const string ChatOrderOption = "phone.chat.order";
 
     private const string MovePadOption = "phone.movepad.offset";
     private readonly TranslateTransform _movePadOffset = new();
@@ -377,6 +378,13 @@ internal sealed class SessionView : UserControl
                 _saveTimer.Start();
             });
             _shell.SetChatReply(composer);
+            // Chat's filters in the order they were dragged into.
+            _shell.SetChatOrder((Session.Profile.Options.GetValueOrDefault(ChatOrderOption) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries), order =>
+            {
+                Session.Profile.Options[ChatOrderOption] = string.Join('|', order);
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            });
             // The language button shows what the game says the character speaks (DSL's GMCP char_data.language).
             if (Session is MobileClientSession client)
             {

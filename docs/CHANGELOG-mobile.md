@@ -28,6 +28,8 @@ Not released yet: these follow v0.1.0-test and go into the next TestFlight build
   Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian, sent as
   `speak <language>`. It shows the language the game reports over GMCP, so it follows a `speak` typed anywhere.
 - The channel chips are **one row** that you drag sideways; the chosen channel stays in view.
+- **Rearrange the channel chips:** press and hold one until it lifts, drag it along the row and let go. The order is
+  kept with the session. Holding without moving still opens its menu; All stays first.
 
 **Menus (phones and tablets)**
 

@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -376,8 +378,28 @@ internal sealed class PhoneShell : UserControl
     // ------------------------------------------------------------------ chat
 
     /// <summary>The captured windows Chat lists: every named window except those pinned above the output.</summary>
-    private List<WindowPane> Channels() =>
-        _dock.Panes.OfType<WindowPane>().Where(p => !_everPinned.Contains(p) && !_hidden.Contains(p.WindowName)).ToList();
+    private List<WindowPane> Channels()
+    {
+        var panes = _dock.Panes.OfType<WindowPane>().Where(p => !_everPinned.Contains(p) && !_hidden.Contains(p.WindowName)).ToList();
+        // In the order the user dragged them into (any not placed yet after those, as they came).
+        int Place(WindowPane p)
+        {
+            var at = _chatOrder.FindIndex(n => string.Equals(n, p.WindowName, StringComparison.OrdinalIgnoreCase));
+            return at < 0 ? int.MaxValue : at;
+        }
+        return panes.Select((p, i) => (p, i)).OrderBy(x => Place(x.p)).ThenBy(x => x.i).Select(x => x.p).ToList();
+    }
+
+    private List<string> _chatOrder = [];
+    private Action<IReadOnlyList<string>>? _rememberChatOrder;
+
+    /// <summary>The order of Chat's filters as last arranged (window names), and where a new order is kept.</summary>
+    public void SetChatOrder(IEnumerable<string> order, Action<IReadOnlyList<string>> remember)
+    {
+        _chatOrder = order.ToList();
+        _rememberChatOrder = remember;
+        if (_tab == Tab.Chat) RebuildChips();
+    }
 
     /// <summary>A line for a named window: added to Chat › All (tagged with the window's name) and counted as new.</summary>
     public void ChatLine(WindowPane pane, StyledLine line)
@@ -441,7 +463,7 @@ internal sealed class PhoneShell : UserControl
             restore.Items.Add(item);
         }
         if (restore.Items.Count == 0) restore.Items.Add(new MenuItem { Header = "No hidden windows", IsEnabled = false });
-        _chips.Children.Add(Chip("All", _channel is null, 0, () => ShowChannel(null), restore));
+        _chips.Children.Add(Chip("All", _channel is null, 0, () => ShowChannel(null), restore, window: null));
         foreach (var pane in Channels())
         {
             var target = pane;
@@ -454,7 +476,7 @@ internal sealed class PhoneShell : UserControl
                 _composer?.EditCommand(target.WindowName, ChatLabel(target.WindowName));
             };
             _chips.Children.Add(Chip(ChatLabel(pane.WindowName), ReferenceEquals(pane, _channel), _unread.GetValueOrDefault(pane), () => ShowChannel(target),
-                new MenuFlyout { Items = { reply, hide } }));
+                new MenuFlyout { Items = { reply, hide } }, pane.WindowName));
         }
     }
 
@@ -477,7 +499,8 @@ internal sealed class PhoneShell : UserControl
         ShowChannel(_channel is not null && _hidden.Contains(_channel.WindowName) ? null : _channel);
     }
 
-    private static Button Chip(string title, bool on, int unread, Action pick, FlyoutBase menu)
+    /// <param name="window">The window the filter shows (null: All, which stays first and does not move).</param>
+    private Button Chip(string title, bool on, int unread, Action pick, FlyoutBase menu, string? window)
     {
         var button = new Button
         {
@@ -489,10 +512,124 @@ internal sealed class PhoneShell : UserControl
             BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),
             Foreground = on ? AppTheme.OnAccent : unread > 0 ? AppTheme.Text : Muted,
         };
-        button.Click += (_, _) => pick();
-        button.ContextFlyout = menu;
+        var held = false;
+        button.Click += (_, _) =>
+        {
+            // The finger lifting after a hold (a drag, or the menu) is not a tap.
+            if (held) return;
+            pick();
+        };
         if (on) button.Tag = "on";
+        AttachHoldAndDrag(button, menu, window, () => held, value => held = value);
         return button;
+    }
+
+    /// <summary>
+    /// Press and hold a filter: it lifts. Drag it along the row to move it (the row scrolls on near its ends), let go to
+    /// put it there; let go without moving for its menu (Set reply command…, Hide from Chat; All's: the hidden windows).
+    /// All stays first. The order is kept per session.
+    /// </summary>
+    private void AttachHoldAndDrag(Button chip, FlyoutBase menu, string? window, Func<bool> isHeld, Action<bool> setHeld)
+    {
+        DispatcherTimer? timer = null;
+        Point start = default;
+        var lifted = false;
+        var dragged = false;
+        void Cancel()
+        {
+            timer?.Stop();
+            timer = null;
+        }
+        void Drop()
+        {
+            chip.RenderTransform = null;
+            chip.ZIndex = 0;
+            chip.Opacity = 1;
+            lifted = false;
+        }
+        chip.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            setHeld(false);
+            dragged = false;
+            Cancel();
+            if (!e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) return;
+            start = e.GetPosition(_chips);
+            var pointer = e.Pointer;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            timer.Tick += (_, _) =>
+            {
+                Cancel();
+                setHeld(true);
+                lifted = true;
+                chip.ZIndex = 10;
+                chip.Opacity = 0.85;
+                chip.RenderTransform = new ScaleTransform(1.08, 1.08);
+                pointer.Capture(chip);
+            };
+            timer.Start();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        chip.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            var at = e.GetPosition(_chips);
+            if (timer is not null)
+            {
+                // Moving before the hold: a scroll of the row, not a drag.
+                if (Math.Abs(at.X - start.X) > 10 || Math.Abs(at.Y - start.Y) > 10) Cancel();
+                return;
+            }
+            if (!lifted) return;
+            // Keep the row from scrolling under the finger; the chip follows it instead (All stays where it is).
+            e.Handled = true;
+            if (window is null) return;
+            dragged = true;
+            chip.RenderTransform = new TransformGroup
+            {
+                Children = { new ScaleTransform(1.08, 1.08), new TranslateTransform(at.X - start.X, 0) },
+            };
+            // Near the ends of what is on screen, the row scrolls on.
+            var inView = e.GetPosition(_chipScroll).X;
+            if (inView < 30) _chipScroll.Offset = _chipScroll.Offset.WithX(Math.Max(0, _chipScroll.Offset.X - 12));
+            else if (inView > _chipScroll.Bounds.Width - 30) _chipScroll.Offset = _chipScroll.Offset.WithX(_chipScroll.Offset.X + 12);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        chip.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            Cancel();
+            if (!lifted) return;
+            e.Pointer.Capture(null);
+            var x = e.GetPosition(_chips).X;
+            Drop();
+            if (dragged && window is not null) MoveChip(window, x);
+            else menu.ShowAt(chip);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        chip.PointerCaptureLost += (_, _) =>
+        {
+            Cancel();
+            if (lifted) Drop();
+        };
+    }
+
+    /// <summary>Puts a window's filter where it was dropped (at <paramref name="x"/> along the row), and keeps the order.</summary>
+    private void MoveChip(string window, double x)
+    {
+        var order = Channels().Select(p => p.WindowName).ToList();
+        var from = order.FindIndex(n => string.Equals(n, window, StringComparison.OrdinalIgnoreCase));
+        if (from < 0) return;
+        // Which filter the finger is over (the chips after All are the windows, in order).
+        var chips = _chips.Children.OfType<Button>().Skip(1).ToList();
+        var to = chips.Count;
+        for (var i = 0; i < chips.Count; i++)
+            if (x < chips[i].Bounds.X + chips[i].Bounds.Width / 2)
+            {
+                to = i;
+                break;
+            }
+        if (to > from) to--; // the dragged one leaves its place first
+        if (to == from) return;
+        order.RemoveAt(from);
+        order.Insert(Math.Clamp(to, 0, order.Count), window);
+        _chatOrder = order;
+        _rememberChatOrder?.Invoke(order);
+        RebuildChips();
     }
 
     private void UpdateBadge()

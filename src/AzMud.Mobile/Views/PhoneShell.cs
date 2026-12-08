@@ -196,7 +196,8 @@ internal sealed class PhoneShell : UserControl
         root.Children.Add(top);
         root.Children.Add(barBorder);
         root.Children.Add(_pages);
-        Content = root;
+        // A layer over the whole screen for a Chat chip being dragged, drawn above the finger so it can be seen.
+        Content = new Panel { Children = { root, _dragLayer } };
 
         _dock.Factory.DockableAdded += (_, _) => QueueRebuild();
         _dock.Factory.DockableRemoved += (_, _) => QueueRebuild();
@@ -533,6 +534,8 @@ internal sealed class PhoneShell : UserControl
     private enum ChipGesture { None, Pressed, Pan, Lifted }
 
     private ChipGesture _chipGesture;
+    private readonly Canvas _dragLayer = new() { IsHitTestVisible = false };
+    private Border? _ghost;
     private bool _chipsPending;
 
     /// <summary>
@@ -563,6 +566,8 @@ internal sealed class PhoneShell : UserControl
                 chip.Opacity = 1;
             }
             foreach (var other in _chips.Children.OfType<Button>()) other.RenderTransform = null;
+            _dragLayer.Children.Clear();
+            _ghost = null;
             chip = null;
             _dragShift = 0;
             _chipGesture = ChipGesture.None;
@@ -591,8 +596,17 @@ internal sealed class PhoneShell : UserControl
                 if (chip is null || _chipGesture != ChipGesture.Pressed) return;
                 _chipGesture = ChipGesture.Lifted;
                 chip.ZIndex = 10;
-                chip.Opacity = 0.85;
-                chip.RenderTransform = new ScaleTransform(1.1, 1.1);
+                if (_chipInfo[chip].Window is null)
+                {
+                    // All does not move: it only lifts a little, for its menu.
+                    chip.RenderTransform = new ScaleTransform(1.1, 1.1);
+                }
+                else
+                {
+                    // The chip itself stays in the row, faint, marking the gap; a copy rides above the finger.
+                    chip.Opacity = 0.3;
+                    ShowGhost(chip, _chipStrip.TranslatePoint(start, _dragLayer) ?? start);
+                }
                 // From here the finger is the strip's: the chip does not take it as a click.
                 pointer.Capture(_chipStrip);
             };
@@ -625,10 +639,8 @@ internal sealed class PhoneShell : UserControl
                     else if (at.X > _chipStrip.Bounds.Width - 30) SetChipOffset(_chipOffset.X - 10);
                     var slid = _chipOffset.X - startOffset;
                     _dragShift = dx - slid;
-                    chip.RenderTransform = new TransformGroup
-                    {
-                        Children = { new ScaleTransform(1.1, 1.1), new TranslateTransform(_dragShift, 0) },
-                    };
+                    chip.RenderTransform = new TranslateTransform(_dragShift, 0);
+                    MoveGhost(e.GetPosition(_dragLayer));
                     // The others step aside to show where it will land.
                     PreviewChipMove(chip);
                     return;
@@ -655,6 +667,30 @@ internal sealed class PhoneShell : UserControl
             if (_chipGesture is ChipGesture.Pan or ChipGesture.Lifted) End();
         };
         _chipStrip.SizeChanged += (_, _) => SetChipOffset(_chipOffset.X);
+    }
+
+    /// <summary>A copy of the chip being dragged, floating a little above the finger (which would hide the chip itself).</summary>
+    private void ShowGhost(Button chip, Point finger)
+    {
+        _ghost = new Border
+        {
+            Child = new TextBlock { Text = chip.Content as string ?? "", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = AppTheme.OnAccent, VerticalAlignment = VerticalAlignment.Center },
+            Height = 38, Padding = new Thickness(16, 0), CornerRadius = new CornerRadius(19), Background = ChipOn,
+            BoxShadow = BoxShadows.Parse("0 8 20 0 #B0000000"),
+        };
+        _dragLayer.Children.Clear();
+        _dragLayer.Children.Add(_ghost);
+        MoveGhost(finger);
+    }
+
+    private void MoveGhost(Point finger)
+    {
+        if (_ghost is null) return;
+        _ghost.Measure(Size.Infinity);
+        var width = _ghost.DesiredSize.Width;
+        Canvas.SetLeft(_ghost, Math.Clamp(finger.X - width / 2, 4, Math.Max(4, _dragLayer.Bounds.Width - width - 4)));
+        // Above the finger's tip (over the header if need be), where the finger does not hide it.
+        Canvas.SetTop(_ghost, Math.Max(2, finger.Y - 66));
     }
 
     /// <summary>Slides the row, kept within its ends.</summary>

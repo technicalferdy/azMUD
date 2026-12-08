@@ -56,7 +56,12 @@ internal sealed class PhoneShell : UserControl
 
     // Chat: the All view, one filter per captured window, what is new in each.
     private readonly OutputView _allChat;
-    private readonly WrapPanel _chips = new() { Margin = new Thickness(10, 8, 4, 2) };
+    // One row of filters that slides sideways under a finger (more than fit on screen scroll into view).
+    private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 8, 4, 2) };
+    private readonly ScrollViewer _chipScroll = new()
+    {
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+    };
     private readonly Decorator _chatSlot = new();
     private readonly TextBlock _chatEmpty;
     private readonly Dictionary<WindowPane, int> _unread = new();
@@ -126,10 +131,11 @@ internal sealed class PhoneShell : UserControl
         _extraPage = _extraSlot;
 
         _chatEmpty = Hint("Nothing captured yet. Lines your triggers send to a window (#CAPTURE) show up here.");
-        // The filters wrap onto more rows, so every window is in view at once.
+        // The filters: one row, dragged sideways to reach the ones off screen (the chosen one is scrolled into view).
+        _chipScroll.Content = _chips;
         var chips = new Border
         {
-            Child = _chips, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = _chipScroll, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1),
         };
         var chat = new DockPanel();
         DockPanel.SetDock(chips, Avalonia.Controls.Dock.Top);
@@ -420,6 +426,11 @@ internal sealed class PhoneShell : UserControl
 
     private void RebuildChips()
     {
+        // The chosen filter stays in view after the row is rebuilt.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_chips.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "on")) is { } on) on.BringIntoView();
+        }, DispatcherPriority.Loaded);
         _chips.Children.Clear();
         // Press and hold All: the hidden windows, to bring back. Press and hold a window: hide it from Chat.
         var restore = new MenuFlyout();
@@ -472,7 +483,7 @@ internal sealed class PhoneShell : UserControl
         {
             Content = unread > 0 ? $"{title} · {unread}" : title,
             Height = 34, Padding = new Thickness(14, 0), CornerRadius = new CornerRadius(17), FontSize = 13,
-            Margin = new Thickness(0, 0, 6, 6),
+            Margin = new Thickness(0, 0, 6, 6), Focusable = false,
             VerticalContentAlignment = VerticalAlignment.Center,
             Background = on ? ChipOn : Brushes.Transparent,
             BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),
@@ -480,6 +491,7 @@ internal sealed class PhoneShell : UserControl
         };
         button.Click += (_, _) => pick();
         button.ContextFlyout = menu;
+        if (on) button.Tag = "on";
         return button;
     }
 

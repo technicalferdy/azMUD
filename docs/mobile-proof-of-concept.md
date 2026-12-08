@@ -112,7 +112,7 @@ On a phone (a screen whose shorter side is under 600 points) a session is laid o
   look, with up, down and scan), so every direction is in reach without scrolling; it stays open while you walk. Drag the handle along its
   top to move it anywhere over the output (it stays there, next time too); double-tap the handle to put it back.
 - **Chat**: every captured window (#CAPTURE, #WINDOW). **All** interleaves them, each line tagged with its
-  window's name; a filter button for each window (cap, clan, gossip, OOC…) shows that window alone. Each filter counts
+  window's name; a filter button for each window (cap, clan, gossip, OOC…), in one row dragged sideways, shows that window alone. Each filter counts
   what is new, and the tab shows the total. Press and hold a filter to hide that window from Chat; press and hold
   **All** to bring hidden ones back (DSLMUD starts with XPs hidden).
   With a window chosen, a reply box along the bottom sends on its channel (DSL's commands: Gossip `gossip`, Clan

@@ -18,6 +18,7 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian and it
   sends `speak <language>`. The button shows the language the game says you speak (GMCP), so it changes only when
   the game confirms, and follows `speak` typed anywhere else too.
+- Chat's filters are one row: drag it sideways to reach the windows off screen; the one chosen stays in view.
 
 ### Themes (all devices, and the desktop app)
 

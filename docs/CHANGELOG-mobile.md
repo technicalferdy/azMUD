@@ -36,6 +36,11 @@ Not released yet: these follow v0.1.0-test and go into the next TestFlight build
 - Items that switch something on or off (Keep Connection Alive, the windows under Windows, Movement Buttons, Start/Stop
   Log) and Larger/Smaller Text leave the menu open and show their new state at once; tap outside to close it.
 
+- **Menus a finger can scroll:** dragging across a menu no longer picks the item you let go on (or closes it); only a
+  tap picks one. Touch outside a menu to close it.
+- **DSLMUD's Chat windows update by themselves:** when the app's DSLMUD settings bring new captures, the session's
+  Captures class is replaced with the app's on the next launch, without a Reset Session (other settings are kept).
+
 **Desktop work brought into this branch**
 
 - The package editor's **multi-select** (⌘/Ctrl-click, Shift-click) and dragging several settings at once.
@@ -60,8 +65,9 @@ Not released yet: these follow v0.1.0-test and go into the next TestFlight build
 
 ### DSLMUD's settings
 
-The DSLMUD session's scripts are kept out of git; to load these changes on a device, press and hold DSLMUD in the
-session list › **Reset Session…** (this also undoes settings changed on that device).
+The DSLMUD session's scripts are kept out of git. New captures reach a device by themselves (the Captures class is
+updated on launch); for the rest, press and hold DSLMUD in the session list › **Reset Session…** (this also undoes
+settings changed on that device).
 
 - Captures for Auction, Ask/Answer, group tells (apart from tells), Newbie, Bloodbath and Telepathy.
 - The "You are logged in as" trigger sets @Character again, the experience triggers fire, and Musen and Amenadiel are

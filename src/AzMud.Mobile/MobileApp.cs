@@ -18,6 +18,8 @@ public sealed class MobileApp : Application
 {
     public override void Initialize()
     {
+        // Dragging across a menu (to scroll it) chooses nothing and leaves it open; a tap outside closes it.
+        AzMud.Mobile.Views.TouchMenus.Install();
         Styles.Add(new MobileStyles());
         DataTemplates.Add(new PaneViewLocator());
         RequestedThemeVariant = ThemeVariant.Dark;

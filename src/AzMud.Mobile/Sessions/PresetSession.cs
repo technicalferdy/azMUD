@@ -33,16 +33,82 @@ internal static class PresetSession
 
     private const string GaugesOption = "azmud.gmcp.gauges";
 
+    private const string CapturesClass = "Captures";
+    private const string CapturesVersionOption = "preset.captures";
+
     /// <summary>
-    /// Brings a saved DSLMUD up to what this version of the app gives it (the GMCP gauges), without touching anything
-    /// the user has set. True when it changed something (the caller saves it).
+    /// Brings a saved DSLMUD up to what this version of the app gives it: the GMCP gauges, and the built-in Captures class
+    /// (the triggers that fill Chat's windows) when the app's copy of it has changed. Nothing else the user has set is
+    /// touched. True when it changed something (the caller saves it).
     /// </summary>
     public static bool Update(Profile profile)
     {
-        if (!Is(profile) || profile.Options.ContainsKey(GaugesOption)) return false;
-        profile.Options[GaugesOption] = Gauges;
-        return true;
+        if (!Is(profile)) return false;
+        var changed = false;
+        if (!profile.Options.ContainsKey(GaugesOption))
+        {
+            profile.Options[GaugesOption] = Gauges;
+            changed = true;
+        }
+        return UpdateCaptures(profile) | changed;
     }
+
+    /// <summary>
+    /// Replaces the session's Captures class with the app's, when the app's settings have changed since it was last done
+    /// (a fingerprint of them is kept in the session): new Chat windows (Group, Newbie, Bloodbath…) arrive without a
+    /// Reset Session. Edits made on the device to that one class give way to the app's.
+    /// </summary>
+    private static bool UpdateCaptures(Profile profile)
+    {
+        string fingerprint;
+        try
+        {
+            using var stream = Open(SettingsResource);
+            fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream))[..16];
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or FileNotFoundException) { return false; }
+        if (profile.Options.GetValueOrDefault(CapturesVersionOption) == fingerprint) return false;
+
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "azMUD-preset-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var path = Path.Combine(folder, "DSLPNP.xml");
+            using (var source = Open(SettingsResource))
+            using (var target = File.Create(path))
+                source.CopyTo(target);
+            var builtIn = FindClass(SettingsImporter.Import(path).Profile.Root, CapturesClass);
+            if (builtIn is null) return false;
+            var own = FindClass(profile.Root, CapturesClass);
+            if (own?.Parent is { } parent)
+            {
+                var index = parent.Children.ToList().IndexOf(own);
+                parent.Remove(own);
+                parent.Insert(Math.Max(0, index), builtIn);
+            }
+            else
+            {
+                // No Captures class of its own (deleted): back in the same place as the app's (the first window).
+                var home = profile.Root.Children.OfType<ClassFolder>().FirstOrDefault() ?? profile.Root;
+                home.Add(builtIn);
+            }
+            profile.Options[CapturesVersionOption] = fingerprint;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Trace.WriteLine($"azMUD: could not update the {Name} captures: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static ClassFolder? FindClass(ClassFolder root, string name) =>
+        root.Descendants().OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A new DSLMUD session: the bundled settings imported into it, saved, with the bundled layout as its starting layout.

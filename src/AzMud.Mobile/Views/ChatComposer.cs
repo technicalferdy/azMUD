@@ -40,7 +40,19 @@ internal sealed class ChatComposer : Border
         ["ask"] = "answer",
     };
 
+    /// <summary>The languages a character can speak (DSL's <c>speak</c>), offered by the language button.</summary>
+    private static readonly string[] Languages =
+    [
+        "common", "elvish", "dwarvish", "goblin", "gnomish", "ogre", "minotaur", "yinnish", "kender", "leonine",
+        "althainian", "arkanian", "new thalosian", "verminasian",
+    ];
+
+    /// <summary>The channels where what is said is in a language: the language button shows on these.</summary>
+    private static readonly HashSet<string> Spoken = new(StringComparer.OrdinalIgnoreCase) { "gossip", "cgossip", "clan", "tell", "king" };
+
     private readonly Dictionary<string, string> _custom;
+    private readonly Button _language;
+    private readonly Action<string>? _rememberLanguage;
     /// <summary>Windows switched to their other command (by a tap on the chip), for as long as the app runs.</summary>
     private readonly HashSet<string> _switched = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string> _send;
@@ -55,8 +67,12 @@ internal sealed class ChatComposer : Border
     /// <param name="send">Sends a command to the game.</param>
     /// <param name="custom">Commands set for windows (an empty one: no reply box for that window).</param>
     /// <param name="remember">Called with the windows' own commands when one is set or cleared.</param>
-    public ChatComposer(Action<string> send, IReadOnlyDictionary<string, string> custom, Action<IReadOnlyDictionary<string, string>> remember)
+    /// <param name="language">The language last chosen with the language button (shown on it), if any.</param>
+    /// <param name="rememberLanguage">Called with a language when one is chosen.</param>
+    public ChatComposer(Action<string> send, IReadOnlyDictionary<string, string> custom, Action<IReadOnlyDictionary<string, string>> remember,
+        string? language = null, Action<string>? rememberLanguage = null)
     {
+        _rememberLanguage = rememberLanguage;
         _send = send;
         _custom = new Dictionary<string, string>(custom, StringComparer.OrdinalIgnoreCase);
         _remember = remember;
@@ -95,14 +111,34 @@ internal sealed class ChatComposer : Border
             e.Handled = true;
             _message.Focus();
         };
+        // The language button (Gossip, Clan, Tells, Kingdom…): picking one sends "speak <language>".
+        _language = new Button
+        {
+            Height = 36, Padding = new Thickness(10, 0), CornerRadius = new CornerRadius(18), Focusable = false, FontSize = 13,
+            Background = AppTheme.Key, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Foreground = AppTheme.Text,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_language, "Language");
+        var languages = new MenuFlyout();
+        foreach (var name in Languages)
+        {
+            var target = name;
+            var item = new MenuItem { Header = Title(name) };
+            item.Click += (_, _) => Speak(target);
+            languages.Items.Add(item);
+        }
+        _language.Flyout = languages;
+        ShowLanguage(language);
         var sendButton = SmallButton("Send", main: true, SendMessage);
         sendButton.Margin = new Thickness(6, 0, 0, 0);
         var sendRow = new DockPanel();
         DockPanel.SetDock(chip, Avalonia.Controls.Dock.Left);
         DockPanel.SetDock(_recipient, Avalonia.Controls.Dock.Left);
+        DockPanel.SetDock(_language, Avalonia.Controls.Dock.Left);
         DockPanel.SetDock(sendButton, Avalonia.Controls.Dock.Right);
         sendRow.Children.Add(chip);
         sendRow.Children.Add(_recipient);
+        sendRow.Children.Add(_language);
         sendRow.Children.Add(sendButton);
         sendRow.Children.Add(_message);
         _sendRow = sendRow;
@@ -185,6 +221,7 @@ internal sealed class ChatComposer : Border
         var switchable = BaseCommand(_window) is { } baseCommand && Alternates.ContainsKey(baseCommand);
         _destination.Text = tell ? "Tell" : switchable ? $"{command} ⇄" : command;
         _recipient.IsVisible = tell;
+        _language.IsVisible = Spoken.Contains(command);
         _message.PlaceholderText = tell ? "Message" : $"Message on {command}";
     }
 
@@ -207,6 +244,20 @@ internal sealed class ChatComposer : Border
         _message.Text = "";
         _message.Focus();
     }
+
+    /// <summary>Switches the language spoken: sends <c>speak &lt;language&gt;</c> and shows it on the button.</summary>
+    private void Speak(string language)
+    {
+        _send($"speak {language}");
+        ShowLanguage(language);
+        _rememberLanguage?.Invoke(language);
+    }
+
+    private void ShowLanguage(string? language) =>
+        _language.Content = language is { Length: > 0 } ? $"{Title(language)} ▾" : "Language ▾";
+
+    private static string Title(string language) =>
+        string.Join(' ', language.Split(' ').Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..]));
 
     private void SaveCommand()
     {

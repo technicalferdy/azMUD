@@ -69,6 +69,7 @@ internal sealed class SessionView : UserControl
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
     private const string ChatReplyOption = "phone.chat.reply";
+    private const string ChatLanguageOption = "phone.chat.language";
     private const string MovePadOption = "phone.movepad.offset";
     private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
@@ -372,6 +373,11 @@ internal sealed class SessionView : UserControl
             _shell.SetChatReply(new ChatComposer(text => Send(text, remember: true), replies, commands =>
             {
                 Session.Profile.Options[ChatReplyOption] = string.Join('|', commands.Select(c => $"{c.Key}={c.Value}"));
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }, Session.Profile.Options.GetValueOrDefault(ChatLanguageOption), language =>
+            {
+                Session.Profile.Options[ChatLanguageOption] = language;
                 _saveTimer.Stop();
                 _saveTimer.Start();
             }));

@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AzMud.Core.Text;
 using AzMud.Mobile.Docking;
 using Button = Avalonia.Controls.Button;
@@ -60,10 +61,11 @@ internal sealed class PhoneShell : UserControl
     private readonly OutputView _allChat;
     // One row of filters that slides sideways under a finger (more than fit on screen scroll into view).
     private readonly StackPanel _chips = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 8, 4, 2) };
-    private readonly ScrollViewer _chipScroll = new()
-    {
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-    };
+    // The row slides by a finger of our own (not a ScrollViewer, whose scrolling would take the finger from a chip being
+    // dragged): _chipStrip clips it, _chipOffset moves it.
+    private readonly TranslateTransform _chipOffset = new();
+    private readonly Border _chipStrip = new() { ClipToBounds = true, Background = Brushes.Transparent };
+    private readonly Dictionary<Button, (FlyoutBase Menu, string? Window)> _chipInfo = new();
     private readonly Decorator _chatSlot = new();
     private readonly TextBlock _chatEmpty;
     private readonly Dictionary<WindowPane, int> _unread = new();
@@ -134,10 +136,13 @@ internal sealed class PhoneShell : UserControl
 
         _chatEmpty = Hint("Nothing captured yet. Lines your triggers send to a window (#CAPTURE) show up here.");
         // The filters: one row, dragged sideways to reach the ones off screen (the chosen one is scrolled into view).
-        _chipScroll.Content = _chips;
+        _chips.RenderTransform = _chipOffset;
+        _chips.HorizontalAlignment = HorizontalAlignment.Left;
+        _chipStrip.Child = _chips;
+        AttachChipGestures();
         var chips = new Border
         {
-            Child = _chipScroll, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = _chipStrip, BorderBrush = LineBrush, BorderThickness = new Thickness(0, 0, 0, 1),
         };
         var chat = new DockPanel();
         DockPanel.SetDock(chips, Avalonia.Controls.Dock.Top);
@@ -448,12 +453,19 @@ internal sealed class PhoneShell : UserControl
 
     private void RebuildChips()
     {
+        // Not under a finger: done when it lets go.
+        if (_chipGesture != ChipGesture.None)
+        {
+            _chipsPending = true;
+            return;
+        }
         // The chosen filter stays in view after the row is rebuilt.
         Dispatcher.UIThread.Post(() =>
         {
-            if (_chips.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "on")) is { } on) on.BringIntoView();
+            if (_chips.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "on")) is { } on) ShowChip(on);
         }, DispatcherPriority.Loaded);
         _chips.Children.Clear();
+        _chipInfo.Clear();
         // Press and hold All: the hidden windows, to bring back. Press and hold a window: hide it from Chat.
         var restore = new MenuFlyout();
         foreach (var name in _hidden.Order(StringComparer.OrdinalIgnoreCase))
@@ -512,100 +524,149 @@ internal sealed class PhoneShell : UserControl
             BorderBrush = ChipBorder, BorderThickness = new Thickness(on ? 0 : 1),
             Foreground = on ? AppTheme.OnAccent : unread > 0 ? AppTheme.Text : Muted,
         };
-        var held = false;
-        button.Click += (_, _) =>
-        {
-            // The finger lifting after a hold (a drag, or the menu) is not a tap.
-            if (held) return;
-            pick();
-        };
+        button.Click += (_, _) => pick();
         if (on) button.Tag = "on";
-        AttachHoldAndDrag(button, menu, window, () => held, value => held = value);
+        _chipInfo[button] = (menu, window);
         return button;
     }
 
+    private enum ChipGesture { None, Pressed, Pan, Lifted }
+
+    private ChipGesture _chipGesture;
+    private bool _chipsPending;
+
     /// <summary>
-    /// Press and hold a filter: it lifts. Drag it along the row to move it (the row scrolls on near its ends), let go to
-    /// put it there; let go without moving for its menu (Set reply command…, Hide from Chat; All's: the hidden windows).
-    /// All stays first. The order is kept per session.
+    /// The row's finger: a drag slides the row sideways; press and hold a filter and it lifts: drag it along the row to
+    /// move it (the row slides on near its ends) and let go to put it there, or let go without moving for its menu (Set
+    /// reply command…, Hide from Chat; All's: the hidden windows). All stays first; the order is kept per session. A tap
+    /// is a tap (the filter's own click).
     /// </summary>
-    private void AttachHoldAndDrag(Button chip, FlyoutBase menu, string? window, Func<bool> isHeld, Action<bool> setHeld)
+    private void AttachChipGestures()
     {
         DispatcherTimer? timer = null;
         Point start = default;
-        var lifted = false;
+        double startOffset = 0;
+        Button? chip = null;
         var dragged = false;
         void Cancel()
         {
             timer?.Stop();
             timer = null;
         }
-        void Drop()
+        void End()
         {
-            chip.RenderTransform = null;
-            chip.ZIndex = 0;
-            chip.Opacity = 1;
-            lifted = false;
-        }
-        chip.AddHandler(PointerPressedEvent, (_, e) =>
-        {
-            setHeld(false);
-            dragged = false;
             Cancel();
-            if (!e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) return;
-            start = e.GetPosition(_chips);
+            if (chip is not null)
+            {
+                chip.RenderTransform = null;
+                chip.ZIndex = 0;
+                chip.Opacity = 1;
+            }
+            chip = null;
+            _chipGesture = ChipGesture.None;
+            if (_chipsPending)
+            {
+                _chipsPending = false;
+                RebuildChips();
+            }
+        }
+        _chipStrip.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            End();
+            if (!e.GetCurrentPoint(_chipStrip).Properties.IsLeftButtonPressed) return;
+            start = e.GetPosition(_chipStrip);
+            startOffset = _chipOffset.X;
+            dragged = false;
+            chip = (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true);
+            if (chip is not null && !_chipInfo.ContainsKey(chip)) chip = null;
+            _chipGesture = ChipGesture.Pressed;
             var pointer = e.Pointer;
-            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            if (chip is null) return;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
             timer.Tick += (_, _) =>
             {
                 Cancel();
-                setHeld(true);
-                lifted = true;
+                if (chip is null || _chipGesture != ChipGesture.Pressed) return;
+                _chipGesture = ChipGesture.Lifted;
                 chip.ZIndex = 10;
                 chip.Opacity = 0.85;
-                chip.RenderTransform = new ScaleTransform(1.08, 1.08);
-                pointer.Capture(chip);
+                chip.RenderTransform = new ScaleTransform(1.1, 1.1);
+                // From here the finger is the strip's: the chip does not take it as a click.
+                pointer.Capture(_chipStrip);
             };
             timer.Start();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        chip.AddHandler(PointerMovedEvent, (_, e) =>
+        _chipStrip.AddHandler(PointerMovedEvent, (_, e) =>
         {
-            var at = e.GetPosition(_chips);
-            if (timer is not null)
+            if (_chipGesture == ChipGesture.None) return;
+            var at = e.GetPosition(_chipStrip);
+            var dx = at.X - start.X;
+            switch (_chipGesture)
             {
-                // Moving before the hold: a scroll of the row, not a drag.
-                if (Math.Abs(at.X - start.X) > 10 || Math.Abs(at.Y - start.Y) > 10) Cancel();
-                return;
+                case ChipGesture.Pressed:
+                    if (Math.Abs(dx) <= 8 && Math.Abs(at.Y - start.Y) <= 8) return;
+                    // Moving before the hold: the row slides.
+                    Cancel();
+                    _chipGesture = ChipGesture.Pan;
+                    e.Pointer.Capture(_chipStrip);
+                    goto case ChipGesture.Pan;
+                case ChipGesture.Pan:
+                    SetChipOffset(startOffset + dx);
+                    e.Handled = true;
+                    return;
+                case ChipGesture.Lifted:
+                    e.Handled = true;
+                    if (chip is null || _chipInfo[chip].Window is null) return; // All stays put
+                    dragged = true;
+                    // Near the ends of the strip, the row slides on under the chip.
+                    if (at.X < 30) SetChipOffset(_chipOffset.X + 10);
+                    else if (at.X > _chipStrip.Bounds.Width - 30) SetChipOffset(_chipOffset.X - 10);
+                    var slid = _chipOffset.X - startOffset;
+                    chip.RenderTransform = new TransformGroup
+                    {
+                        Children = { new ScaleTransform(1.1, 1.1), new TranslateTransform(dx - slid, 0) },
+                    };
+                    return;
             }
-            if (!lifted) return;
-            // Keep the row from scrolling under the finger; the chip follows it instead (All stays where it is).
-            e.Handled = true;
-            if (window is null) return;
-            dragged = true;
-            chip.RenderTransform = new TransformGroup
-            {
-                Children = { new ScaleTransform(1.08, 1.08), new TranslateTransform(at.X - start.X, 0) },
-            };
-            // Near the ends of what is on screen, the row scrolls on.
-            var inView = e.GetPosition(_chipScroll).X;
-            if (inView < 30) _chipScroll.Offset = _chipScroll.Offset.WithX(Math.Max(0, _chipScroll.Offset.X - 12));
-            else if (inView > _chipScroll.Bounds.Width - 30) _chipScroll.Offset = _chipScroll.Offset.WithX(_chipScroll.Offset.X + 12);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        chip.AddHandler(PointerReleasedEvent, (_, e) =>
+        _chipStrip.AddHandler(PointerReleasedEvent, (_, e) =>
         {
-            Cancel();
-            if (!lifted) return;
-            e.Pointer.Capture(null);
+            var gesture = _chipGesture;
+            var target = chip;
             var x = e.GetPosition(_chips).X;
-            Drop();
+            if (gesture is ChipGesture.Pan or ChipGesture.Lifted)
+            {
+                e.Pointer.Capture(null);
+                e.Handled = true;
+            }
+            End();
+            if (gesture != ChipGesture.Lifted || target is null) return;
+            var (menu, window) = _chipInfo[target];
             if (dragged && window is not null) MoveChip(window, x);
-            else menu.ShowAt(chip);
+            else menu.ShowAt(target);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        chip.PointerCaptureLost += (_, _) =>
+        _chipStrip.PointerCaptureLost += (_, _) =>
         {
-            Cancel();
-            if (lifted) Drop();
+            if (_chipGesture is ChipGesture.Pan or ChipGesture.Lifted) End();
         };
+        _chipStrip.SizeChanged += (_, _) => SetChipOffset(_chipOffset.X);
+    }
+
+    /// <summary>Slides the row, kept within its ends.</summary>
+    private void SetChipOffset(double x)
+    {
+        var overflow = Math.Max(0, _chips.Bounds.Width + _chips.Margin.Left + _chips.Margin.Right - _chipStrip.Bounds.Width);
+        _chipOffset.X = Math.Clamp(x, -overflow, 0);
+    }
+
+    /// <summary>Slides the row so a filter is on screen.</summary>
+    private void ShowChip(Button chip)
+    {
+        var left = chip.Bounds.X + _chipOffset.X;
+        var right = chip.Bounds.Right + _chipOffset.X;
+        var width = _chipStrip.Bounds.Width;
+        if (left < 0) SetChipOffset(_chipOffset.X - left + 10);
+        else if (right > width) SetChipOffset(_chipOffset.X - (right - width) - 16);
     }
 
     /// <summary>Puts a window's filter where it was dropped (at <paramref name="x"/> along the row), and keeps the order.</summary>

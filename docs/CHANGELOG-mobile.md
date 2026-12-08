@@ -2,9 +2,12 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
-## Next
+## v0.1.1-test (8 December 2026)
 
-Not released yet: these follow v0.1.0-test and go into the next TestFlight build and APK.
+### Install
+
+- **Android (phones and tablets):** download `azMUD-android-0.1.1.apk` below and open it; it installs over 0.1.0.
+- **iPhone and iPad:** through TestFlight (ask to be invited).
 
 ### 8 December 2026
 

@@ -52,7 +52,7 @@ internal sealed class ChatComposer : Border
 
     private readonly Dictionary<string, string> _custom;
     private readonly Button _language;
-    private readonly Action<string>? _rememberLanguage;
+
     /// <summary>Windows switched to their other command (by a tap on the chip), for as long as the app runs.</summary>
     private readonly HashSet<string> _switched = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action<string> _send;
@@ -67,12 +67,8 @@ internal sealed class ChatComposer : Border
     /// <param name="send">Sends a command to the game.</param>
     /// <param name="custom">Commands set for windows (an empty one: no reply box for that window).</param>
     /// <param name="remember">Called with the windows' own commands when one is set or cleared.</param>
-    /// <param name="language">The language last chosen with the language button (shown on it), if any.</param>
-    /// <param name="rememberLanguage">Called with a language when one is chosen.</param>
-    public ChatComposer(Action<string> send, IReadOnlyDictionary<string, string> custom, Action<IReadOnlyDictionary<string, string>> remember,
-        string? language = null, Action<string>? rememberLanguage = null)
+    public ChatComposer(Action<string> send, IReadOnlyDictionary<string, string> custom, Action<IReadOnlyDictionary<string, string>> remember)
     {
-        _rememberLanguage = rememberLanguage;
         _send = send;
         _custom = new Dictionary<string, string>(custom, StringComparer.OrdinalIgnoreCase);
         _remember = remember;
@@ -128,7 +124,7 @@ internal sealed class ChatComposer : Border
             languages.Items.Add(item);
         }
         _language.Flyout = languages;
-        ShowLanguage(language);
+        ShowLanguage(null);
         var sendButton = SmallButton("Send", main: true, SendMessage);
         sendButton.Margin = new Thickness(6, 0, 0, 0);
         var sendRow = new DockPanel();
@@ -245,13 +241,16 @@ internal sealed class ChatComposer : Border
         _message.Focus();
     }
 
-    /// <summary>Switches the language spoken: sends <c>speak &lt;language&gt;</c> and shows it on the button.</summary>
-    private void Speak(string language)
-    {
-        _send($"speak {language}");
-        ShowLanguage(language);
-        _rememberLanguage?.Invoke(language);
-    }
+    /// <summary>
+    /// The language the character speaks, as the game says (GMCP char_data.language): shown on the language button.
+    /// </summary>
+    public void SetLanguage(string? language) => ShowLanguage(language?.Trim().ToLowerInvariant());
+
+    /// <summary>
+    /// Asks the game to switch the language spoken (<c>speak &lt;language&gt;</c>). The button changes when the game says it
+    /// has (its GMCP), so a language the character does not know leaves it as it was.
+    /// </summary>
+    private void Speak(string language) => _send($"speak {language}");
 
     private void ShowLanguage(string? language) =>
         _language.Content = language is { Length: > 0 } ? $"{Title(language)} ▾" : "Language ▾";

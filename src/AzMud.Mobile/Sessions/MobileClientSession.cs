@@ -18,6 +18,9 @@ internal sealed class MobileClientSession : IMudSession
     private readonly MobileScripting _scripting;
     private bool _loaded;
 
+    /// <summary>What the game has sent over GMCP (DSL's char_data, for one), and its changes as they come.</summary>
+    internal AzMud.Client.Gmcp.GmcpStore Gmcp => _session.Gmcp;
+
     internal MobileClientSession(ClientSession session, MobileScripting scripting)
     {
         _session = session;

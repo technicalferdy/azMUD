@@ -16,7 +16,8 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   tells, sending `gtell`, now separate from Tells), **Newbie**, **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
 - A **language button** in the reply box on Gossip, Clan Gossip, Clan, Tells and Kingdom: pick Common, Elvish, Dwarvish,
   Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian and it
-  sends `speak <language>`; the button shows the language last picked.
+  sends `speak <language>`. The button shows the language the game says you speak (GMCP), so it changes only when
+  the game confirms, and follows `speak` typed anywhere else too.
 
 ### Menus
 

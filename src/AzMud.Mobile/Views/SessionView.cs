@@ -69,7 +69,7 @@ internal sealed class SessionView : UserControl
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
     private const string ChatReplyOption = "phone.chat.reply";
-    private const string ChatLanguageOption = "phone.chat.language";
+
     private const string MovePadOption = "phone.movepad.offset";
     private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
@@ -370,17 +370,24 @@ internal sealed class SessionView : UserControl
                 .Where(pair => pair.Length == 2)
                 .GroupBy(pair => pair[0], StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Last()[1], StringComparer.OrdinalIgnoreCase);
-            _shell.SetChatReply(new ChatComposer(text => Send(text, remember: true), replies, commands =>
+            var composer = new ChatComposer(text => Send(text, remember: true), replies, commands =>
             {
                 Session.Profile.Options[ChatReplyOption] = string.Join('|', commands.Select(c => $"{c.Key}={c.Value}"));
                 _saveTimer.Stop();
                 _saveTimer.Start();
-            }, Session.Profile.Options.GetValueOrDefault(ChatLanguageOption), language =>
+            });
+            _shell.SetChatReply(composer);
+            // The language button shows what the game says the character speaks (DSL's GMCP char_data.language).
+            if (Session is MobileClientSession client)
             {
-                Session.Profile.Options[ChatLanguageOption] = language;
-                _saveTimer.Stop();
-                _saveTimer.Start();
-            }));
+                composer.SetLanguage(client.Gmcp.GetText("char_data.language"));
+                client.Gmcp.Updated += update =>
+                {
+                    if (!update.Package.StartsWith("char_data", StringComparison.OrdinalIgnoreCase)) return;
+                    var language = client.Gmcp.GetText("char_data.language");
+                    if (language is not null) Dispatcher.UIThread.Post(() => composer.SetLanguage(language));
+                };
+            }
             Content = new Panel { Children = { _shell, _overlay } };
         }
         SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);

@@ -40,16 +40,20 @@ public static class CmudXmlWriter
         var sb = new StringBuilder();
         var settings = new XmlWriterSettings
         {
-            Indent = true, IndentChars = "  ", OmitXmlDeclaration = false, Encoding = new UTF8Encoding(false),
+            Indent = true, IndentChars = "  ", Encoding = new UTF8Encoding(false),
             NewLineHandling = NewLineHandling.None,
+            // The declaration is written here, and the writer writes the element alone: a document-level writer failed on
+            // Android ("cannot start a document on a fragment-level writer"), a fragment-level one writes the same text.
+            OmitXmlDeclaration = true, ConformanceLevel = ConformanceLevel.Fragment,
             // Scripts and values often hold control characters, ESC above all (ANSI colours: #SHOW %char(27)[1;31m...),
             // which XML 1.0 does not allow. Without the check they are written as character references (&#x1B;), which
             // CmudXmlReader reads back.
             CheckCharacters = false,
         };
+        sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>").Append(settings.NewLineChars);
         using (var xw = XmlWriter.Create(new StringWriter(sb, CultureInfo.InvariantCulture), settings))
-            new XDocument(root).Save(xw);
-        return sb.ToString().Replace("encoding=\"utf-16\"", "encoding=\"UTF-8\"") + "\n";
+            root.WriteTo(xw);
+        return sb + "\n";
     }
 
     private sealed class Ctx

@@ -10,6 +10,9 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   available", with the release notes), and **More › Check for Updates…** looks on request. **Update** downloads it with a
   progress bar and opens Android's install screen; your sessions and settings stay. The first time, Android asks to allow
   azMUD to install apps (the card opens that switch).
+- **Export works on Android:** More › Export as cMUD XML… and Export as cMUD Package… failed ("Export failed:
+  Arg_NotSupportedException" / "Xml_CannotStartDocumentOnFragment"). Save Log As… and layout exports had the same
+  file problem.
 
 ## v0.1.1-test (8 December 2026)
 

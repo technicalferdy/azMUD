@@ -750,7 +750,8 @@ internal sealed class SessionView : UserControl
             await using (var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             await using (var destination = await target.OpenWriteAsync())
             {
-                destination.SetLength(0);
+                // Android's picked files cannot be resized (writing over them from the start is enough there).
+                if (destination.CanSeek) try { destination.SetLength(0); } catch (NotSupportedException) { }
                 await source.CopyToAsync(destination);
             }
             Note($"Log saved as {target.Name}.");
@@ -1038,7 +1039,8 @@ internal sealed class SessionView : UserControl
             var bytes = System.Text.Encoding.UTF8.GetBytes(LayoutSerializer.Serialize(state));
             await using (var stream = await file.OpenWriteAsync())
             {
-                stream.SetLength(0);
+                // Android's picked files cannot be resized (writing over them from the start is enough there).
+                if (stream.CanSeek) try { stream.SetLength(0); } catch (NotSupportedException) { }
                 await stream.WriteAsync(bytes);
             }
             Note($"Layout exported to {file.Name}.");

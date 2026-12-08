@@ -108,7 +108,8 @@ internal static class SettingsFiles
             }
             else bytes = Encoding.UTF8.GetBytes(CmudXmlWriter.Write(profile));
             await using var stream = await file.OpenWriteAsync();
-            stream.SetLength(0);
+            // Android's picked files cannot be resized (writing over them from the start is enough there).
+            if (stream.CanSeek) try { stream.SetLength(0); } catch (NotSupportedException) { }
             await stream.WriteAsync(bytes);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

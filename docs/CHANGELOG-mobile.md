@@ -10,6 +10,11 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   starting, Siri, a call or alarm, a notification's sound, headphones or Bluetooth changing) and it never restarted, so
   the connection dropped once the screen locked. It now starts again each time.
 
+### Chat
+
+- **Dragon** joins the language button's list, but only while the game says the character is a dragon (GMCP race) or
+  has an alterform among its affects.
+
 ### Android
 
 - **Updates in the app:** when a newer test build is on GitHub, azMUD offers it when it starts ("azMUD 0.1.2 is

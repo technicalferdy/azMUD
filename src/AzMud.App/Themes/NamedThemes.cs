@@ -9,6 +9,10 @@ namespace AzMud.App.Themes;
 /// the touch app sets its brushes from it (AppTheme). The game's own ANSI colours are never changed.
 /// </summary>
 /// <param name="TitleSerif">Titles in the touch app's Cinzel (Tavern) rather than the interface font.</param>
+/// <param name="ControlFill">
+/// What buttons, list rows and other filled controls are drawn in, when it is not <paramref name="Border"/> (High Contrast:
+/// its borders are white, and white text on a white button cannot be read).
+/// </param>
 public sealed record NamedTheme(
     string Id, string Name,
     Color Input, Color Background, Color Bar, Color Panel, Color Key, Color KeyMain,
@@ -17,7 +21,7 @@ public sealed record NamedTheme(
     Color Accent, Color AccentText, Color OnAccent,
     Color Badge, Color Danger, Color Warning,
     Color Hp, Color Mp, Color Mv, Color Track,
-    bool TitleSerif = false)
+    bool TitleSerif = false, Color? ControlFill = null)
 {
     /// <summary>The interface's controls (Fluent's colours) in this theme: buttons, text boxes, menus, lists.</summary>
     public void Fill(ColorPaletteResources p)
@@ -27,14 +31,15 @@ public sealed record NamedTheme(
         p.BaseHigh = Text;
         p.BaseMediumHigh = NamedThemes.Mix(Muted, Text, 0.5);
         p.BaseMedium = Muted;
-        p.BaseMediumLow = NamedThemes.Mix(Border, Muted, 0.5);
-        p.BaseLow = Border;
+        var fill = ControlFill ?? Border;
+        p.BaseMediumLow = ControlFill is { } own ? NamedThemes.Mix(own, Muted, 0.25) : NamedThemes.Mix(Border, Muted, 0.5);
+        p.BaseLow = fill;
         p.ChromeAltLow = NamedThemes.Mix(Muted, Text, 0.5);
         p.ChromeBlackHigh = Colors.Black;
         p.ChromeBlackLow = NamedThemes.Mix(Muted, Text, 0.5);
         p.ChromeBlackMedium = Colors.Black;
         p.ChromeBlackMediumLow = Colors.Black;
-        p.ChromeDisabledHigh = Border;
+        p.ChromeDisabledHigh = fill;
         p.ChromeDisabledLow = Muted;
         p.ChromeGray = NamedThemes.Mix(Border, Muted, 0.6);
         p.ChromeHigh = NamedThemes.Mix(Border, Muted, 0.6);
@@ -43,7 +48,7 @@ public sealed record NamedTheme(
         p.ChromeMediumLow = Line;
         p.ChromeWhite = Colors.White;
         p.ListLow = KeyMain;
-        p.ListMedium = Border;
+        p.ListMedium = fill;
         p.ErrorText = Warning;
         // Set last, and changed, so the controls take the whole palette at once (the accent raises the change).
         p.Accent = default;
@@ -118,7 +123,7 @@ public static class NamedThemes
         C(0xFFFFFF), C(0xFFFFFF), C(0xE0E0E0),
         C(0xFFD400), C(0xFFD400), C(0x000000),
         C(0xFF3B30), C(0xFF3B30), C(0xFF6B60),
-        C(0x00FF6A), C(0x00C8FF), C(0xFFD400), C(0x404040));
+        C(0x00FF6A), C(0x00C8FF), C(0xFFD400), C(0x404040), ControlFill: C(0x2A2A2A));
 
     /// <summary>The themes, in the pickers' order.</summary>
     public static readonly IReadOnlyList<NamedTheme> All = [Tavern, Midnight, Phosphor, Nightshade, DeepSea, Forge, Moss, HighContrast];

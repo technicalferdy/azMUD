@@ -7,12 +7,18 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
 ### Phones
 
 - **Reply from Chat:** pick a window's chip in Chat and a reply box appears along the bottom. "hi all" on Gossip sends
-  `gossip hi all`; Clan, Kingdom, OCLAN and OOC work the same way. On Kingdom, tap the gold chip to switch between
-  `king` and `oking`; on Gossip, between `gossip` and `cgossip`.
-- **Auction** and **Ask/Answer** in Chat (DSLMUD captures them now), each with a reply box; on Ask/Answer the chip
-  switches between `ask` and `answer`. On Tells it sends `tell <name> …`, with the name filled
-  in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply command…** to give any
-  other window its own command, or none.
+  `gossip hi all`; Clan, Kingdom, OCLAN, OOC and the rest work the same way. On Tells it sends `tell <name> …`, with
+  the name filled in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply
+  command…** to give any other window its own command, or none.
+- Tap the gold chip to switch commands: Kingdom `king` ⇄ `oking`, Gossip `gossip` ⇄ `cgossip`, Ask/Answer `ask` ⇄
+  `answer`.
+- New windows in Chat, each with a reply box (DSLMUD captures them now): **Auction**, **Ask/Answer**, **Group** (group
+  tells, sending `gtell`, now separate from Tells), **Newbie**, **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
+
+### Menus
+
+- Items that switch something on or off (Keep Connection Alive, the windows to show, Movement Buttons, Start/Stop Log)
+  and Larger/Smaller Text leave the menu open, showing their new state; tap outside it to close it.
 
 ## v0.1.0-test (5 December 2026)
 

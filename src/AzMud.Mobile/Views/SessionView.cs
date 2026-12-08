@@ -69,6 +69,45 @@ internal sealed class SessionView : UserControl
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
     private const string ChatReplyOption = "phone.chat.reply";
+
+    /// <summary>Every affect name ("n") in a GMCP message from DSL, however deep (a list, or { affects: [...] }, or one).</summary>
+    private static IEnumerable<string> AffectNames(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        System.Text.Json.Nodes.JsonNode? root;
+        try
+        {
+            root = System.Text.Json.Nodes.JsonNode.Parse(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+        var names = new List<string>();
+        void Walk(System.Text.Json.Nodes.JsonNode? node)
+        {
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonObject o:
+                    foreach (var (key, value) in o)
+                    {
+                        if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase) && value is System.Text.Json.Nodes.JsonValue v
+                            && v.TryGetValue<string>(out var name)) names.Add(name);
+                        else Walk(value);
+                    }
+                    break;
+                case System.Text.Json.Nodes.JsonArray a:
+                    foreach (var item in a) Walk(item);
+                    break;
+                case System.Text.Json.Nodes.JsonValue v when v.TryGetValue<string>(out var text):
+                    // remove_affect may name the affect alone
+                    names.Add(text);
+                    break;
+            }
+        }
+        Walk(root);
+        return names;
+    }
     private const string ChatOrderOption = "phone.chat.order";
 
     private const string MovePadOption = "phone.movepad.offset";
@@ -389,11 +428,43 @@ internal sealed class SessionView : UserControl
             if (Session is MobileClientSession client)
             {
                 composer.SetLanguage(client.Gmcp.GetText("char_data.language"));
+                // Dragon is a language only for a dragon (char_data's race) or one alterformed (an alterform affect).
+                var affects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                bool IsDragon() =>
+                    (client.Gmcp.GetText("char_data.race") ?? client.Gmcp.GetText("login_data.race") ?? "").Contains("dragon", StringComparison.OrdinalIgnoreCase)
+                    || affects.Any(a => a.Contains("alterform", StringComparison.OrdinalIgnoreCase));
+                composer.SetDragon(IsDragon());
                 client.Gmcp.Updated += update =>
                 {
-                    if (!update.Package.StartsWith("char_data", StringComparison.OrdinalIgnoreCase)) return;
-                    var language = client.Gmcp.GetText("char_data.language");
-                    if (language is not null) Dispatcher.UIThread.Post(() => composer.SetLanguage(language));
+                    var package = update.Package.ToLowerInvariant();
+                    if (package.StartsWith("char_data"))
+                    {
+                        var language = client.Gmcp.GetText("char_data.language");
+                        if (language is not null) Dispatcher.UIThread.Post(() => composer.SetLanguage(language));
+                    }
+                    // DSL's affects: the whole list (affect_data), or one added or removed; each affect's name is "n".
+                    lock (affects)
+                    {
+                        switch (package)
+                        {
+                            case "affect_data":
+                                affects.Clear();
+                                affects.UnionWith(AffectNames(update.Json));
+                                break;
+                            case "add_affect":
+                                affects.UnionWith(AffectNames(update.Json));
+                                break;
+                            case "remove_affect":
+                                affects.ExceptWith(AffectNames(update.Json));
+                                break;
+                        }
+                    }
+                    if (package is "char_data" or "login_data" or "affect_data" or "add_affect" or "remove_affect")
+                    {
+                        bool dragon;
+                        lock (affects) dragon = IsDragon();
+                        Dispatcher.UIThread.Post(() => composer.SetDragon(dragon));
+                    }
                 };
             }
             Content = new Panel { Children = { _shell, _overlay } };

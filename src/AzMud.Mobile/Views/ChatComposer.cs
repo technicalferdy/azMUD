@@ -115,15 +115,9 @@ internal sealed class ChatComposer : Border
             VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Foreground = AppTheme.Text,
         };
         Avalonia.Automation.AutomationProperties.SetName(_language, "Language");
-        var languages = new MenuFlyout();
-        foreach (var name in Languages)
-        {
-            var target = name;
-            var item = new MenuItem { Header = Title(name) };
-            item.Click += (_, _) => Speak(target);
-            languages.Items.Add(item);
-        }
-        _language.Flyout = languages;
+        _languageMenu = new MenuFlyout();
+        FillLanguages();
+        _language.Flyout = _languageMenu;
         ShowLanguage(null);
         var sendButton = SmallButton("Send", main: true, SendMessage);
         sendButton.Margin = new Thickness(6, 0, 0, 0);
@@ -245,6 +239,32 @@ internal sealed class ChatComposer : Border
     /// The language the character speaks, as the game says (GMCP char_data.language): shown on the language button.
     /// </summary>
     public void SetLanguage(string? language) => ShowLanguage(language?.Trim().ToLowerInvariant());
+
+    private readonly MenuFlyout _languageMenu;
+    private bool _dragon;
+
+    /// <summary>
+    /// Whether Dragon is offered: only while the character is a dragon (GMCP char_data's race) or alterformed (an
+    /// alterform among its GMCP affects). SessionView follows both.
+    /// </summary>
+    public void SetDragon(bool dragon)
+    {
+        if (_dragon == dragon) return;
+        _dragon = dragon;
+        FillLanguages();
+    }
+
+    private void FillLanguages()
+    {
+        _languageMenu.Items.Clear();
+        foreach (var name in _dragon ? Languages.Append("dragon") : Languages)
+        {
+            var target = name;
+            var item = new MenuItem { Header = Title(name) };
+            item.Click += (_, _) => Speak(target);
+            _languageMenu.Items.Add(item);
+        }
+    }
 
     /// <summary>
     /// Asks the game to switch the language spoken (<c>speak &lt;language&gt;</c>). The button changes when the game says it

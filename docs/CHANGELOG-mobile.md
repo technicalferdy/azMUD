@@ -46,8 +46,9 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
 ### iPhone and iPad
 
 - **Keep Connection Alive holds through music and interruptions:** iOS could stop the keep-alive's silent sound (music
-  starting, Siri, a call or alarm, a notification's sound, headphones or Bluetooth changing) and it never restarted, so
-  the connection dropped once the screen locked. It now starts again each time.
+  starting, Siri, a call or an alarm, a notification's sound, headphones or Bluetooth changing) and it never started
+  again, so the connection dropped once the screen locked. It now starts again each time, and is checked whenever azMUD
+  goes to the background.
 
 ### Chat
 

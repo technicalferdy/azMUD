@@ -276,7 +276,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
 
     public void ShowKind(SettingKind? kind)
     {
-        _kind = kind is { } k && ChipKinds.Contains(k) ? k : null;
+        _kind = kind is { } k && (ChipKinds.Contains(k) || k == SettingKind.Class) ? k : null;
         Refresh();
     }
 
@@ -292,7 +292,14 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
 
         var query = _search.Text?.Trim() ?? "";
         _rows.Children.Clear();
-        if (query.Length > 0)
+        if (_kind == SettingKind.Class)
+        {
+            // Classes: every class in this one (and inside those), each with its place and its switch.
+            foreach (var folder in here.Descendants().OfType<ClassFolder>()
+                         .Where(f => query.Length == 0 || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                _rows.Children.Add(FolderRow(folder, showPath: true));
+        }
+        else if (query.Length > 0)
         {
             // A search looks through this class and everything inside it, saying where each one is.
             foreach (var folder in here.Descendants().OfType<ClassFolder>().Where(f => _kind is null && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
@@ -344,7 +351,8 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         || item is ScriptedSetting s && s.Script.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The settings inside a class (and its classes), of the chosen kind.</summary>
-    private int Count(ClassFolder folder) => folder.Descendants().Count(i => i is not ClassFolder && OfKind(i));
+    private int Count(ClassFolder folder) =>
+        folder.Descendants().Count(i => i is not ClassFolder && (_kind == SettingKind.Class || OfKind(i)));
 
     private bool IsInTree(ClassFolder folder)
     {
@@ -358,6 +366,10 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         _chips.Children.Clear();
         var all = Root.Descendants().Where(i => i is not ClassFolder).ToList();
         _chips.Children.Add(KindChip("All", all.Count, _kind is null, () => ShowKind(null)));
+        // Classes: every class at once, to find one or turn it on or off.
+        var classes = Root.Descendants().Count(i => i is ClassFolder);
+        if (classes > 0 || _kind == SettingKind.Class)
+            _chips.Children.Add(KindChip("Classes", classes, _kind == SettingKind.Class, () => ShowKind(SettingKind.Class)));
         foreach (var kind in ChipKinds)
         {
             var count = all.Count(i => i.Kind == kind);

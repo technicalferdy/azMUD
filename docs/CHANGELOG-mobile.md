@@ -31,6 +31,11 @@ Not released yet: these follow v0.1.0-test and go into the next TestFlight build
 - **Rearrange the channel chips:** press and hold one until it lifts, drag it along the row and let go. The order is
   kept with the session. Holding without moving still opens its menu; All stays first.
 
+**Package editor (phones and tablets)**
+
+- A **Classes** chip after All: every class at once (with where it sits), each with its on/off switch, to find one or
+  turn it on or off quickly; the search narrows it.
+
 **Menus (phones and tablets)**
 
 - Items that switch something on or off (Keep Connection Alive, the windows under Windows, Movement Buttons, Start/Stop

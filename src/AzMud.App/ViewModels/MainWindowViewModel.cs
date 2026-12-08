@@ -982,13 +982,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>The application-wide display preferences: the theme and the shared display settings (named windows, sessions without their own).</summary>
     private void ApplyDisplayPreferences()
     {
-        if (Avalonia.Application.Current is { } app)
-            app.RequestedThemeVariant = Prefs.Get("ThemeName", null) switch
-            {
-                "Light" => Avalonia.Styling.ThemeVariant.Light,
-                "System" => Avalonia.Styling.ThemeVariant.Default,
-                _ => Avalonia.Styling.ThemeVariant.Dark,
-            };
+        // Dark, Light, Follow the System, or one of the named themes (Tavern, Midnight…), applied live.
+        if (Avalonia.Application.Current is { } app) AzMud.App.Themes.DesktopThemes.Apply(app, Prefs.Get("ThemeName", null));
         Display.OutputFont = new FontFamily(Prefs.Get("OutputFontName", null));
         Display.OutputFontSize = Prefs.GetDouble("OutputFontSize", null);
         Display.SplitScrollback = Prefs.GetBool("SplitScroll", null);

@@ -192,10 +192,16 @@ public static class MainMenu
             Item("Actual Size", vm.ResetFontSizeCommand, Gesture(Key.D0)));
 
         // ---------------------------------------------------------------- Options
+        // Dark, Light and Follow the System, then the named themes (the touch app's too).
         var theme = Menu(
+        [
             Check("Dark", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "Dark", parameter: "Dark", radio: true),
             Check("Light", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "Light", parameter: "Light", radio: true),
-            Check("Follow the System", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "System", parameter: "System", radio: true));
+            Check("Follow the System", vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName), () => vm.ThemeName == "System", parameter: "System", radio: true),
+            Separator(),
+            .. AzMud.App.Themes.NamedThemes.All.Select(t => (NativeMenuItemBase)Check(t.Name, vm.SetThemeCommand, nameof(MainWindowViewModel.ThemeName),
+                () => string.Equals(vm.ThemeName, t.Id, StringComparison.OrdinalIgnoreCase), parameter: t.Id, radio: true)),
+        ]);
         var options = Menu(
             // cMUD's Preferences window at a category or tab, for the session (PreferenceCatalog.Layout). On macOS ⌘, is
             // Preferences… in the application menu.

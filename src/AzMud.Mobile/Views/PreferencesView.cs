@@ -25,6 +25,7 @@ internal sealed class PreferencesView : UserControl
     private readonly Action _changed;
     private readonly ComboBox _font, _logFormat;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
+    private readonly StackPanel _themeRows;
     private readonly SwitchRow _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime, _playBell;
     private readonly TextBox _notifyPatterns, _spamCommand;
     private readonly TextBlock _notifyProblem, _sample;
@@ -109,8 +110,11 @@ internal sealed class PreferencesView : UserControl
         NoAutoCorrect(_spamCommand);
         _spamCommand.TextChanged += (_, _) => Changed();
 
+        _themeRows = new StackPanel { Spacing = 8 };
         _sections =
         [
+            new("Theme", () => AzMud.App.Themes.NamedThemes.Find(_prefs.Theme)?.Name ?? "Tavern",
+                Page(Note("The colours of the app for this session, applied at once. The game's own colours stay as they are."), _themeRows)),
             new("Text", () => $"{FontLabel(_prefs.FontName)} · {_prefs.FontSize:0} pt",
                 Page(Row("Font", _font), Row("Size", _size), Block(PhoneSettingsEditorView.Caption("SAMPLE"), _sample))),
             new("Word wrap", () => !_prefs.WordWrap ? "Off" : _prefs.AutoWrap ? "At the window's width" : $"At column {_prefs.WrapColumn}",
@@ -166,7 +170,53 @@ internal sealed class PreferencesView : UserControl
             Arrange();
         };
         Load();
+        RefreshThemes();
         Arrange();
+    }
+
+    /// <summary>The theme list: a swatch, the name, a tick on the one in use. A tap changes the whole app at once.</summary>
+    private void RefreshThemes()
+    {
+        _themeRows.Children.Clear();
+        foreach (var theme in AzMud.App.Themes.NamedThemes.All)
+        {
+            var target = theme;
+            var chosen = string.Equals(theme.Id, _prefs.Theme, StringComparison.OrdinalIgnoreCase);
+            Border Stripe(Color color) => new() { Width = 14, Background = new SolidColorBrush(color) };
+            var swatch = new Border
+            {
+                CornerRadius = new CornerRadius(8), ClipToBounds = true, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
+                Width = 58, Height = 40, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children = { Stripe(theme.Background), Stripe(theme.KeyMain), Stripe(theme.Accent), Stripe(theme.Text) },
+                },
+            };
+            var tick = new TextBlock { Text = chosen ? "✓" : "", FontSize = 18, Foreground = AppTheme.AccentText, VerticalAlignment = VerticalAlignment.Center };
+            var line = new DockPanel();
+            DockPanel.SetDock(swatch, Avalonia.Controls.Dock.Left);
+            DockPanel.SetDock(tick, Avalonia.Controls.Dock.Right);
+            line.Children.Add(swatch);
+            line.Children.Add(tick);
+            line.Children.Add(new TextBlock { Text = theme.Name, FontSize = 16, FontWeight = chosen ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center });
+            var row = new Button
+            {
+                Content = line, MinHeight = 56, Padding = new Thickness(10, 6), CornerRadius = new CornerRadius(12),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1),
+                BorderBrush = chosen ? AppTheme.Accent : AppTheme.Line, Background = chosen ? AppTheme.KeyMain : Brushes.Transparent,
+            };
+            row.Click += (_, _) =>
+            {
+                _prefs.Theme = target.Id;
+                AppTheme.Apply(target.Id);
+                RefreshThemes();
+                RefreshRows();
+                _changed();
+            };
+            _themeRows.Children.Add(row);
+        }
     }
 
     /// <summary>Shows or hides Done (a floating window has its own close button).</summary>

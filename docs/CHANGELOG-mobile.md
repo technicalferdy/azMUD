@@ -19,6 +19,13 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   sends `speak <language>`. The button shows the language the game says you speak (GMCP), so it changes only when
   the game confirms, and follows `speak` typed anywhere else too.
 
+### Themes (all devices, and the desktop app)
+
+- Eight themes: **Tavern**, **Midnight**, **Phosphor Terminal**, **Nightshade**, **Deep Sea**, **Forge**, **Moss and
+  Stone** and **High Contrast**. On phones and tablets: Preferences › Theme, applied at once and kept with the session.
+  On the desktop: Options › Theme (with Dark, Light and Follow the System) or Preferences › User Interface. The game's
+  own colours stay as they are.
+
 ### Menus
 
 - Items that switch something on or off (Keep Connection Alive, the windows to show, Movement Buttons, Start/Stop Log)

@@ -295,7 +295,7 @@ internal sealed class SessionView : UserControl
             Width = 56, Height = 22, Padding = new Thickness(0), CornerRadius = new CornerRadius(11),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x3A, 0x2C, 0x1E)),
+            Background = AppTheme.Pill,
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
             Opacity = 0.75,
             ZIndex = 10,
@@ -1246,7 +1246,7 @@ internal sealed class SessionView : UserControl
             RenderTransform = _movePadOffset,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ZIndex = 5,
             CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Color.FromArgb(0xF7, 0x1F, 0x18, 0x12)),
+            Background = AppTheme.Floating,
             BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             BoxShadow = BoxShadows.Parse("0 10 30 0 #B0000000"),
         };
@@ -1625,7 +1625,7 @@ internal sealed class SessionView : UserControl
             {
                 Height = 5, MinHeight = 5, MinWidth = 0, Minimum = 0, CornerRadius = new CornerRadius(3), Foreground = brush,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Background = new SolidColorBrush(Color.FromRgb(0x33, 0x28, 0x1C)),
+                Background = AppTheme.Track,
             };
             // MinWidth 0: the theme's own minimum bar width could push the bars into each other on a narrow phone.
             var cell = new StackPanel { ClipToBounds = true, Children = { label, bar } };
@@ -1645,11 +1645,11 @@ internal sealed class SessionView : UserControl
     private static IBrush GaugeBrush(string caption, int column)
     {
         var name = caption.ToUpperInvariant();
-        var rgb = name.StartsWith("HP") || name.Contains("HEALTH") || name.StartsWith("HIT") ? (0x7F, 0xBF, 0x5F)
-            : name.StartsWith("M") && (name.StartsWith("MP") || name.StartsWith("MANA")) ? (0x5F, 0x9F, 0xDF)
-            : name.StartsWith("MV") || name.StartsWith("MOV") ? (0xC9, 0x8A, 0x3A)
-            : (column % 3) switch { 0 => (0x7F, 0xBF, 0x5F), 1 => (0x5F, 0x9F, 0xDF), _ => (0xC9, 0x8A, 0x3A) };
-        return new SolidColorBrush(Color.FromRgb((byte)rgb.Item1, (byte)rgb.Item2, (byte)rgb.Item3));
+        // The theme's vitals colours (they change with it).
+        return name.StartsWith("HP") || name.Contains("HEALTH") || name.StartsWith("HIT") ? AppTheme.Hp
+            : name.StartsWith("M") && (name.StartsWith("MP") || name.StartsWith("MANA")) ? AppTheme.Mp
+            : name.StartsWith("MV") || name.StartsWith("MOV") ? AppTheme.Mv
+            : (column % 3) switch { 0 => AppTheme.Hp, 1 => AppTheme.Mp, _ => AppTheme.Mv };
     }
 
     // ------------------------------------------------------------------ command line
@@ -1779,6 +1779,8 @@ internal sealed class SessionView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        // The session's theme, for the whole app while it is on screen.
+        AppTheme.Apply(_prefs.Theme);
         _inputPane = TopLevel.GetTopLevel(this)?.InputPane;
         if (_inputPane is not null) _inputPane.StateChanged += OnInputPaneChanged;
         UpdateConnection();

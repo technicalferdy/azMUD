@@ -100,7 +100,7 @@ internal sealed class PhoneShell : UserControl
             Child = new Panel { Children = { _affectsSlot, _affectsHint } },
             MaxHeight = 240, VerticalAlignment = VerticalAlignment.Top, ZIndex = 5,
             BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 0, 0, 1),
-            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x1F, 0x18, 0x12)),
+            Background = AppTheme.Overlay,
             BoxShadow = BoxShadows.Parse("0 8 20 0 #B0000000"),
             IsVisible = affectsShown,
         };

@@ -163,11 +163,11 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task ShowSessionProperties() => ShowPreferencesAsync("Network/Connection", sessionScope: true);
 
-    /// <summary>Options › Theme: Dark, Light or System (azMUD's themes stand in for cMUD's Windows ones).</summary>
+    /// <summary>Options › Theme: Dark, Light, System or a named theme (azMUD's themes stand in for cMUD's Windows ones).</summary>
     [RelayCommand]
     private void SetTheme(string? theme)
     {
-        if (theme is "Dark" or "Light" or "System") Prefs.Set("ThemeName", null, theme);
+        if (theme is "Dark" or "Light" or "System" || AzMud.App.Themes.NamedThemes.Find(theme) is not null) Prefs.Set("ThemeName", null, theme!);
     }
 
     /// <summary>The theme chosen (Options › Theme's check mark).</summary>

@@ -621,7 +621,7 @@ internal sealed class OutputView : UserControl
     /// <summary>The selection's highlight: translucent gold boxes over the selected text.</summary>
     private sealed class SelectionHighlight : Control
     {
-        private static readonly IBrush Fill = new SolidColorBrush(Color.FromArgb(0x66, 0xE2, 0xB8, 0x66));
+        private static readonly IBrush Fill = AppTheme.Selection;
         private IReadOnlyList<Rect> _rects = [];
 
         public IReadOnlyList<Rect> Rects

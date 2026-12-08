@@ -32,7 +32,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         SettingKind.Path, SettingKind.Macro, SettingKind.Button, SettingKind.Alarm, SettingKind.Menu,
     ];
 
-    private static readonly IBrush Track = new SolidColorBrush(Color.FromRgb(0x33, 0x28, 0x1C));
+    private static readonly IBrush Track = AppTheme.Track;
     private static readonly IBrush Folder = AppTheme.AccentText;
     private static readonly IBrush Good = new SolidColorBrush(Color.FromRgb(0x7F, 0xBF, 0x5F));
     private static readonly IBrush GoodBack = new SolidColorBrush(Color.FromRgb(0x18, 0x20, 0x0F));
@@ -971,7 +971,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         addRow.Children.Add(newName);
         list.Children.Add(addRow);
 
-        var title = new TextBlock { Text = heading, FontFamily = AppTheme.TitleFont, FontSize = 16, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = heading, Classes = { "title" }, FontSize = 16, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
         var close = IconButton(Icons.ChevronDown, "Close", CloseOverlay);
         var head = new DockPanel { Margin = new Thickness(16, 6, 6, 6) };
         DockPanel.SetDock(close, Avalonia.Controls.Dock.Right);
@@ -1179,7 +1179,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
 
     internal static TextBlock Title(string text) => new()
     {
-        Text = text, FontFamily = AppTheme.TitleFont, FontSize = 17, FontWeight = FontWeight.Bold, LetterSpacing = 1,
+        Text = text, Classes = { "title" }, FontSize = 17, FontWeight = FontWeight.Bold, LetterSpacing = 1,
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
 

@@ -385,8 +385,10 @@ public sealed partial class PreferenceCatalog
         {
             IsCmud = true,
             Aliases = ["Theme"],
-            Help = "Dark suits most MUDs' colours. System follows the operating system's light or dark mode.",
-            Choices = [new("Dark", "Dark"), new("Light", "Light"), new("System", "Follow the system")],
+            Help = "Dark suits most MUDs' colours. System follows the operating system's light or dark mode. The named " +
+                   "themes (Tavern, Midnight, Phosphor Terminal…) are the touch app's too; the game's own colours stay as they are.",
+            Choices = [new("Dark", "Dark"), new("Light", "Light"), new("System", "Follow the system"),
+                       .. AzMud.App.Themes.NamedThemes.All.Select(t => new PreferenceChoice(t.Id, t.Name))],
             AppStorage = AppText(p => p.Theme, (p, v) => p.Theme = v, "Dark"),
             Target = PreferenceTarget.Theme,
         });

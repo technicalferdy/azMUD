@@ -46,6 +46,7 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
     // macOS that starts an NSDraggingSession, and AppKit raises an Objective-C exception while setting it up (macOS 27)
     // that ends the app before any managed code can catch it.
     private SettingNodeViewModel? _dragNode;
+    private List<SettingNodeViewModel>? _dragSet; // the rows selected together when the press was on one of them
     private Point _dragStart;
     private bool _dragging;
     private ListBoxItem? _dropItem;
@@ -357,7 +358,16 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
     private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_syncingTreeSelection || ViewModel is not { } vm) return;
-        if (Tree.SelectedItem is SettingNodeViewModel node && !ReferenceEquals(node, vm.Selected)) vm.Selected = node;
+        var picked = Tree.SelectedItems?.OfType<SettingNodeViewModel>().ToList() ?? new List<SettingNodeViewModel>();
+        if (picked.Count == 0)
+        {
+            vm.SetSelectedNodes(Array.Empty<SettingNodeViewModel>()); // the last selected row was ⌘-clicked off: the editor keeps its selection, the commands act on it alone
+            return;
+        }
+        // The form follows the row clicked last (the one just added), as long as it is still in the selection.
+        if (vm.Selected is null || !picked.Contains(vm.Selected))
+            vm.Selected = e.AddedItems.OfType<SettingNodeViewModel>().LastOrDefault() ?? picked[0];
+        vm.SetSelectedNodes(picked);
     }
 
     /// <summary>
@@ -373,7 +383,9 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
         {
             vm.TreeRows.Refresh();
             var selected = vm.Selected is { } s && vm.TreeRows.Rows.Contains(s) ? s : null;
-            if (!ReferenceEquals(Tree.SelectedItem, selected)) Tree.SelectedItem = selected;
+            // Several rows selected together stay selected while the editor's selection is one of them.
+            var keepsSeveral = selected is not null && Tree.SelectedItems is { Count: > 1 } items && items.Contains(selected);
+            if (!keepsSeveral && !ReferenceEquals(Tree.SelectedItem, selected)) Tree.SelectedItem = selected;
             if (scroll && selected is not null) Tree.ScrollIntoView(selected);
         }
         finally
@@ -729,6 +741,11 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
         if (source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not SettingNodeViewModel node) return;
         _dragNode = node;
         _dragStart = e.GetPosition(Tree);
+        // A press on one of several selected rows drags them all; the list itself narrows the selection to the pressed row, so take it now.
+        var plain = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0;
+        _dragSet = plain && Tree.SelectedItems is { Count: > 1 } selected && selected.Contains(node)
+            ? selected.OfType<SettingNodeViewModel>().ToList()
+            : null;
     }
 
     private void OnTreePointerMoved(object? sender, PointerEventArgs e)
@@ -758,13 +775,14 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
     private void OnTreePointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         var dragged = _dragNode;
+        var set = _dragSet;
         var drop = _dragging && dragged is not null && e.InitialPressMouseButton == MouseButton.Left;
         var target = ItemAt(e)?.DataContext as SettingNodeViewModel;
         var copy = IsCopyDrop(e.KeyModifiers);
         ResetDrag();
         if (!drop || dragged is null || ReferenceEquals(dragged, target)) return;
         e.Handled = true;
-        try { DropOn(dragged, target, copy); }
+        try { ViewModel?.DropNodes(set ?? new List<SettingNodeViewModel> { dragged }, target, copy); }
         catch (Exception ex) { CrashReporter.Current?.ReportNonFatal("Dropping a setting in the package editor", ex); }
     }
 
@@ -772,6 +790,7 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
     {
         var wasDragging = _dragging;
         _dragNode = null;
+        _dragSet = null;
         _dragging = false;
         _dropItem?.Classes.Set("dropTarget", false);
         _dropItem = null;
@@ -783,23 +802,6 @@ public partial class SettingsEditorView : UserControl, IPackageEditorActions
 
     /// <summary>Shift (or ⌥/Alt) held while dropping: copy the setting rather than move it.</summary>
     private static bool IsCopyDrop(KeyModifiers modifiers) => (modifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) != 0;
-
-    private void DropOn(SettingNodeViewModel dragged, SettingNodeViewModel? target, bool copy)
-    {
-        if (ViewModel is not { } vm) return;
-        void Drop(ClassNodeViewModel? into, int? index = null)
-        {
-            if (copy) vm.CopyTo(dragged, into, index);
-            else vm.MoveTo(dragged, into, index);
-        }
-        if (target is ClassNodeViewModel folder) Drop(folder);
-        else if (target is { } leaf)
-        {
-            var siblings = leaf.Parent?.Children ?? vm.Nodes;
-            Drop(leaf.Parent, siblings.IndexOf(leaf) + 1);
-        }
-        else Drop(null);
-    }
 }
 
 /// <summary>A tree row's indent: 16 for each level, as a TreeView's.</summary>

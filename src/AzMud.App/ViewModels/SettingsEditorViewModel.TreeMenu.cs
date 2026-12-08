@@ -106,6 +106,10 @@ public sealed partial class SettingsEditorViewModel
     public DestinationPickerViewModel? CreateDestinationPicker(bool move)
     {
         if (Selected is not { } node) return null;
+        var several = EffectiveSelection();
+        if (several.Count > 1)
+            return new DestinationPickerViewModel(node, move, Destinations(move ? several.OfType<ClassNodeViewModel>().FirstOrDefault() : null),
+                d => SendManyTo(several, d, move), several.Count);
         return new DestinationPickerViewModel(node, move, Destinations(move ? node : null), d => SendTo(node, d, move));
     }
 

@@ -492,7 +492,7 @@
             the editor's both ways in the code-behind (a row collapsed out of sight keeps the editor's selection).
           -->
           <ListBox Name="Tree" Classes="settingsTree" ItemsSource="{Binding TreeRows.Rows}" ItemContainerTheme="{StaticResource SettingsTreeRow}"
-                   SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="0"
+                   SelectionMode="Multiple" Background="Transparent" BorderThickness="0" Padding="0"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:SettingNodeViewModel">

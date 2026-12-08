@@ -32,6 +32,9 @@ kind, a check box that switches it on or off, and a short detail: a script previ
 - Click ▸ or double-click a class to open it. The arrow keys, ++enter++, ++plus++ and ++minus++ also work, and
   <kbd>*</kbd> opens everything inside.
 - Drag a setting onto a class to move it there. Hold ++shift++ (or ++alt++) while you drop to copy it instead.
+- Select several rows with ++cmd++ (++ctrl++ on Windows and Linux) -click, or a range with ++shift++-click. **Delete**,
+  **Copy to…**, **Move to…** and dragging then work on all of them at once, and each is one **Undo** step. The form on
+  the right shows the row you clicked last. A class selected together with settings inside it counts as the class alone.
 - Right-click a row for **Enabled**, **Open in new tab**, **Show only this Class**, **Cut**, **Copy**, **Paste**,
   **Delete Setting**, **Copy to…**, **Move to…**, **Export Selection to XML** and **Execute script**.
 

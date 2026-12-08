@@ -694,7 +694,7 @@ public sealed partial class ProfileItemViewModel : ViewModelBase
 
     public int SettingCount => Profile.Root.Descendants().Count();
 
-    public static IReadOnlyList<string> Encodings { get; } = ["utf-8", "iso-8859-1", "windows-1252", "ascii", "cp437"];
+    public static IReadOnlyList<string> Encodings { get; } = ["utf-8", "iso-8859-1", "windows-1252", "ascii", "cp437","gb18030"];
 
     // ------------------------------------------------------------------ AutoLog
 

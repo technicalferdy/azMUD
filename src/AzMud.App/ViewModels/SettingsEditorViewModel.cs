@@ -413,6 +413,11 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
     private async Task Delete()
     {
         if (Selected is not { } node) return;
+        if (EffectiveSelection() is { Count: > 1 } several)
+        {
+            await DeleteMany(several);
+            return;
+        }
         if (Ask is not null)
         {
             var inside = node.Children is { Count: > 0 } c ? $" and the {Walk(c).Count()} settings in it" : "";

@@ -44,8 +44,9 @@ public sealed partial class DestinationPickerViewModel : ViewModelBase
 {
     private readonly Func<DestinationViewModel, bool> _apply;
 
-    public DestinationPickerViewModel(SettingNodeViewModel node, bool move, IReadOnlyList<DestinationViewModel> roots, Func<DestinationViewModel, bool> apply)
+    public DestinationPickerViewModel(SettingNodeViewModel node, bool move, IReadOnlyList<DestinationViewModel> roots, Func<DestinationViewModel, bool> apply, int count = 1)
     {
+        Count = count;
         Node = node;
         IsMove = move;
         Roots = roots;
@@ -57,7 +58,10 @@ public sealed partial class DestinationPickerViewModel : ViewModelBase
 
     public bool IsMove { get; }
 
-    public string Title => $"{(IsMove ? "Move" : "Copy")} {Node.Label} to:";
+    /// <summary>How many settings are sent (several with a multiple selection).</summary>
+    public int Count { get; }
+
+    public string Title => Count > 1 ? $"{(IsMove ? "Move" : "Copy")} {Count} settings to:" : $"{(IsMove ? "Move" : "Copy")} {Node.Label} to:";
 
     public IReadOnlyList<DestinationViewModel> Roots { get; }
 

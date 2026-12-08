@@ -113,6 +113,7 @@ public static class TextEncodings
         switch (n)
         {
             case "utf8" or "utf-8": return Utf8;
+            case "gb18030" or "gbk": return TryCodePage(54936);
             case "latin1" or "latin-1" or "iso-8859-1" or "iso8859-1": return Encoding.Latin1;
             // 7-bit ASCII would turn every byte above 127 into "?" (a room called -=]·Sn00bie HQ·[=- showed -=]?Sn00bie HQ?[=-).
             // cMUD's "ASCII" was the Windows ANSI code page: Windows-1252, ASCII for the bytes below 128.

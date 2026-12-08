@@ -761,6 +761,7 @@ public sealed partial class SettingsEditorViewModel
     {
         if (oldValue is not null) oldValue.PropertyChanged -= OnSelectedNodeChanged;
         if (newValue is not null) newValue.PropertyChanged += OnSelectedNodeChanged;
+        if (newValue is null || !_selectedNodes.Contains(newValue)) _selectedNodes = [];
         EndTyping();
         OnPropertyChanged(nameof(ShowExternalChangeNotice));
         OnPropertyChanged(nameof(ExternalChangeText));

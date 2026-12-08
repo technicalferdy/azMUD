@@ -13,7 +13,7 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
 - Tap the gold chip to switch commands: Kingdom `king` ⇄ `oking`, Gossip `gossip` ⇄ `cgossip`, Ask/Answer `ask` ⇄
   `answer`.
 - New windows in Chat, each with a reply box (DSLMUD captures them now): **Auction**, **Ask/Answer**, **Group** (group
-  tells, sending `gtell`, now separate from Tells), **Newbie**, **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
+  tells, sending `gt`, now separate from Tells), **Newbie**, **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
 - A **language button** in the reply box on Gossip, Clan Gossip, Clan, Tells and Kingdom: pick Common, Elvish, Dwarvish,
   Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian and it
   sends `speak <language>`. The button shows the language the game says you speak (GMCP), so it changes only when

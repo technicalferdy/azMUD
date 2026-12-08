@@ -25,7 +25,7 @@ internal sealed class ChatComposer : Border
         ["cap"] = "tell", ["tell"] = "tell", ["tells"] = "tell",
         ["gossip"] = "gossip", ["clan"] = "clan", ["cgossip"] = "cgossip", ["clangossip"] = "cgossip",
         ["kingdom"] = "king", ["king"] = "king", ["okingdom"] = "oking", ["oking"] = "oking",
-        ["oclan"] = "oclan", ["ooc"] = "ooc", ["gtell"] = "gtell", ["group"] = "gtell",
+        ["oclan"] = "oclan", ["ooc"] = "ooc", ["gtell"] = "gt", ["group"] = "gt",
         ["say"] = "say", ["yell"] = "yell", ["shout"] = "shout", ["whisper"] = "whisper", ["pray"] = "pray",
         ["radio"] = "radio", ["newbie"] = "newbie", ["quest"] = "quest", ["auction"] = "auction", ["grats"] = "grats",
         ["ask"] = "ask", ["askanswer"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat", ["bbchat"] = "bbchat",

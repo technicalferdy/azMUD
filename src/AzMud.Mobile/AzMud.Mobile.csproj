@@ -32,6 +32,7 @@
     <Compile Include="..\AzMud.App\Scripting\ZScriptBridge.cs" Link="Shared\ZScriptBridge.cs" />
     <Compile Include="..\AzMud.App\Controls\StyledTextBlock.cs" Link="Shared\StyledTextBlock.cs" />
     <Compile Include="..\AzMud.App\Docking\LayoutState.cs" Link="Shared\LayoutState.cs" />
+    <Compile Include="..\AzMud.App\Themes\NamedThemes.cs" Link="Shared\NamedThemes.cs" />
   </ItemGroup>
 
   <!--

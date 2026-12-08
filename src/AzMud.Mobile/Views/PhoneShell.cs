@@ -454,6 +454,7 @@ internal sealed class PhoneShell : UserControl
     private static string ChatLabel(string window) =>
         string.Equals(window, "cap", StringComparison.OrdinalIgnoreCase) ? "Tells"
         : string.Equals(window, "askanswer", StringComparison.OrdinalIgnoreCase) ? "Ask/Answer"
+        : string.Equals(window, "gtell", StringComparison.OrdinalIgnoreCase) ? "Group"
         : window.Length == 0 ? window : char.ToUpperInvariant(window[0]) + window[1..];
 
     private void SetHidden(string name, bool hide)

@@ -588,10 +588,23 @@ internal sealed class SessionView : UserControl
             if (TopLevel.GetTopLevel(this) is not { } top) return;
             if (await SettingsFiles.ExportAsync(top, Session, package) is { } summary) Note(summary);
         }
-        var logItem = new MenuItem { Header = "Start Log" };
-        logItem.Click += (_, _) => ToggleLog();
-        var moves = new MenuItem { Header = "Movement Buttons", ToggleType = MenuItemToggleType.CheckBox, IsChecked = true };
-        moves.Click += (_, _) => ToggleQuickRow();
+        // Items that switch something on and off (and the text size, tapped a few times in a row) leave the menu open,
+        // showing their new state: tap outside it to close it.
+        var logItem = new MenuItem { Header = "Start Log", StaysOpenOnClick = true };
+        logItem.Click += (_, _) =>
+        {
+            ToggleLog();
+            logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
+        };
+        var moves = new MenuItem { Header = "Movement Buttons", ToggleType = MenuItemToggleType.CheckBox, IsChecked = true, StaysOpenOnClick = true };
+        moves.Click += (_, _) =>
+        {
+            ToggleQuickRow();
+            moves.IsChecked = _quickRow.IsVisible;
+        };
+        var larger = Item("Larger Text", () => ChangeTextSize(+1));
+        var smaller = Item("Smaller Text", () => ChangeTextSize(-1));
+        larger.StaysOpenOnClick = smaller.StaysOpenOnClick = true;
         var flyout = new MenuFlyout
         {
             Items =
@@ -607,8 +620,8 @@ internal sealed class SessionView : UserControl
                 logItem,
                 Item("Save Log As…", SaveLogAs),
                 new Separator(),
-                Item("Larger Text", () => ChangeTextSize(+1)),
-                Item("Smaller Text", () => ChangeTextSize(-1)),
+                larger,
+                smaller,
                 moves,
                 Item("Hide Toolbar", () => SetToolbarVisible(false)),
                 new Separator(),
@@ -635,8 +648,12 @@ internal sealed class SessionView : UserControl
         foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string is "Hide Toolbar" or "Movement Buttons").ToList())
             flyout.Items.Remove(hide);
         var connect = Command("Connect", ToggleConnection);
-        var keepAlive = new MenuItem { Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox };
-        keepAlive.Click += (_, _) => KeepAlive.Enabled = !KeepAlive.Enabled;
+        var keepAlive = new MenuItem { Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
+        keepAlive.Click += (_, _) =>
+        {
+            KeepAlive.Enabled = !KeepAlive.Enabled;
+            keepAlive.IsChecked = KeepAlive.Enabled;
+        };
         keepAlive.IsVisible = KeepAlive.Platform is not null;
         var windows = new MenuItem { Header = "Windows", Items = { new MenuItem { Header = "…" } } };
         object[] first = [Command("Sessions", _main.ShowList), connect, Command("Preferences", OpenPreferences), keepAlive, windows, new Separator()];
@@ -648,17 +665,17 @@ internal sealed class SessionView : UserControl
             windows.Items.Clear();
             foreach (var pane in _dock.Panes)
             {
-                var shown = _dock.IsShown(pane);
-                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = shown };
+                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = _dock.IsShown(pane), StaysOpenOnClick = true };
                 var target = pane;
                 item.Click += (_, _) =>
                 {
-                    if (shown) _dock.Hide(target);
+                    if (_dock.IsShown(target)) _dock.Hide(target);
                     else
                     {
                         _closedByUser.Remove(target.Id);
                         _dock.Show(target, target is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
                     }
+                    item.IsChecked = _dock.IsShown(target);
                 };
                 windows.Items.Add(item);
             }
@@ -803,16 +820,16 @@ internal sealed class SessionView : UserControl
             flyout.Items.Clear();
             foreach (var pane in _dock.Panes)
             {
-                var shown = _dock.IsShown(pane);
-                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = shown };
+                var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = _dock.IsShown(pane), StaysOpenOnClick = true };
                 item.Click += (_, _) =>
                 {
-                    if (shown) _dock.Hide(pane);
+                    if (_dock.IsShown(pane)) _dock.Hide(pane);
                     else
                     {
                         _closedByUser.Remove(pane.Id);
                         _dock.Show(pane, pane is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
                     }
+                    item.IsChecked = _dock.IsShown(pane);
                 };
                 flyout.Items.Add(item);
             }
@@ -823,8 +840,13 @@ internal sealed class SessionView : UserControl
                 var keepAlive = new MenuItem
                 {
                     Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox, IsChecked = KeepAlive.Enabled,
+                    StaysOpenOnClick = true,
                 };
-                keepAlive.Click += (_, _) => KeepAlive.Enabled = !KeepAlive.Enabled;
+                keepAlive.Click += (_, _) =>
+                {
+                    KeepAlive.Enabled = !KeepAlive.Enabled;
+                    keepAlive.IsChecked = KeepAlive.Enabled;
+                };
                 flyout.Items.Add(keepAlive);
             }
             flyout.Items.Add(new Separator());

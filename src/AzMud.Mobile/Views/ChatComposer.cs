@@ -28,7 +28,8 @@ internal sealed class ChatComposer : Border
         ["oclan"] = "oclan", ["ooc"] = "ooc", ["gtell"] = "gtell", ["group"] = "gtell",
         ["say"] = "say", ["yell"] = "yell", ["shout"] = "shout", ["whisper"] = "whisper", ["pray"] = "pray",
         ["radio"] = "radio", ["newbie"] = "newbie", ["quest"] = "quest", ["auction"] = "auction", ["grats"] = "grats",
-        ["ask"] = "ask", ["askanswer"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat",
+        ["ask"] = "ask", ["askanswer"] = "ask", ["bb"] = "bbchat", ["bloodbath"] = "bbchat", ["bbchat"] = "bbchat",
+        ["telepathy"] = "telepath", ["telepath"] = "telepath",
     };
 
     /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking; Gossip: gossip ⇄ cgossip; Ask/Answer: ask ⇄ answer).</summary>

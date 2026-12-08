@@ -562,7 +562,9 @@ internal sealed class PhoneShell : UserControl
                 chip.ZIndex = 0;
                 chip.Opacity = 1;
             }
+            foreach (var other in _chips.Children.OfType<Button>()) other.RenderTransform = null;
             chip = null;
+            _dragShift = 0;
             _chipGesture = ChipGesture.None;
             if (_chipsPending)
             {
@@ -622,10 +624,13 @@ internal sealed class PhoneShell : UserControl
                     if (at.X < 30) SetChipOffset(_chipOffset.X + 10);
                     else if (at.X > _chipStrip.Bounds.Width - 30) SetChipOffset(_chipOffset.X - 10);
                     var slid = _chipOffset.X - startOffset;
+                    _dragShift = dx - slid;
                     chip.RenderTransform = new TransformGroup
                     {
-                        Children = { new ScaleTransform(1.1, 1.1), new TranslateTransform(dx - slid, 0) },
+                        Children = { new ScaleTransform(1.1, 1.1), new TranslateTransform(_dragShift, 0) },
                     };
+                    // The others step aside to show where it will land.
+                    PreviewChipMove(chip);
                     return;
             }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -633,7 +638,7 @@ internal sealed class PhoneShell : UserControl
         {
             var gesture = _chipGesture;
             var target = chip;
-            var x = e.GetPosition(_chips).X;
+            var shift = _dragShift;
             if (gesture is ChipGesture.Pan or ChipGesture.Lifted)
             {
                 e.Pointer.Capture(null);
@@ -642,7 +647,7 @@ internal sealed class PhoneShell : UserControl
             End();
             if (gesture != ChipGesture.Lifted || target is null) return;
             var (menu, window) = _chipInfo[target];
-            if (dragged && window is not null) MoveChip(window, x);
+            if (dragged && window is not null) MoveChip(window, target.Bounds.X + target.Bounds.Width / 2 + shift);
             else menu.ShowAt(target);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         _chipStrip.PointerCaptureLost += (_, _) =>
@@ -669,14 +674,16 @@ internal sealed class PhoneShell : UserControl
         else if (right > width) SetChipOffset(_chipOffset.X - (right - width) - 16);
     }
 
-    /// <summary>Puts a window's filter where it was dropped (at <paramref name="x"/> along the row), and keeps the order.</summary>
-    private void MoveChip(string window, double x)
+    private double _dragShift;
+
+    /// <summary>
+    /// Where a filter dragged to <paramref name="x"/> (its centre along the row) would land among the windows' filters,
+    /// and where it is now (indexes in the row after All).
+    /// </summary>
+    private (int From, int To) DropPlace(Button dragged, double x)
     {
-        var order = Channels().Select(p => p.WindowName).ToList();
-        var from = order.FindIndex(n => string.Equals(n, window, StringComparison.OrdinalIgnoreCase));
-        if (from < 0) return;
-        // Which filter the finger is over (the chips after All are the windows, in order).
         var chips = _chips.Children.OfType<Button>().Skip(1).ToList();
+        var from = chips.IndexOf(dragged);
         var to = chips.Count;
         for (var i = 0; i < chips.Count; i++)
             if (x < chips[i].Bounds.X + chips[i].Bounds.Width / 2)
@@ -685,7 +692,33 @@ internal sealed class PhoneShell : UserControl
                 break;
             }
         if (to > from) to--; // the dragged one leaves its place first
-        if (to == from) return;
+        return (from, Math.Clamp(to, 0, Math.Max(0, chips.Count - 1)));
+    }
+
+    /// <summary>While a filter is dragged, the ones between its place and where it would land move over by its width.</summary>
+    private void PreviewChipMove(Button dragged)
+    {
+        var chips = _chips.Children.OfType<Button>().Skip(1).ToList();
+        var (from, to) = DropPlace(dragged, dragged.Bounds.X + dragged.Bounds.Width / 2 + _dragShift);
+        if (from < 0) return;
+        var step = dragged.Bounds.Width + dragged.Margin.Right;
+        for (var i = 0; i < chips.Count; i++)
+        {
+            if (i == from) continue;
+            var shift = from < to && i > from && i <= to ? -step : to < from && i >= to && i < from ? step : 0;
+            chips[i].RenderTransform = shift == 0 ? null : new TranslateTransform(shift, 0);
+        }
+    }
+
+    /// <summary>Puts a window's filter where it was dropped (its centre at <paramref name="x"/> along the row), and keeps the order.</summary>
+    private void MoveChip(string window, double x)
+    {
+        var order = Channels().Select(p => p.WindowName).ToList();
+        var dragged = _chips.Children.OfType<Button>().FirstOrDefault(b => _chipInfo.TryGetValue(b, out var info)
+            && string.Equals(info.Window, window, StringComparison.OrdinalIgnoreCase));
+        if (dragged is null) return;
+        var (from, to) = DropPlace(dragged, x);
+        if (from < 0 || to == from) return;
         order.RemoveAt(from);
         order.Insert(Math.Clamp(to, 0, order.Count), window);
         _chatOrder = order;

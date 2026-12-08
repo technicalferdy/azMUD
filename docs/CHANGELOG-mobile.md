@@ -4,33 +4,66 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
 
 ## Next
 
-### Phones
+Not released yet: these follow v0.1.0-test and go into the next TestFlight build and APK.
 
-- **Reply from Chat:** pick a window's chip in Chat and a reply box appears along the bottom. "hi all" on Gossip sends
-  `gossip hi all`; Clan, Kingdom, OCLAN, OOC and the rest work the same way. On Tells it sends `tell <name> …`, with
-  the name filled in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply
+### 8 December 2026
+
+**Themes (phones, tablets and the desktop app)**
+
+- Eight themes: **Tavern** (the look so far), **Midnight**, **Phosphor Terminal**, **Nightshade**, **Deep Sea**,
+  **Forge**, **Moss and Stone** and **High Contrast**.
+- Phones and tablets: **Preferences › Theme**, the first section, with a colour swatch for each. A tap recolours the
+  whole app at once (bars, menus, buttons, the package editor, floating windows, the vitals, the selection), with no
+  restart, and the app opens in that theme next time. One theme for every session. Titles use Cinzel in Tavern and the
+  interface font in the others.
+- Desktop: **Options › Theme** lists them after Dark, Light and Follow the System, as does **Preferences › User
+  Interface › Theme**; the change is live and remembered.
+- The game's own colours are never changed.
+
+**Chat (phones)**
+
+- **Group tells** have their own **Group** window, replying with `gt`; **Tells** now holds private tells only.
+- New windows, each with a reply box: **Newbie** (`newbie`), **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
+- A **language button** in the reply box on Gossip (and cgossip), Clan, Tells and Kingdom: Common, Elvish, Dwarvish,
+  Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian, sent as
+  `speak <language>`. It shows the language the game reports over GMCP, so it follows a `speak` typed anywhere.
+- The channel chips are **one row** that you drag sideways; the chosen channel stays in view.
+
+**Menus (phones and tablets)**
+
+- Items that switch something on or off (Keep Connection Alive, the windows under Windows, Movement Buttons, Start/Stop
+  Log) and Larger/Smaller Text leave the menu open and show their new state at once; tap outside to close it.
+
+**Desktop work brought into this branch**
+
+- The package editor's **multi-select** (⌘/Ctrl-click, Shift-click) and dragging several settings at once.
+- **GB18030** text from MUDs (from v0.2.19), and the two macOS fixes for dragging settings and sessions.
+
+### 6 December 2026
+
+**Chat (phones)**
+
+- **Reply from Chat:** pick a window's chip and a reply box appears along the bottom. "hi all" on Gossip sends
+  `gossip hi all`; Clan, Kingdom, OCLAN, OOC and the rest work the same way. On Tells it sends `tell <name> …`, with the
+  name filled in from whoever told you something last (tap it to change). Press and hold a chip › **Set reply
   command…** to give any other window its own command, or none.
 - Tap the gold chip to switch commands: Kingdom `king` ⇄ `oking`, Gossip `gossip` ⇄ `cgossip`, Ask/Answer `ask` ⇄
   `answer`.
-- New windows in Chat, each with a reply box (DSLMUD captures them now): **Auction**, **Ask/Answer**, **Group** (group
-  tells, sending `gt`, now separate from Tells), **Newbie**, **Bloodbath** (`bbchat`) and **Telepathy** (`telepath`).
-- A **language button** in the reply box on Gossip, Clan Gossip, Clan, Tells and Kingdom: pick Common, Elvish, Dwarvish,
-  Goblin, Gnomish, Ogre, Minotaur, Yinnish, Kender, Leonine, Althainian, Arkanian, New Thalosian or Verminasian and it
-  sends `speak <language>`. The button shows the language the game says you speak (GMCP), so it changes only when
-  the game confirms, and follows `speak` typed anywhere else too.
-- Chat's filters are one row: drag it sideways to reach the windows off screen; the one chosen stays in view.
+- New windows with reply boxes: **Auction** (`auction`) and **Ask/Answer**.
 
-### Themes (all devices, and the desktop app)
+**iOS**
 
-- Eight themes: **Tavern**, **Midnight**, **Phosphor Terminal**, **Nightshade**, **Deep Sea**, **Forge**, **Moss and
-  Stone** and **High Contrast**. On phones and tablets: Preferences › Theme, applied at once and kept for the whole app (every session, next time too).
-  On the desktop: Options › Theme (with Dark, Light and Follow the System) or Preferences › User Interface. The game's
-  own colours stay as they are.
+- Version 0.1.0 on TestFlight; `build/mobile.sh ios-publish` takes `IOS_VERSION` and `IOS_BUILD` (one higher for every
+  upload).
 
-### Menus
+### DSLMUD's settings
 
-- Items that switch something on or off (Keep Connection Alive, the windows to show, Movement Buttons, Start/Stop Log)
-  and Larger/Smaller Text leave the menu open, showing their new state; tap outside it to close it.
+The DSLMUD session's scripts are kept out of git; to load these changes on a device, press and hold DSLMUD in the
+session list › **Reset Session…** (this also undoes settings changed on that device).
+
+- Captures for Auction, Ask/Answer, group tells (apart from tells), Newbie, Bloodbath and Telepathy.
+- The "You are logged in as" trigger sets @Character again, the experience triggers fire, and Musen and Amenadiel are
+  out of the name lists.
 
 ## v0.1.0-test (5 December 2026)
 

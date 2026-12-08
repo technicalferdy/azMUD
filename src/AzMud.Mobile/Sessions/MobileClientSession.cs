@@ -29,11 +29,16 @@ internal sealed class MobileClientSession : IMudSession
         // WindowLineAdded below only fires if the UI is detached).
         _session.Ui = Ui;
         Ui.Owner = this;
-        _session.LineAdded += (_, line) => LineAdded?.Invoke(this, line);
+        _session.LineAdded += (_, line) =>
+        {
+            if (HideLine?.Invoke(line) == true) return;
+            LineAdded?.Invoke(this, line);
+        };
         _session.PromptUpdated += (_, line) => PromptUpdated?.Invoke(this, line);
         // MXP <DEST> text and named windows: shown in the main output until the touch UI has windows.
         _session.WindowLineAdded += (_, e) => LineAdded?.Invoke(this, e.Line);
         _session.Cleared += (_, _) => OutputCleared?.Invoke(this, EventArgs.Empty);
+        _session.SettingsChanged += (_, _) => SettingsChanged?.Invoke();
         _session.Connected += (_, _) => Connected?.Invoke(this, EventArgs.Empty);
         _session.Disconnected += (_, e) => Disconnected?.Invoke(this, e.Error?.Message ?? e.Reason.ToString());
         _session.EchoModeChanged += (_, password) => EchoModeChanged?.Invoke(this, password);
@@ -51,8 +56,17 @@ internal sealed class MobileClientSession : IMudSession
     public bool IsConnected => _session.IsConnected;
 
     public event EventHandler<StyledLine>? LineAdded;
+
+    /// <summary>
+    /// Sees each line from the game before the screen does (on the connection's thread); true keeps it off the screen.
+    /// The language button uses it to read, and hide, the reply to the <c>speak</c> it sends itself.
+    /// </summary>
+    public Func<StyledLine, bool>? HideLine { get; set; }
     public event EventHandler<StyledLine?>? PromptUpdated;
     public event EventHandler? OutputCleared;
+
+    /// <summary>The settings changed (an edit, or a script's #T+/#T- or #VAR), on the connection's thread.</summary>
+    public event Action? SettingsChanged;
     public event EventHandler? Connected;
     public event EventHandler<string?>? Disconnected;
     public event EventHandler<bool>? EchoModeChanged;

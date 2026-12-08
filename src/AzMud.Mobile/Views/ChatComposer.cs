@@ -241,29 +241,61 @@ internal sealed class ChatComposer : Border
     public void SetLanguage(string? language) => ShowLanguage(language?.Trim().ToLowerInvariant());
 
     private readonly MenuFlyout _languageMenu;
-    private bool _dragon;
+    private IReadOnlyList<string>? _known;
 
     /// <summary>
-    /// Whether Dragon is offered: only while the character is a dragon (GMCP char_data's race) or alterformed (an
-    /// alterform among its GMCP affects). SessionView follows both.
+    /// The languages this character can speak, from the game's "You can speak: …" (null while not yet known: then every
+    /// language is offered). Dragon is listed only when the game lists it.
     /// </summary>
-    public void SetDragon(bool dragon)
+    public void SetKnownLanguages(IReadOnlyList<string>? known)
     {
-        if (_dragon == dragon) return;
-        _dragon = dragon;
+        _known = known?.ToList();
         FillLanguages();
     }
+
+    /// <summary>Asks the game again which languages the character can speak (the menu's Refresh languages).</summary>
+    public Action? RefreshLanguages { get; set; }
 
     private void FillLanguages()
     {
         _languageMenu.Items.Clear();
-        foreach (var name in _dragon ? Languages.Append("dragon") : Languages)
+        IEnumerable<string> names = _known is { Count: > 0 } known ? known : Languages;
+        foreach (var name in names)
         {
             var target = name;
             var item = new MenuItem { Header = Title(name) };
             item.Click += (_, _) => Speak(target);
             _languageMenu.Items.Add(item);
         }
+        if (RefreshLanguages is null) return;
+        _languageMenu.Items.Add(new Separator());
+        var refresh = new MenuItem { Header = "Refresh languages" };
+        refresh.Click += (_, _) => RefreshLanguages?.Invoke();
+        _languageMenu.Items.Add(refresh);
+    }
+
+    /// <summary>
+    /// The languages in DSL's "You can speak: common elvish new thalosian …" (null if the line is not that). Two-word
+    /// names are matched before single words.
+    /// </summary>
+    public static List<string>? ParseCanSpeak(string line)
+    {
+        const string Lead = "You can speak:";
+        var text = line.Trim();
+        if (!text.StartsWith(Lead, StringComparison.OrdinalIgnoreCase)) return null;
+        var words = text[Lead.Length..].ToLowerInvariant()
+            .Split([' ', ',', '.'], StringSplitOptions.RemoveEmptyEntries);
+        var found = new List<string>();
+        for (var i = 0; i < words.Length; i++)
+        {
+            if (i + 1 < words.Length && Languages.Contains($"{words[i]} {words[i + 1]}"))
+            {
+                found.Add($"{words[i]} {words[i + 1]}");
+                i++;
+            }
+            else if (words[i] != "and") found.Add(words[i]);
+        }
+        return found;
     }
 
     /// <summary>

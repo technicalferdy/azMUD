@@ -42,6 +42,14 @@ internal sealed class SessionView : UserControl
     private readonly OutputView _output;
     private readonly TextBox _input;
     private readonly Control _quickRow;
+    /// <summary>
+    /// The profile's push buttons in enabled classes, each floating over the output where it was dragged to
+    /// ("phone.float.&lt;name&gt;" = "x,y").
+    /// </summary>
+    private readonly Canvas _floatLayer = new();
+    private readonly List<(Border View, string Key)> _floating = [];
+    private string? _scriptButtonsShown;
+    private const string FloatOption = "phone.float.";
     private readonly Border? _movePad;
     private readonly Button? _movePadButton;
     private readonly Grid _gauges = new() { Margin = new Thickness(12, 8), ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
@@ -69,45 +77,9 @@ internal sealed class SessionView : UserControl
     private const string ChatHiddenOption = "phone.chat.hidden";
     private const string VitalsSizeOption = "phone.vitals.size";
     private const string ChatReplyOption = "phone.chat.reply";
+    /// <summary>The languages a character can speak, per character: "phone.chat.languages.&lt;name&gt;" = "common|elvish|…".</summary>
+    private const string ChatLanguagesOption = "phone.chat.languages.";
 
-    /// <summary>Every affect name ("n") in a GMCP message from DSL, however deep (a list, or { affects: [...] }, or one).</summary>
-    private static IEnumerable<string> AffectNames(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return [];
-        System.Text.Json.Nodes.JsonNode? root;
-        try
-        {
-            root = System.Text.Json.Nodes.JsonNode.Parse(json);
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return [];
-        }
-        var names = new List<string>();
-        void Walk(System.Text.Json.Nodes.JsonNode? node)
-        {
-            switch (node)
-            {
-                case System.Text.Json.Nodes.JsonObject o:
-                    foreach (var (key, value) in o)
-                    {
-                        if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase) && value is System.Text.Json.Nodes.JsonValue v
-                            && v.TryGetValue<string>(out var name)) names.Add(name);
-                        else Walk(value);
-                    }
-                    break;
-                case System.Text.Json.Nodes.JsonArray a:
-                    foreach (var item in a) Walk(item);
-                    break;
-                case System.Text.Json.Nodes.JsonValue v when v.TryGetValue<string>(out var text):
-                    // remove_affect may name the affect alone
-                    names.Add(text);
-                    break;
-            }
-        }
-        Walk(root);
-        return names;
-    }
     private const string ChatOrderOption = "phone.chat.order";
 
     private const string MovePadOption = "phone.movepad.offset";
@@ -259,6 +231,9 @@ internal sealed class SessionView : UserControl
             SetMovePadOpen(false);
         }
         inputRow.Children.Add(_input);
+        // Script buttons float over the output; keep them on screen when it gets smaller.
+        outputArea = new Panel { Children = { outputArea, _floatLayer } };
+        _floatLayer.SizeChanged += (_, _) => Dispatcher.UIThread.Post(PlaceFloating);
 
         // ---- the output pane: output, movement buttons, command line
         var mainColumn = new DockPanel();
@@ -428,48 +403,83 @@ internal sealed class SessionView : UserControl
             if (Session is MobileClientSession client)
             {
                 composer.SetLanguage(client.Gmcp.GetText("char_data.language"));
-                // Dragon is a language only for a dragon (char_data's race) or one alterformed (an alterform affect).
-                var affects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                bool IsDragon() =>
-                    (client.Gmcp.GetText("char_data.race") ?? client.Gmcp.GetText("login_data.race") ?? "").Contains("dragon", StringComparison.OrdinalIgnoreCase)
-                    || affects.Any(a => a.Contains("alterform", StringComparison.OrdinalIgnoreCase));
-                composer.SetDragon(IsDragon());
+
+                // Which languages this character can speak: DSL's bare "speak" answers "You can speak: …" then "You are
+                // currently speaking <L>.". Asked quietly once a character is in the game (its first char_data after
+                // login_data), kept per character, and read again whenever the game prints that line.
+                string? character = null;      // whose languages the menu shows
+                string? fetchFor = null;       // a character whose list is still to be asked for
+                var quietUntil = DateTime.MinValue; // the reply to our own "speak" is hidden until then
+                void ShowKnown(string? name) => Dispatcher.UIThread.Post(() =>
+                {
+                    var saved = name is null ? null : Session.Profile.Options.GetValueOrDefault(ChatLanguagesOption + name.ToLowerInvariant());
+                    composer.SetKnownLanguages(saved?.Split('|', StringSplitOptions.RemoveEmptyEntries));
+                });
+                void AskLanguages()
+                {
+                    quietUntil = DateTime.UtcNow.AddSeconds(10);
+                    client.SendKeys("speak\r\n", localEcho: false);
+                }
+                composer.RefreshLanguages = AskLanguages;
+                character = client.Gmcp.GetText("login_data.name");
+                ShowKnown(character);
+                client.HideLine = line =>
+                {
+                    var text = line.Text.Trim();
+                    var quiet = DateTime.UtcNow < quietUntil;
+                    if (ChatComposer.ParseCanSpeak(text) is { } spoken)
+                    {
+                        if (character is { Length: > 0 } name)
+                        {
+                            var list = string.Join('|', spoken);
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                Session.Profile.Options[ChatLanguagesOption + name.ToLowerInvariant()] = list;
+                                _saveTimer.Stop();
+                                _saveTimer.Start();
+                            });
+                        }
+                        Dispatcher.UIThread.Post(() => composer.SetKnownLanguages(spoken));
+                        return quiet;
+                    }
+                    if (quiet && text.StartsWith("You are currently speaking", StringComparison.OrdinalIgnoreCase))
+                    {
+                        quietUntil = DateTime.MinValue;
+                        return true;
+                    }
+                    return false;
+                };
                 client.Gmcp.Updated += update =>
                 {
                     var package = update.Package.ToLowerInvariant();
+                    if (package.StartsWith("login_data"))
+                    {
+                        var name = client.Gmcp.GetText("login_data.name");
+                        if (name is { Length: > 0 } && !string.Equals(name, character, StringComparison.OrdinalIgnoreCase))
+                        {
+                            character = name;
+                            fetchFor = name;
+                            ShowKnown(name);
+                        }
+                    }
+                    if (package.StartsWith("char_data") && fetchFor is not null && fetchFor == character)
+                    {
+                        fetchFor = null;
+                        AskLanguages();
+                    }
                     if (package.StartsWith("char_data"))
                     {
                         var language = client.Gmcp.GetText("char_data.language");
                         if (language is not null) Dispatcher.UIThread.Post(() => composer.SetLanguage(language));
-                    }
-                    // DSL's affects: the whole list (affect_data), or one added or removed; each affect's name is "n".
-                    lock (affects)
-                    {
-                        switch (package)
-                        {
-                            case "affect_data":
-                                affects.Clear();
-                                affects.UnionWith(AffectNames(update.Json));
-                                break;
-                            case "add_affect":
-                                affects.UnionWith(AffectNames(update.Json));
-                                break;
-                            case "remove_affect":
-                                affects.ExceptWith(AffectNames(update.Json));
-                                break;
-                        }
-                    }
-                    if (package is "char_data" or "login_data" or "affect_data" or "add_affect" or "remove_affect")
-                    {
-                        bool dragon;
-                        lock (affects) dragon = IsDragon();
-                        Dispatcher.UIThread.Post(() => composer.SetDragon(dragon));
                     }
                 };
             }
             Content = new Panel { Children = { _shell, _overlay } };
         }
         SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);
+        ShowScriptButtons();
+        if (Session is MobileClientSession buttons)
+            buttons.SettingsChanged += () => Dispatcher.UIThread.Post(ShowScriptButtons);
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
 
@@ -1291,6 +1301,125 @@ internal sealed class SessionView : UserControl
         });
         if (_gaugeViews.Count > 0) _dock.Show(_gaugesPane, SessionDock.BottomId);
         foreach (var (pane, _) in _windowViews.Values) _dock.Show(pane);
+    }
+
+    /// <summary>
+    /// Shows each push button (cMUD's button bar) whose class is on as a round button floating over the output, with
+    /// its caption (an emoji makes an icon). A tap runs the button's command; a drag moves it, and it stays there.
+    /// </summary>
+    private void ShowScriptButtons()
+    {
+        // Settings change often (every #VAR): rebuild only when the buttons shown would differ.
+        var shown = Session.Profile.All<AzMud.Core.Model.Button>()
+            .Where(b => b.IsEffectivelyEnabled && b.Type == AzMud.Core.Model.ButtonType.Push && b.Script.Length > 0)
+            .ToList();
+        var signature = string.Join('\n', shown.Select(b => $"{b.Caption}\t{b.Name}\t{b.ToolTip}\t{b.Script}"));
+        if (signature == _scriptButtonsShown) return;
+        _scriptButtonsShown = signature;
+        _floatLayer.Children.Clear();
+        _floating.Clear();
+        foreach (var model in shown)
+        {
+            var caption = model.Caption.Length > 0 ? model.Caption : model.Name;
+            var key = (model.Name.Length > 0 ? model.Name : caption).Trim().ToLowerInvariant();
+            var view = new Border
+            {
+                Width = 52, Height = 52, CornerRadius = new CornerRadius(26),
+                Background = AppTheme.Floating, BorderBrush = AppTheme.Accent, BorderThickness = new Thickness(1.5),
+                BoxShadow = BoxShadows.Parse("0 2 8 0 #66000000"),
+                Child = new TextBlock
+                {
+                    Text = caption, FontSize = caption.Length <= 2 ? 26 : 13, Foreground = AppTheme.Text,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                },
+            };
+            var label = model.ToolTip is { Length: > 0 } tip ? tip : caption;
+            Avalonia.Automation.AutomationProperties.SetName(view, label);
+            var script = model.Script;
+            var language = model.Language;
+            AttachFloating(view, key, () =>
+            {
+                if (Session is MobileClientSession client) client.RunScript(script, language);
+                else Session.SubmitInput(script);
+            });
+            _floatLayer.Children.Add(view);
+            _floating.Add((view, key));
+        }
+        PlaceFloating();
+    }
+
+    /// <summary>A tap runs <paramref name="run"/>; a drag (past a little slop) moves the button and keeps where it ends.</summary>
+    private void AttachFloating(Border view, string key, Action run)
+    {
+        Point? start = null;
+        var origin = new Point();
+        var dragging = false;
+        view.PointerPressed += (_, e) =>
+        {
+            start = e.GetPosition(_floatLayer);
+            origin = new Point(Canvas.GetLeft(view), Canvas.GetTop(view));
+            dragging = false;
+            view.Opacity = 0.7;
+            e.Pointer.Capture(view);
+            e.Handled = true;
+        };
+        view.PointerMoved += (_, e) =>
+        {
+            if (start is not { } from) return;
+            var delta = e.GetPosition(_floatLayer) - from;
+            if (!dragging && Math.Abs(delta.X) + Math.Abs(delta.Y) < 10) return;
+            dragging = true;
+            SetFloating(view, origin.X + delta.X, origin.Y + delta.Y);
+            e.Handled = true;
+        };
+        view.PointerReleased += (_, e) =>
+        {
+            if (start is null) return;
+            start = null;
+            view.Opacity = 1;
+            e.Pointer.Capture(null);
+            if (dragging)
+            {
+                Session.Profile.Options[FloatOption + key] = FormattableString.Invariant($"{Canvas.GetLeft(view):0},{Canvas.GetTop(view):0}");
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }
+            else run();
+            e.Handled = true;
+        };
+        view.PointerCaptureLost += (_, _) =>
+        {
+            start = null;
+            view.Opacity = 1;
+        };
+    }
+
+    /// <summary>
+    /// Puts each floating button where it was left (else down the right-hand side, above the bottom), kept inside the
+    /// output.
+    /// </summary>
+    private void PlaceFloating()
+    {
+        var size = _floatLayer.Bounds.Size;
+        if (size.Width <= 0 || size.Height <= 0) return;
+        for (var i = 0; i < _floating.Count; i++)
+        {
+            var (view, key) = _floating[i];
+            var saved = Session.Profile.Options.GetValueOrDefault(FloatOption + key)?.Split(',');
+            if (saved is [var xs, var ys]
+                && double.TryParse(xs, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
+                && double.TryParse(ys, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
+                SetFloating(view, x, y);
+            else SetFloating(view, size.Width - 64, size.Height - 64 * (i + 1) - 8);
+        }
+    }
+
+    private void SetFloating(Border view, double x, double y)
+    {
+        var size = _floatLayer.Bounds.Size;
+        Canvas.SetLeft(view, Math.Clamp(x, 4, Math.Max(4, size.Width - view.Width - 4)));
+        Canvas.SetTop(view, Math.Clamp(y, 4, Math.Max(4, size.Height - view.Height - 4)));
     }
 
     private void ToggleQuickRow() => _quickRow.IsVisible = !_quickRow.IsVisible;

@@ -10,10 +10,17 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   starting, Siri, a call or alarm, a notification's sound, headphones or Bluetooth changing) and it never restarted, so
   the connection dropped once the screen locked. It now starts again each time.
 
+### Floating buttons
+
+- A package's push buttons float over the output as round buttons while their class is on: tap to run, drag to move
+  (each keeps its spot). An emoji caption makes the icon.
+
 ### Chat
 
-- **Dragon** joins the language button's list, but only while the game says the character is a dragon (GMCP race) or
-  has an alterform among its affects.
+- The language button lists only the languages the character can speak. At login the app quietly asks the game (`speak`), hides
+  the reply, and keeps each character's list; typing `speak` yourself updates it too, and **Refresh languages** at the
+  bottom of the menu asks again. Until a character's list is known, every language is offered. Dragon
+  appears only when the game lists it (dragons and alterforms).
 
 ### Android
 

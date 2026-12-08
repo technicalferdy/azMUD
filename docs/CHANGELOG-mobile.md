@@ -38,6 +38,8 @@ Not released yet: these follow v0.1.0-test and go into the next TestFlight build
 
 - **Menus a finger can scroll:** dragging across a menu no longer picks the item you let go on (or closes it); only a
   tap picks one. Touch outside a menu to close it.
+- **Menus opened by holding** (a saved session's Reset Session…, the Vitals' sizes) stay open when the finger moves or
+  lifts; the lift no longer opens what was held or scrolls the list behind it.
 - **DSLMUD's Chat windows update by themselves:** when the app's DSLMUD settings bring new captures, the session's
   Captures class is replaced with the app's on the next launch, without a Reset Session (other settings are kept).
 

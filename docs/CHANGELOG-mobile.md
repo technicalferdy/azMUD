@@ -2,7 +2,46 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
-## Next
+## v0.1.3 "Muffin Button" (8 December 2026)
+
+### Install
+
+- **Android (phones and tablets):** azMUD 0.1.2 offers this update when it starts (or **More › Check for Updates…**).
+  Otherwise download the APK below and open it; it installs over 0.1.2.
+- **iPhone and iPad:** through TestFlight.
+
+### Floating buttons
+
+- A package's push buttons now show on the phone and the iPad: each floats over the output as a round button while its
+  class is on. Tap to run it, drag to move it; it keeps its spot and stays on screen when the keyboard opens or the
+  device turns. An emoji caption makes the icon.
+
+### Chat
+
+- **The language button lists only the languages your character can speak.** At login azMUD asks the game (`speak`)
+  without showing it, and keeps each character's list. Typing `speak` yourself updates it too, and **Refresh languages**
+  at the bottom of the menu asks again. Until a character's list is known, every language is offered.
+- Dragon is listed when the game lists it (dragons and alterforms), replacing 0.1.2's check of race and affects.
+
+### DSLMUD's settings
+
+- **Class scripts switch themselves:** at login a silent `group` (no echo, its lines hidden) reads your class from your own
+  line (`[51 Ovt] Dontei …`) and turns on that class's folder in ClassScripts, turning the others off: Priest › Priestly,
+  Runesmith › Runesmith, Mentalist › Mentalism, Ovate › ovate, Shaman › Shamanism, Bard › Bardic. `classon <class>` does
+  it by hand. Other folders (Gemming, NecroGather, BrewClasses, Enchanting…) are left as you set them.
+- **🍅 Killer tomato button** in the ovate folder: `grow 'killer tomato'`, floating while ovate is on.
+- These arrive with a **Reset Session** of your DSLMUD session (only Captures updates by itself).
+
+## v0.1.2 "Limit Break Edition" (8 December 2026)
+
+### Android
+
+- **Updates in the app:** when a newer test build is on GitHub, azMUD offers it when it starts, with the release notes,
+  and **More › Check for Updates…** looks on request. **Update** downloads it with a progress bar and opens Android's
+  install screen; your sessions and settings stay. The first time, Android asks to allow azMUD to install apps.
+- **Export works on Android:** More › Export as cMUD XML… and Export as cMUD Package… failed ("Export failed:
+  Arg_NotSupportedException" / "Xml_CannotStartDocumentOnFragment"). Save Log As… and layout exports had the same
+  file problem.
 
 ### iPhone and iPad
 
@@ -10,27 +49,13 @@ The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-
   starting, Siri, a call or alarm, a notification's sound, headphones or Bluetooth changing) and it never restarted, so
   the connection dropped once the screen locked. It now starts again each time.
 
-### Floating buttons
-
-- A package's push buttons float over the output as round buttons while their class is on: tap to run, drag to move
-  (each keeps its spot). An emoji caption makes the icon.
-
 ### Chat
 
-- The language button lists only the languages the character can speak. At login the app quietly asks the game (`speak`), hides
-  the reply, and keeps each character's list; typing `speak` yourself updates it too, and **Refresh languages** at the
-  bottom of the menu asks again. Until a character's list is known, every language is offered. Dragon
-  appears only when the game lists it (dragons and alterforms).
+- Dragon joins the language button's list only while the character is a dragon or alterformed.
 
-### Android
+### DSLMUD's settings
 
-- **Updates in the app:** when a newer test build is on GitHub, azMUD offers it when it starts ("azMUD 0.1.2 is
-  available", with the release notes), and **More › Check for Updates…** looks on request. **Update** downloads it with a
-  progress bar and opens Android's install screen; your sessions and settings stay. The first time, Android asks to allow
-  azMUD to install apps (the card opens that switch).
-- **Export works on Android:** More › Export as cMUD XML… and Export as cMUD Package… failed ("Export failed:
-  Arg_NotSupportedException" / "Xml_CannotStartDocumentOnFragment"). Save Log As… and layout exports had the same
-  file problem.
+- @Character comes from the game's GMCP login data instead of `whoami`.
 
 ## v0.1.1-test (8 December 2026)
 

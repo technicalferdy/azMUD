@@ -1,6 +1,7 @@
 using AVFoundation;
 using AzMud.Mobile;
 using Foundation;
+using UIKit;
 
 namespace AzMud.iOS;
 
@@ -9,14 +10,20 @@ namespace AzMud.iOS;
 /// volume 0), which keeps iOS from suspending the app, so MUD connections stay open while another app is in front. Needs
 /// the <c>audio</c> background mode (Info.plist). App Store review rejects background audio used only for this
 /// (guideline 2.5.4): fine for personal and TestFlight builds.
+/// <para>iOS stops the loop now and then: an interruption (Siri, a call, an alarm, a sound from a notification, some
+/// music apps starting), a reset of its audio services, headphones or Bluetooth coming and going. It is started again
+/// each time (and checked whenever the app goes to the background), or iOS would suspend the app at the next locked
+/// screen and the MUD connection would drop with the keep-alive still ticked.</para>
 /// </summary>
 public sealed class SilentAudioKeepAlive : IKeepAlive
 {
     private AVAudioPlayer? _player;
+    private bool _wanted;
+    private readonly List<NSObject> _observers = [];
 
     public bool Enabled
     {
-        get => _player is not null;
+        get => _wanted;
         set
         {
             if (value) Start();
@@ -26,7 +33,53 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
 
     private void Start()
     {
-        if (_player is not null) return;
+        _wanted = true;
+        Watch();
+        Play();
+    }
+
+    /// <summary>Starts the loop again when iOS stopped it, from the events that can.</summary>
+    private void Watch()
+    {
+        if (_observers.Count > 0) return;
+        // An interruption over (or a new one beginning, after which iOS may not say it ended): play again.
+        _observers.Add(AVAudioSession.Notifications.ObserveInterruption((_, args) =>
+        {
+            if (args.InterruptionType == AVAudioSessionInterruptionType.Ended) Resume();
+        }));
+        // iOS restarted its audio services: the old player is gone.
+        _observers.Add(AVAudioSession.Notifications.ObserveMediaServicesWereReset((_, _) =>
+        {
+            Drop();
+            Resume();
+        }));
+        // Headphones, a speaker or Bluetooth came or went: iOS may have paused the player.
+        _observers.Add(AVAudioSession.Notifications.ObserveRouteChange((_, _) => Resume()));
+        // Going to the background (and coming back): the last chance to make sure it plays.
+        _observers.Add(UIApplication.Notifications.ObserveDidEnterBackground((_, _) => Resume()));
+        _observers.Add(UIApplication.Notifications.ObserveWillEnterForeground((_, _) => Resume()));
+    }
+
+    /// <summary>Plays the loop again if it is wanted and not playing.</summary>
+    private void Resume()
+    {
+        if (!_wanted) return;
+        NSRunLoop.Main.BeginInvokeOnMainThread(() =>
+        {
+            if (!_wanted || _player is { Playing: true }) return;
+            Play();
+        });
+    }
+
+    private void Play()
+    {
+        if (_player is { } existing)
+        {
+            AVAudioSession.SharedInstance().SetActive(true, out _);
+            if (existing.Play()) return;
+            // A player that will not start again is made anew.
+            Drop();
+        }
         var session = AVAudioSession.SharedInstance();
         session.SetCategory(AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers, out _);
         session.SetActive(true, out _);
@@ -45,11 +98,19 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
 
     private void Stop()
     {
+        _wanted = false;
+        foreach (var observer in _observers) observer.Dispose();
+        _observers.Clear();
         if (_player is null) return;
-        _player.Stop();
-        _player.Dispose();
-        _player = null;
+        Drop();
         AVAudioSession.SharedInstance().SetActive(false, out _);
+    }
+
+    private void Drop()
+    {
+        _player?.Stop();
+        _player?.Dispose();
+        _player = null;
     }
 
     /// <summary>One second of silence: 8 kHz, 16-bit mono PCM in a WAV file.</summary>

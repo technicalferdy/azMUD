@@ -696,7 +696,10 @@ internal sealed class PhoneShell : UserControl
     /// <summary>Slides the row, kept within its ends.</summary>
     private void SetChipOffset(double x)
     {
-        var overflow = Math.Max(0, _chips.Bounds.Width + _chips.Margin.Left + _chips.Margin.Right - _chipStrip.Bounds.Width);
+        // The row's full length: its last chip's far edge (the panel itself is only as wide as the screen; the chips past it
+        // are laid out beyond its edge, and slid into view).
+        var content = _chips.Children.Count == 0 ? 0 : _chips.Children.Max(c => c.Bounds.Right + c.Margin.Right);
+        var overflow = Math.Max(0, content + _chips.Margin.Left + _chips.Margin.Right - _chipStrip.Bounds.Width);
         _chipOffset.X = Math.Clamp(x, -overflow, 0);
     }
 

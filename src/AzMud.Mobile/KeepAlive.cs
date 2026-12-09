@@ -16,9 +16,11 @@ public static class KeepAlive
     /// <summary>The platform's keep-alive, set by the app's head before the app starts.</summary>
     public static IKeepAlive? Platform { get; set; }
 
+    // On unless turned off: the file records the choice ("on" or "off"); no file (a new install, or one from before it
+    // was on by default) means on.
     private static string ChoiceFile => Path.Combine(MobilePaths.Home, "keep-alive");
 
-    /// <summary>On or off (remembered between launches). Off when the platform has none.</summary>
+    /// <summary>On or off (remembered between launches; on unless turned off). Off when the platform has none.</summary>
     public static bool Enabled
     {
         get => Platform?.Enabled == true;
@@ -28,20 +30,23 @@ public static class KeepAlive
             Platform.Enabled = value;
             try
             {
-                if (value)
-                {
-                    Directory.CreateDirectory(MobilePaths.Home);
-                    File.WriteAllText(ChoiceFile, "on");
-                }
-                else if (File.Exists(ChoiceFile)) File.Delete(ChoiceFile);
+                Directory.CreateDirectory(MobilePaths.Home);
+                File.WriteAllText(ChoiceFile, value ? "on" : "off");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
-    /// <summary>Turns the keep-alive on at start when it was on last time.</summary>
+    /// <summary>Turns the keep-alive on at start unless it was turned off.</summary>
     public static void RestoreChoice()
     {
-        if (Platform is not null && File.Exists(ChoiceFile)) Platform.Enabled = true;
+        if (Platform is null) return;
+        string? choice = null;
+        try
+        {
+            if (File.Exists(ChoiceFile)) choice = File.ReadAllText(ChoiceFile).Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (choice != "off") Platform.Enabled = true;
     }
 }

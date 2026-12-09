@@ -2,6 +2,25 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
+## Next
+
+### DSLMUD's settings
+
+- **Updates arrive without a Reset Session:** when a new version of azMUD brings a changed DSLPNP, its settings replace
+  the ones of the same name in your DSLMUD session (the same class, kind and name, or for an unnamed trigger the same
+  pattern), and settings it adds appear. Anything you made yourself, or that DSLPNP no longer has, stays as it is.
+  Variables you already have keep their values, and classes keep whether you had them on.
+
+### Connection
+
+- **Keep Connection Alive in Background is on by default,** so the game stays connected when azMUD leaves the screen or
+  the screen locks. Turn it off under Windows (or More); that choice is remembered. On Android its notification shows
+  from the start.
+
+### Scripts
+
+- `#ALARM +4 {...}` works as in cMUD: a time without braces was taken for the name of an alarm ("alarm +4 not found").
+
 ## v0.1.3 "Muffin Button" (8 December 2026)
 
 ### Install

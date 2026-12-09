@@ -45,9 +45,10 @@ internal static partial class CommandRegistrations
         Reg("KEY", Key);
         Reg("UNKEY", c => RemoveSetting<Macro>(c, m => string.Equals(m.Key, KeyName(c.Text(0)), StringComparison.OrdinalIgnoreCase)));
 
-        Reg("ALARM", Alarm).Shape = (tokens, _) =>
+        Reg("ALARM", Alarm).Shape = (tokens, text) =>
         {
-            var hasId = tokens.Count >= 2 && !IsBlockLike(tokens[0]) && tokens[1].Form == ArgForm.Brace;
+            var hasId = tokens.Count >= 2 && !IsBlockLike(tokens[0]) && !LooksLikeTime(text[tokens[0].Start..tokens[0].End])
+                && tokens[1].Form == ArgForm.Brace;
             return tokens.Select((_, i) => (hasId ? i - 1 : i) switch
             {
                 -1 => ParamKind.Name,
@@ -595,6 +596,13 @@ internal static partial class CommandRegistrations
         return Flow.Normal;
     }
 
+    /// <summary>
+    /// An unbraced time pattern (cMUD's <c>#ALARM +4 {...}</c>, <c>#ALARM *10 {...}</c>, <c>#ALARM 12:30 {...}</c>), not an
+    /// alarm's id: ids start with a letter.
+    /// </summary>
+    private static bool LooksLikeTime(string? text) =>
+        text?.TrimStart() is { Length: > 0 } t && (t[0] is '+' or '*' or '-' || char.IsDigit(t[0]) || t.Contains(':'));
+
     private static Flow Alarm(CommandContext c)
     {
         if (c.Count == 0)
@@ -602,7 +610,8 @@ internal static partial class CommandRegistrations
             List<Alarm>(c, a => $"{(a.Name.Length > 0 ? a.Name + ": " : "")}{{{a.TimeSpec}}} = {a.Script}");
             return Flow.Normal;
         }
-        var hasId = c.Count >= 2 && c.Args[0].Form is not (ArgForm.Brace or ArgForm.Paren) && c.Args[1].Form == ArgForm.Brace;
+        var hasId = c.Count >= 2 && c.Args[0].Form is not (ArgForm.Brace or ArgForm.Paren) && !LooksLikeTime(c.Args[0].Raw)
+            && c.Args[1].Form == ArgForm.Brace;
         var offset = hasId ? 1 : 0;
         var id = hasId ? c.Text(0) : "";
         var spec = c.Raw(offset).Trim();

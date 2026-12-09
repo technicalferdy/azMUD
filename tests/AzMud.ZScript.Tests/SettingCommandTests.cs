@@ -263,6 +263,20 @@ public sealed class SettingCommandTests : ScriptTestBase
     }
 
     [Fact]
+    public void Alarm_UnbracedTimeIsNotAnId()
+    {
+        // cMUD accepts the time without braces: "+4" is a one-shot in four seconds, not the alarm named "+4".
+        Run("#ALARM +4 {#VAR ClassCheck 0}");
+        Run("#ALARM 12:30 {lunch}");
+        var alarms = Profile.All<Alarm>().ToList();
+        Assert.Equal(2, alarms.Count);
+        Assert.Equal("+4", alarms[0].TimeSpec);
+        Assert.True(alarms[0].Temporary);
+        Assert.Equal("", alarms[0].Name);
+        Assert.Equal("12:30", alarms[1].TimeSpec);
+    }
+
+    [Fact]
     public void Alarm_ExpandsVariablesInTimeOnce()
     {
         Run("#var temp 5;#ALARM {+@temp} {x}");

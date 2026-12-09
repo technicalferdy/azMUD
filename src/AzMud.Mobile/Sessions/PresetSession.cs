@@ -37,9 +37,8 @@ internal static class PresetSession
     private const string CapturesVersionOption = "preset.captures";
 
     /// <summary>
-    /// Brings a saved DSLMUD up to what this version of the app gives it: the GMCP gauges, and the built-in Captures class
-    /// (the triggers that fill Chat's windows) when the app's copy of it has changed. Nothing else the user has set is
-    /// touched. True when it changed something (the caller saves it).
+    /// Brings a saved DSLMUD up to what this version of the app gives it: the GMCP gauges and, when the app's DSLPNP has
+    /// changed, its settings (see <see cref="UpdateCaptures"/>). True when it changed something (the caller saves it).
     /// </summary>
     public static bool Update(Profile profile)
     {
@@ -54,9 +53,10 @@ internal static class PresetSession
     }
 
     /// <summary>
-    /// Replaces the session's Captures class with the app's, when the app's settings have changed since it was last done
-    /// (a fingerprint of them is kept in the session): new Chat windows (Group, Newbie, Bloodbath…) arrive without a
-    /// Reset Session. Edits made on the device to that one class give way to the app's.
+    /// When the app's DSLPNP has changed since it was last done (a fingerprint of it is kept in the session), brings its
+    /// settings into the session without a Reset Session: the Captures class is replaced whole, and everything else is
+    /// merged (<see cref="MergeClass"/>): what the app has replaces the session's setting of the same name, what it lacks
+    /// is added, and settings the app does not have are left as they are.
     /// </summary>
     private static bool UpdateCaptures(Profile profile)
     {
@@ -76,8 +76,11 @@ internal static class PresetSession
             using (var source = Open(SettingsResource))
             using (var target = File.Create(path))
                 source.CopyTo(target);
-            var builtIn = FindClass(SettingsImporter.Import(path).Profile.Root, CapturesClass);
+            var preset = SettingsImporter.Import(path).Profile.Root;
+            var builtIn = FindClass(preset, CapturesClass);
             if (builtIn is null) return false;
+            builtIn.Parent?.Remove(builtIn);
+            MergeClass(profile.Root, preset);
             var own = FindClass(profile.Root, CapturesClass);
             if (own?.Parent is { } parent)
             {
@@ -106,6 +109,53 @@ internal static class PresetSession
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    /// <summary>
+    /// Merges the app's class <paramref name="from"/> into the session's <paramref name="into"/>. A class is matched by
+    /// name and merged in turn (keeping whether the session has it on); a setting is matched by its kind and name (for one
+    /// without a name: a trigger's pattern, an alarm's time, an event's name, a button's or menu item's caption, else its
+    /// script) and replaced by the app's, in the same place. Variables the session already has keep their values (they
+    /// hold its data: @Character, lists...). Anything new is added; anything the app does not have stays.
+    /// </summary>
+    private static void MergeClass(ClassFolder into, ClassFolder from)
+    {
+        // What this merge put here: two of the app's settings with one key (two triggers on one pattern) both stay.
+        var placed = new HashSet<SettingItem>();
+        foreach (var item in from.Children.ToList())
+        {
+            if (item is ClassFolder cls)
+            {
+                var ownClass = into.Children.OfType<ClassFolder>()
+                    .FirstOrDefault(c => string.Equals(c.Name, cls.Name, StringComparison.OrdinalIgnoreCase));
+                if (ownClass is null) into.Add(item);
+                else MergeClass(ownClass, cls);
+                continue;
+            }
+            var key = MergeKey(item);
+            var own = into.Children.FirstOrDefault(c => c is not ClassFolder && !placed.Contains(c) && c.Kind == item.Kind && MergeKey(c) == key);
+            if (own is null) placed.Add(into.Add(item));
+            else if (own is not Variable)
+            {
+                var index = into.Children.ToList().IndexOf(own);
+                into.Remove(own);
+                into.Insert(index, item);
+                placed.Add(item);
+            }
+            else placed.Add(own);
+        }
+    }
+
+    private static string MergeKey(SettingItem item) =>
+        item.Name is { Length: > 0 } name ? "name:" + name.ToLowerInvariant() : item switch
+        {
+            Trigger t => "pattern:" + t.Pattern,
+            Alarm a => "time:" + a.TimeSpec,
+            EventSetting e => "event:" + e.EventName.ToLowerInvariant(),
+            AzMud.Core.Model.Button b => "caption:" + b.Caption,
+            AzMud.Core.Model.MenuItem m => "caption:" + m.Caption,
+            ScriptedSetting x => "script:" + x.Script,
+            _ => "",
+        };
 
     private static ClassFolder? FindClass(ClassFolder root, string name) =>
         root.Descendants().OfType<ClassFolder>().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));

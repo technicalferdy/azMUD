@@ -9,6 +9,8 @@
     <FontFamily x:Key="ContentControlThemeFontFamily">avares://AzMud.Mobile/Assets/Fonts#Source Sans 3</FontFamily>
     <!-- Titles: Cinzel in Tavern, the interface font in the other themes (AppTheme.Apply changes it). -->
     <FontFamily x:Key="AzTitleFont">avares://AzMud.Mobile/Assets/Fonts#Cinzel</FontFamily>
+    <!-- The tallest a menu may be: set from the screen when a menu opens (MenuSizing.cs), so a long one scrolls. -->
+    <x:Double x:Key="AzMenuMaxHeight">100000</x:Double>
   </Styles.Resources>
   <FluentTheme>
     <FluentTheme.Palettes>
@@ -81,6 +83,7 @@
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="Padding" Value="6" />
     <Setter Property="MinWidth" Value="260" />
+    <Setter Property="MaxHeight" Value="{DynamicResource AzMenuMaxHeight}" />
   </Style>
   <Style Selector="MenuFlyoutPresenter MenuItem">
     <Setter Property="MinHeight" Value="44" />
@@ -90,6 +93,19 @@
   </Style>
   <Style Selector="MenuFlyoutPresenter Separator">
     <Setter Property="Margin" Value="8,4" />
+  </Style>
+  <!-- The phone's More menu: long, so tighter rows (still a comfortable tap). -->
+  <Style Selector="MenuFlyoutPresenter.compact">
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="MinWidth" Value="220" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter.compact MenuItem">
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter.compact Separator">
+    <Setter Property="Margin" Value="8,2" />
   </Style>
 
   <!--

@@ -17,6 +17,9 @@ namespace AzMud.iOS;
 /// </summary>
 public sealed class SilentAudioKeepAlive : IKeepAlive
 {
+    /// <summary>The silent audio only while a session is connected: nothing to keep open otherwise.</summary>
+    public bool OnlyWhileConnected => true;
+
     private AVAudioPlayer? _player;
     private bool _wanted;
     private readonly List<NSObject> _observers = [];

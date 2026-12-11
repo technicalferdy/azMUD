@@ -2,6 +2,25 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
+## v0.1.4 "sh*t is bananas" (11 December 2026)
+
+### Install
+
+- **Android (phones and tablets):** azMUD 0.1.2 and later offer this update when they start (or **More › Check for
+  Updates…**). Otherwise download the APK below and open it; it installs over earlier versions.
+- **iPhone and iPad:** through TestFlight.
+
+### Connection
+
+- **Keep Connection Alive runs only while connected** (Android and iOS). With the option on, it starts when a session
+  connects and stops when the last one disconnects or closes, instead of running from the moment azMUD opens: on
+  Android its service and notification, on iOS the silent audio. The option itself stays on (its tick shows the choice, connected or not).
+
+### Menus
+
+- **The phone's More menu is more compact** (shorter rows, smaller text) and **scrolls inside the screen**: a long menu
+  ran off the bottom, so the last items (Check for Updates…) could not be reached on smaller phones.
+
 ## v0.1.3.1 "Muffin Button" (8 December 2026)
 
 Replaces 0.1.3, which went out earlier the same evening without the last few changes.

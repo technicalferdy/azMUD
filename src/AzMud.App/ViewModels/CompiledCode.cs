@@ -31,7 +31,7 @@ public sealed record CompiledCodeResult(
 /// for the script editor's error underlines and the Compiled Code tab; compiles trigger patterns with the
 /// <see cref="PatternCompiler"/>.
 /// </summary>
-public static class ScriptAnalysis
+public static partial class ScriptAnalysis
 {
     /// <summary>The syntax errors and warnings of <paramref name="script"/> as editor markers.</summary>
     public static IReadOnlyList<EditorMarker> Markers(string? script, ScriptLanguage language)
@@ -84,22 +84,6 @@ public static class ScriptAnalysis
         return new CompiledCodeResult(summary, diagnostics, AstPrinter.Print(parsed.Root), regex, patternError);
     }
 
-    /// <summary>The .NET regex for a trigger pattern (as the trigger processor compiles it), or the error.</summary>
-    public static (string? Regex, string? Error) CompilePattern(string pattern, bool isRegex, bool verbatim = false)
-    {
-        try
-        {
-            var compiler = new PatternCompiler();
-            var source = verbatim ? Regex.Escape(pattern) : isRegex ? compiler.TranslateRegex(pattern).Regex : compiler.Translate(pattern).Regex;
-            _ = new Regex(source, RegexOptions.CultureInvariant, PatternCompiler.MatchTimeout); // validates
-            return (source, null);
-        }
-        catch (ArgumentException ex)
-        {
-            return (null, ex.Message);
-        }
-    }
-
     private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
     private static (int Offset, int Length) LineSpan(string text, int line)
@@ -115,33 +99,6 @@ public static class ScriptAnalysis
         if (end < 0) end = text.Length;
         return (Math.Min(offset, text.Length), Math.Max(1, end - offset));
     }
-}
-
-/// <summary>Checks Lua syntax by loading (not running) the chunk in a bare Lua state.</summary>
-public static partial class LuaSyntax
-{
-    public sealed record LuaError(int Line, string Message);
-
-    public static LuaError? Check(string script)
-    {
-        try
-        {
-            using var lua = new KeraLua.Lua(openLibs: false);
-            var status = lua.LoadString(script, "script");
-            if (status == KeraLua.LuaStatus.OK) return null;
-            var message = lua.ToString(-1) ?? "syntax error";
-            var m = LineRegex().Match(message);
-            var line = m.Success && int.TryParse(m.Groups[1].Value, out var l) ? l : 1;
-            return new LuaError(line, m.Success ? message[(m.Index + m.Length)..].Trim() : message);
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-        {
-            return null; // no Lua runtime: nothing to report
-        }
-    }
-
-    [GeneratedRegex(@"^\[string ""script""\]:(\d+):")]
-    private static partial Regex LineRegex();
 }
 
 /// <summary>Prints a zScript syntax tree as an indented outline (the Compiled Code tab).</summary>

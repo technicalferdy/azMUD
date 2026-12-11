@@ -8,11 +8,15 @@ namespace AzMud.Droid;
 
 /// <summary>
 /// Windows › Keep Connection Alive in Background on Android: a foreground service (with its notification, "Keeping your
-/// MUD connections open") keeps the app, and its connections, running while another app is in front. This is
+/// MUD connections open") keeps the app, and its connections, running while another app is in front. It runs only while
+/// a session is connected and the option is on (KeepAlive starts and stops it). This is
 /// Android's own way to do it, unlike the silent audio iOS needs.
 /// </summary>
 public sealed class ConnectionKeepAlive(Context context) : IKeepAlive
 {
+    /// <summary>The service (and its notification) only while a session is connected: nothing to keep open otherwise.</summary>
+    public bool OnlyWhileConnected => true;
+
     public bool Enabled
     {
         get => ConnectionService.Running;

@@ -45,6 +45,30 @@ internal sealed class PhoneShell : UserControl
     private readonly TextBlock _affectsHint;
     private readonly Border _affectsPanel;
     private readonly Button _affectsButton;
+    private readonly DockPanel _header;
+
+    /// <summary>
+    /// A round button in the header, just left of the shield (the assistant's): <paramref name="act"/> on a tap. The
+    /// button is returned so its look can follow what it shows.
+    /// </summary>
+    public Button AddHeaderButton(Geometry icon, string name, Action act)
+    {
+        var button = new Button
+        {
+            Content = new PathIcon { Data = icon, Width = 20, Height = 20 },
+            Width = 44, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(22),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 2, 0),
+            Background = Brushes.Transparent, Foreground = Muted,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name);
+        button.Click += (_, _) => act();
+        DockPanel.SetDock(button, Avalonia.Controls.Dock.Right);
+        // Right-docked children line up from the right in order: after the shield, before the header text.
+        _header.Children.Insert(_header.Children.IndexOf(_affectsButton) + 1, button);
+        return button;
+    }
     private readonly Action<bool> _rememberAffects;
     private readonly Border _tabBar;
     private readonly Action _openScripts;
@@ -184,7 +208,7 @@ internal sealed class PhoneShell : UserControl
         Avalonia.Automation.AutomationProperties.SetName(_affectsButton, "Show or hide affects");
         ToolTip.SetTip(_affectsButton, "Affects");
         _affectsButton.Click += (_, _) => ToggleAffects();
-        var top = new DockPanel { Background = BarBrush };
+        var top = _header = new DockPanel { Background = BarBrush };
         DockPanel.SetDock(_affectsButton, Avalonia.Controls.Dock.Right);
         top.Children.Add(_affectsButton);
         top.Children.Add(header);

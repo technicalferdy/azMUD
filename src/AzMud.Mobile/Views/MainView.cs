@@ -141,6 +141,7 @@ public sealed class MainView : UserControl
         Save(view.Session.Profile);
         view.SaveLayout();
         _open.Remove(view);
+        KeepAlive.SetConnected(view.Session, false);
         view.Session.Dispose();
         ShowList();
     }
@@ -162,6 +163,7 @@ public sealed class MainView : UserControl
         if (_open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, profile)) is { } view)
         {
             _open.Remove(view);
+            KeepAlive.SetConnected(view.Session, false);
             view.Session.Dispose();
         }
         try
@@ -185,6 +187,7 @@ public sealed class MainView : UserControl
         if (_open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, Preset)) is { } view)
         {
             _open.Remove(view);
+            KeepAlive.SetConnected(view.Session, false);
             view.Session.Dispose();
         }
         PresetSession.Remove(Store, Preset);

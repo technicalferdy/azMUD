@@ -377,9 +377,6 @@ internal sealed class SessionView : UserControl
                     _saveTimer.Start();
                 });
             _shell.SetGaugeScaler(ScalePhoneGauges);
-            // The assistant: a button by the shield shows or hides it, floating.
-            _assistantButton = _shell.AddHeaderButton(Icons.Sparkle, "Assistant", ToggleAssistant);
-            _assistantButton.IsVisible = AssistantButtonShown;
             if (_statusWindowPane is not null) _shell.SetAffects(_statusWindowPane.View);
             // Chat's reply box: windows' own commands are kept as "window=command|…".
             var replies = (Session.Profile.Options.GetValueOrDefault(ChatReplyOption) ?? "")
@@ -711,9 +708,6 @@ internal sealed class SessionView : UserControl
             ToggleQuickRow();
             moves.IsChecked = _quickRow.IsVisible;
         };
-        // Only while Preferences › Advanced › Claude Assistant is on.
-        var assistantItem = Item("Assistant…", OpenAssistant);
-        var assistantSeparator = new Separator();
         var larger = Item("Larger Text", () => ChangeTextSize(+1));
         var smaller = Item("Smaller Text", () => ChangeTextSize(-1));
         larger.StaysOpenOnClick = smaller.StaysOpenOnClick = true;
@@ -721,8 +715,6 @@ internal sealed class SessionView : UserControl
         {
             Items =
             {
-                assistantItem,
-                assistantSeparator,
                 Item("Events…", () => OpenEditor(SettingKind.Event)),
                 Item("Functions…", () => OpenEditor(SettingKind.Function)),
                 new Separator(),
@@ -752,7 +744,6 @@ internal sealed class SessionView : UserControl
         flyout.Opening += (_, _) =>
         {
             MenuSizing.Fit(this);
-            assistantItem.IsVisible = assistantSeparator.IsVisible = _prefs.AssistantButton;
             moves.IsChecked = _quickRow.IsVisible;
             logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
             logItem.IsEnabled = Session is MobileClientSession;
@@ -769,14 +760,8 @@ internal sealed class SessionView : UserControl
         var flyout = (MenuFlyout)((Button)MoreButton()).Flyout!;
         // The phone's More is long: tighter rows, and it scrolls inside the screen (MenuSizing).
         flyout.FlyoutPresenterClasses.Add("compact");
-        foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string is "Hide Toolbar" or "Movement Buttons" or "Assistant…").ToList())
-        {
-            // The phone's assistant is its button by the shield: no menu item (nor the line under it).
-            if (hide.Header as string == "Assistant…" && flyout.Items.IndexOf(hide) is var at and >= 0 && at + 1 < flyout.Items.Count
-                && flyout.Items[at + 1] is Separator line)
-                flyout.Items.Remove(line);
+        foreach (var hide in flyout.Items.OfType<MenuItem>().Where(i => i.Header as string is "Hide Toolbar" or "Movement Buttons").ToList())
             flyout.Items.Remove(hide);
-        }
         var connect = Command("Connect", ToggleConnection);
         var keepAlive = new MenuItem { Header = "Keep Connection Alive in Background", ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
         keepAlive.Click += (_, _) =>
@@ -1023,7 +1008,6 @@ internal sealed class SessionView : UserControl
     /// <summary>A pane named by a saved layout that has not been made yet: a named window gets its (empty) window.</summary>
     private Pane? MakePane(LayoutItem item)
     {
-        if (item.Id == PaneIds.Assistant) return !_phone && _prefs.AssistantButton ? AssistantPaneForLayout() : null;
         if (item.Id == PaneIds.StatusWindow)
         {
             _statusWindowPane ??= new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = AppTheme.OutputBackground });
@@ -1605,7 +1589,7 @@ internal sealed class SessionView : UserControl
             // A tablet: a floating window, like the package editor (its own place and size).
             if (_prefsWindow is null)
             {
-                var view = new PreferencesView(_prefs, PreferencesChanged, ClosePreferencesWindow, phone: false);
+                var view = new PreferencesView(_prefs, PreferencesChanged, ClosePreferencesWindow);
                 view.SetDoneVisible(false);
                 _prefsWindow = new FloatingWindow("Preferences", view, Session.Profile.Options.GetValueOrDefault(PrefsWindowOption), frame =>
                 {
@@ -1629,7 +1613,7 @@ internal sealed class SessionView : UserControl
             {
                 _dock.Hide(_prefsPane!);
                 _shell?.Select(PhoneShell.Tab.Output);
-            }, phone: true));
+            }));
             _dock.Register(_prefsPane);
         }
         _dock.Show(_prefsPane);
@@ -1637,196 +1621,6 @@ internal sealed class SessionView : UserControl
     }
 
     private FloatingWindow? _prefsWindow;
-
-    // ------------------------------------------------------------------ the settings assistant
-
-    private AssistantView? _assistant;
-    private AssistantPane? _assistantPane;
-    private FloatingWindow? _assistantWindow;
-    private Button? _assistantButton;
-    private bool _assistantDocked;
-    private const string AssistantWindowOption = "tablet.assistant.window";
-    private const string AssistantDockedOption = "tablet.assistant.docked";
-
-    /// <summary>Claude Assistant (Preferences › Advanced): off until turned on, phone and tablet alike.</summary>
-    private bool AssistantButtonShown => _prefs.AssistantButton;
-
-    /// <summary>
-    /// Preferences changed: the phone's button follows (a tablet's More checks it as it opens); turning it off puts the
-    /// assistant away too, floating or docked (its conversation stays).
-    /// </summary>
-    private void ApplyAssistantButton()
-    {
-        if (_assistantButton is not null) _assistantButton.IsVisible = AssistantButtonShown;
-        if (AssistantButtonShown) return;
-        HideAssistant();
-        if (_assistantPane is not null && _dock.IsShown(_assistantPane)) _dock.Hide(_assistantPane);
-    }
-
-    // The view moves between these two: one in the floating window, one in the dock's pane (each keeps its own).
-    private readonly Decorator _assistantFloatHost = new();
-    private readonly Decorator _assistantDockHost = new();
-
-    private AssistantView Assistant => _assistant ??= new AssistantView(new AssistantView.Host(AssistantSnapshot, AssistantSimulator,
-        () => AzMud.Mobile.Assistant.ClassTools.Take(Session.Profile), ApplyProposal), null);
-
-    /// <summary>
-    /// The assistant (one conversation for as long as the session is open). A phone: its header button shows or hides it
-    /// in a floating window. A tablet: More › Assistant… shows it, floating or docked as it was left.
-    /// </summary>
-    private void OpenAssistant()
-    {
-        if (!_phone && (_assistantDocked || Session.Profile.Options.GetValueOrDefault(AssistantDockedOption) == "yes"))
-        {
-            DockAssistant();
-            return;
-        }
-        ShowAssistantWindow();
-    }
-
-    /// <summary>The phone's header button: shows the floating assistant, or hides it when it is showing.</summary>
-    private void ToggleAssistant()
-    {
-        if (_assistantWindow is not null && _overlay.Children.Contains(_assistantWindow)) HideAssistant();
-        else ShowAssistantWindow();
-    }
-
-    private void ShowAssistantWindow()
-    {
-        Move(Assistant, _assistantFloatHost);
-        Assistant.SetFloatAction(null);
-        _assistantWindow ??= new FloatingWindow("Assistant", _assistantFloatHost, Session.Profile.Options.GetValueOrDefault(AssistantWindowOption), frame =>
-        {
-            Session.Profile.Options[AssistantWindowOption] = frame;
-            _saveTimer.Stop();
-            _saveTimer.Start();
-        }, HideAssistant, new Size(560, 640),
-            // A tablet can pin it into the dock beside the output.
-            _phone ? null : [("⇥", "Dock beside the output", new Action(DockAssistant))]);
-        // To the front, over any other floating window.
-        _overlay.Children.Remove(_assistantWindow);
-        _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _assistantWindow);
-        SetAssistantDocked(false);
-        UpdateAssistantButton();
-    }
-
-    /// <summary>Hides it (the window's ✕, the header button again); the conversation stays for next time.</summary>
-    private void HideAssistant()
-    {
-        if (_assistantWindow is not null) _overlay.Children.Remove(_assistantWindow);
-        UpdateAssistantButton();
-    }
-
-    /// <summary>A tablet: into the dock, on the right of the output (it can be dragged elsewhere there, like any pane).</summary>
-    private void DockAssistant()
-    {
-        if (_assistantWindow is not null) _overlay.Children.Remove(_assistantWindow);
-        Move(Assistant, _assistantDockHost);
-        Assistant.SetFloatAction(() =>
-        {
-            if (_assistantPane is not null) _dock.Hide(_assistantPane);
-            ShowAssistantWindow();
-        });
-        if (_assistantPane is null)
-        {
-            _assistantPane = new AssistantPane(_assistantDockHost);
-            _dock.Register(_assistantPane);
-        }
-        _dock.Show(_assistantPane, SessionDock.RightId);
-        SetAssistantDocked(true);
-    }
-
-    private void SetAssistantDocked(bool docked)
-    {
-        if (_phone || _assistantDocked == docked) return;
-        _assistantDocked = docked;
-        Session.Profile.Options[AssistantDockedOption] = docked ? "yes" : "no";
-        _saveTimer.Stop();
-        _saveTimer.Start();
-    }
-
-    /// <summary>The assistant's pane, when a saved layout has it docked.</summary>
-    private AssistantPane AssistantPaneForLayout()
-    {
-        Move(Assistant, _assistantDockHost);
-        Assistant.SetFloatAction(() =>
-        {
-            if (_assistantPane is not null) _dock.Hide(_assistantPane);
-            ShowAssistantWindow();
-        });
-        _assistantDocked = true;
-        return _assistantPane ??= new AssistantPane(_assistantDockHost);
-    }
-
-    private static void Move(Control view, Decorator to)
-    {
-        if (ReferenceEquals(view.Parent, to)) return;
-        if (view.Parent is Decorator from) from.Child = null;
-        to.Child = view;
-    }
-
-    /// <summary>The phone's header button: lit while the assistant shows.</summary>
-    private void UpdateAssistantButton()
-    {
-        if (_assistantButton is null) return;
-        var showing = _assistantWindow is not null && _overlay.Children.Contains(_assistantWindow);
-        _assistantButton.Background = showing ? AppTheme.Accent : Brushes.Transparent;
-        _assistantButton.Foreground = showing ? AppTheme.OnAccent : AppTheme.Muted;
-    }
-
-    /// <summary>What Claude may read this turn (UI thread): the session, its settings and variables, the recent output.</summary>
-    private AzMud.App.Claude.ClaudeContextSnapshot AssistantSnapshot()
-    {
-        var profile = Session.Profile;
-        var client = Session as MobileClientSession;
-        var gmcp = client?.Gmcp.Data.Take(60).Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value)).ToList() ?? [];
-        var info = new AzMud.App.Claude.ClaudeSessionInfo(profile.Name, profile.Host, profile.Port, Session.IsConnected, gmcp.Count > 0, gmcp,
-            false, profile.Syntax.CommandChar, profile.Syntax.SeparatorChar, profile.Syntax.VariableChar, AzMud.ZScript.ZScriptEngine.IsZMudCompatible(profile));
-        var lines = _output.RecentLines(AzMud.App.Claude.ScrollbackMasker.MaxLines).Select(line =>
-        {
-            var copy = new StyledLine { IsLocal = line.IsLocal };
-            foreach (var run in line.Runs) copy.Runs.Add(new TextRun(run.Text, run.Style));
-            return (copy, false);
-        }).ToList();
-        string?[] secrets = [profile.Password];
-        return new AzMud.App.Claude.ClaudeContextSnapshot
-        {
-            Session = info,
-            ScrollbackSource = () => AzMud.App.Claude.ScrollbackMasker.Prepare(lines, secrets, c => AzMud.App.Claude.ScrollbackMasker.ColorName(c, null)),
-            Variables = profile.All<Variable>().Select(v => new AzMud.App.Claude.ClaudeVariableInfo(v.Name,
-                AzMud.App.Claude.ClaudeContextSnapshot.IsSecretName(v.Name) ? "(hidden)" : v.Value, v.Type.ToString(), v.ClassPath,
-                AzMud.App.Claude.ClaudeContextSnapshot.PackageOf(v))).ToList(),
-            Settings = profile.Root.Descendants().Where(i => i is not ClassFolder)
-                .Select(i => AzMud.App.Claude.ClaudeContextSnapshot.DescribeWithItem(i.Clone(newIds: false), i.ClassPath, AzMud.App.Claude.ClaudeContextSnapshot.PackageOf(i)))
-                .ToList(),
-            Classes = profile.All<ClassFolder>().Select(c => c.FullPath).Where(p => p.Length > 0).ToList(),
-            Packages = profile.Root.Children.OfType<ClassFolder>().Where(AzMud.App.Claude.ClaudeContextSnapshot.IsPackage).Select(c => c.Name).ToList(),
-        };
-    }
-
-    /// <summary>The sandbox for simulate: a copy of the settings, made on the UI thread when the first simulation needs it.</summary>
-    private AzMud.App.Claude.ClaudeSimulator AssistantSimulator()
-    {
-        var profile = Session.Profile;
-        return new AzMud.App.Claude.ClaudeSimulator(() => Dispatcher.UIThread.CheckAccess()
-            ? AzMud.App.Claude.ClaudeSimulator.CopyForSandbox(profile)
-            : Dispatcher.UIThread.InvokeAsync(() => AzMud.App.Claude.ClaudeSimulator.CopyForSandbox(profile)).GetAwaiter().GetResult(),
-            null, [profile.Password]);
-    }
-
-    /// <summary>The proposal the user accepted (class changes, then settings), made in the session and saved.</summary>
-    private string ApplyProposal(IReadOnlyList<AzMud.Mobile.Assistant.ClassChange> classes, IReadOnlyList<AzMud.App.Claude.ProposedSetting> settings)
-    {
-        // Classes first: a setting may go into a class added or renamed in the same proposal.
-        var done = classes.Count > 0 ? AzMud.Mobile.Assistant.ClassTools.Apply(Session.Profile, classes) : "";
-        var applied = settings.Count > 0 ? AzMud.Mobile.Assistant.ProposalApplier.Apply(Session.Profile, settings) : "";
-        var result = string.Join(" ", new[] { done, applied }.Where(t => t.Length > 0));
-        if (result.Length == 0) result = "Nothing was applied.";
-        Session.NotifySettingsChanged();
-        _saveTimer.Stop();
-        _main.Save(Session.Profile);
-        return result;
-    }
     private const string PrefsWindowOption = "tablet.prefs.window";
 
     private void ClosePreferencesWindow()
@@ -1845,7 +1639,6 @@ internal sealed class SessionView : UserControl
     /// <summary>The font, size and wrapping of the output, the windows and the command line, and the anti-spam.</summary>
     private void ApplyPreferences()
     {
-        ApplyAssistantButton();
         var font = MobileFonts.Family(_prefs.FontName);
         foreach (var view in OutputViews()) ApplyTo(view);
         _input.FontFamily = font;
@@ -2237,12 +2030,7 @@ internal sealed class SessionView : UserControl
         if (_inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
             && this.TranslatePoint(new Point(0, Bounds.Height), top) is { } bottom)
             covered = Math.Max(0, bottom.Y - pane.OccludedRect.Top);
-        if (_shell is not null)
-        {
-            _shell.SetKeyboardInset(covered);
-            // A floating window (the assistant) keeps above the keyboard too: its area shrinks, and it moves to fit.
-            _overlay.Margin = new Thickness(0, 0, 0, covered);
-        }
+        if (_shell is not null) _shell.SetKeyboardInset(covered);
         else _root.Margin = new Thickness(0, 0, 0, covered);
         _output.ScrollToEnd();
     }

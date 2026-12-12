@@ -36,33 +36,6 @@
   </ItemGroup>
 
   <!--
-    The settings assistant (Assistant/): the desktop's Claude tools (azMUD's MCP server, the context, the sandbox, the
-    proposal checks and the reference), driven here through Anthropic's API instead of the Claude Code program.
-  -->
-  <ItemGroup Label="Claude, shared with AzMud.App">
-    <Compile Include="..\AzMud.App\Claude\AzMudMcpServer.cs" Link="Shared\Claude\AzMudMcpServer.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeContext.cs" Link="Shared\Claude\ClaudeContext.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeLiveSession.cs" Link="Shared\Claude\ClaudeLiveSession.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeProbe.cs" Link="Shared\Claude\ClaudeProbe.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudePrompts.cs" Link="Shared\Claude\ClaudePrompts.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeProposals.cs" Link="Shared\Claude\ClaudeProposals.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeReference.cs" Link="Shared\Claude\ClaudeReference.cs" />
-    <Compile Include="..\AzMud.App\Claude\ClaudeSimulator.cs" Link="Shared\Claude\ClaudeSimulator.cs" />
-    <Compile Include="..\AzMud.App\ViewModels\ScriptCheck.cs" Link="Shared\Claude\ScriptCheck.cs" />
-    <Compile Include="..\AzMud.App\ViewModels\ScriptSyntax.cs" Link="Shared\Claude\ScriptSyntax.cs" />
-    <Compile Include="..\AzMud.App\ViewModels\SettingEditorSupport.cs" Link="Shared\Claude\SettingEditorSupport.cs" />
-    <Compile Include="..\AzMud.App\Services\AppInfo.cs" Link="Shared\Claude\AppInfo.cs" />
-    <Compile Include="..\AzMud.App\Services\HelpLibrary.cs" Link="Shared\Claude\HelpLibrary.cs" />
-    <!-- What get_reference reads (the names HelpLibrary and ClaudeReference look for). -->
-    <EmbeddedResource Include="..\..\docs\guide\azmud-user-guide.md" LogicalName="Help.azmud-user-guide.md" />
-    <EmbeddedResource Include="..\..\docs\reference\zscript-commands.md" LogicalName="Help.zscript-commands.md" />
-    <EmbeddedResource Include="..\..\docs\reference\zscript-functions.md" LogicalName="Help.zscript-functions.md" />
-    <EmbeddedResource Include="..\..\docs\reference\zscript-language.md" LogicalName="Help.zscript-language.md" />
-    <EmbeddedResource Include="..\..\docs\reference\zmud-mapper.md" LogicalName="Help.zmud-mapper.md" />
-    <EmbeddedResource Include="..\AzMud.Lua\README.md" LogicalName="Claude.lua-api.md" />
-  </ItemGroup>
-
-  <!--
     The session this build ships with (Sessions/PresetSession.cs): DSLMUD's cMUD settings and desktop window layout,
     compiled into the app and loaded the first time it starts. The two files are not in git (see .gitignore): put them
     in Presets/DSLMUD/ on the build machine. Without them the app still builds, and DSLMUD starts empty.

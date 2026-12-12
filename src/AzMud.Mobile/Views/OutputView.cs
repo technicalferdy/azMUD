@@ -49,9 +49,6 @@ internal sealed class OutputView : UserControl
     private static readonly IBrush DefaultForeground = AppTheme.OutputText;
 
     private readonly LineList _lines = [];
-
-    /// <summary>The newest <paramref name="max"/> lines shown (a copy, oldest first): what the assistant may read.</summary>
-    public IReadOnlyList<StyledLine> RecentLines(int max) => _lines.Skip(Math.Max(0, _lines.Count - max)).ToList();
     private readonly List<StyledLine> _pending = [];
     private readonly ICommand _linkCommand;
     private readonly ScrollViewer _scroll, _live;

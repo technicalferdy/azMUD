@@ -39,9 +39,6 @@ internal static class Icons
     public static readonly Geometry Windows = Parse("F0 M3,4 H21 A1,1 0 0 1 22,5 V19 A1,1 0 0 1 21,20 H3 A1,1 0 0 1 2,19 V5 A1,1 0 0 1 3,4 Z M4,6 V18 H13 V6 Z M15,6 V11 H20 V6 Z M15,13 V18 H20 V13 Z");
 
     /// <summary>More: three dots.</summary>
-    /// <summary>The settings assistant: a sparkle (a large four-pointed star and a small one).</summary>
-    public static readonly Geometry Sparkle = Parse("M10,3 C10.6,8.2 13.8,11.4 19,12 C13.8,12.6 10.6,15.8 10,21 C9.4,15.8 6.2,12.6 1,12 C6.2,11.4 9.4,8.2 10,3 Z M19,1.5 C19.25,3.6 20.4,4.75 22.5,5 C20.4,5.25 19.25,6.4 19,8.5 C18.75,6.4 17.6,5.25 15.5,5 C17.6,4.75 18.75,3.6 19,1.5 Z");
-
     public static readonly Geometry More = Parse("M3.5,12 A2,2 0 1 0 7.5,12 A2,2 0 1 0 3.5,12 Z M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z M16.5,12 A2,2 0 1 0 20.5,12 A2,2 0 1 0 16.5,12 Z");
 
     /// <summary>Chevrons for the toolbar's show/hide pill.</summary>

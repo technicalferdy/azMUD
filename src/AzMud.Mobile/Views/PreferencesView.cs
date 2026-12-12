@@ -26,7 +26,7 @@ internal sealed class PreferencesView : UserControl
     private readonly ComboBox _font, _logFormat;
     private readonly NumericUpDown _size, _wrapColumn, _spamLimit, _spamLength;
     private readonly StackPanel _themeRows;
-    private readonly SwitchRow _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime, _playBell, _assistant;
+    private readonly SwitchRow _wordWrap, _autoWrap, _autoClear, _logTimestamps, _logOnConnect, _notify, _notifyChime, _playBell;
     private readonly TextBox _notifyPatterns, _spamCommand;
     private readonly TextBlock _notifyProblem, _sample;
     private bool _loading;
@@ -48,8 +48,7 @@ internal sealed class PreferencesView : UserControl
 
     /// <param name="changed">A setting changed: apply them all (and save the session).</param>
     /// <param name="close">Done.</param>
-    /// <param name="phone">A phone (the assistant's button is beside the shield) or a tablet (it is under More).</param>
-    public PreferencesView(SessionPreferences prefs, Action changed, Action close, bool phone = false)
+    public PreferencesView(SessionPreferences prefs, Action changed, Action close)
     {
         _prefs = prefs;
         _changed = changed;
@@ -76,7 +75,6 @@ internal sealed class PreferencesView : UserControl
 
         // ---- Command line
         _autoClear = Toggle("Clear the command line after sending");
-        _assistant = Toggle("Claude Assistant");
 
         // ---- Logging
         _logFormat = new ComboBox { ItemsSource = LogFormats, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 44 };
@@ -137,11 +135,6 @@ internal sealed class PreferencesView : UserControl
                 Page(Note("When the same command is sent many times in a row, some MUDs disconnect you. Anti-spam sends another command in between."),
                     Row("Repeats before it steps in (0: off)", _spamLimit), Row("Ignore commands shorter than", _spamLength), Row("Command to send in between", _spamCommand))),
         ];
-        _sections.Add(new("Advanced", () => _prefs.AssistantButton ? "Claude Assistant on" : "Claude Assistant off",
-            Page(_assistant, Note((phone
-                    ? "Shows the sparkle button beside the shield (top right), which opens Claude, the settings assistant."
-                    : "Adds More › Assistant…, which opens Claude, the settings assistant, floating or docked beside the output.") +
-                " It uses your own Anthropic API key, set up the first time you open it."))));
 
         // ---- the list page
         _doneButton = PhoneSettingsEditorView.TextButton("Done", close);
@@ -298,7 +291,6 @@ internal sealed class PreferencesView : UserControl
         _autoWrap.IsOn = _prefs.AutoWrap;
         _wrapColumn.Value = _prefs.WrapColumn;
         _autoClear.IsOn = _prefs.AutoClear;
-        _assistant.IsOn = _prefs.AssistantButton;
         _logFormat.SelectedIndex = (int)_prefs.LogFormat;
         _logTimestamps.IsOn = _prefs.LogTimestamps;
         _logOnConnect.IsOn = _prefs.LogOnConnect;
@@ -322,7 +314,6 @@ internal sealed class PreferencesView : UserControl
         _prefs.AutoWrap = _autoWrap.IsOn;
         if (_wrapColumn.Value is { } column) _prefs.WrapColumn = (int)column;
         _prefs.AutoClear = _autoClear.IsOn;
-        _prefs.AssistantButton = _assistant.IsOn;
         if (_logFormat.SelectedIndex >= 0) _prefs.LogFormat = (AzMud.Client.Logging.LogFormat)_logFormat.SelectedIndex;
         _prefs.LogTimestamps = _logTimestamps.IsOn;
         _prefs.LogOnConnect = _logOnConnect.IsOn;

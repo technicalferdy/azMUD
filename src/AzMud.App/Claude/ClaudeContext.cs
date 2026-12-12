@@ -124,7 +124,7 @@ public sealed partial class ClaudeContextSnapshot
 
     /// <summary>
     /// The package a setting belongs to: the top-level class that holds it, when that is a loaded package
-    /// (<c>PackageLoader.PackageExtension</c>) or a cMUD module; "" for the session's own settings.
+    /// (<see cref="AzMud.App.Services.PackageLoader.PackageExtension"/>) or a cMUD module; "" for the session's own settings.
     /// </summary>
     public static string PackageOf(SettingItem item)
     {
@@ -135,7 +135,7 @@ public sealed partial class ClaudeContextSnapshot
 
     /// <summary>A top-level class that is a package: loaded from a package file, or a cMUD module.</summary>
     public static bool IsPackage(ClassFolder folder) =>
-        folder.GetExtension(AzMud.ZScript.ZScriptEngine.CmudBugs.PackageFileExtension) is not null || folder.ObjectType == ClassObjectType.Module;
+        folder.GetExtension(AzMud.App.Services.PackageLoader.PackageExtension) is not null || folder.ObjectType == ClassObjectType.Module;
 
     /// <summary>
     /// Whether <paramref name="package"/> (a name Claude gave: a package's name, or <c>session</c>) names

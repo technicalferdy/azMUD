@@ -25,9 +25,7 @@ internal sealed class FloatingWindow : Border
     private bool _max, _placed;
 
     /// <param name="firstSize">Its size the first time (then as it was left); 900 × 720 if not given.</param>
-    /// <param name="extra">More buttons for the title bar, before Fill the screen (the assistant's Dock).</param>
-    public FloatingWindow(string title, Control content, string? saved, Action<string> remember, Action close, Size? firstSize = null,
-        IReadOnlyList<(string Glyph, string Name, Action Act)>? extra = null)
+    public FloatingWindow(string title, Control content, string? saved, Action<string> remember, Action close, Size? firstSize = null)
     {
         _remember = remember;
         _firstSize = firstSize ?? new Size(900, 720);
@@ -52,21 +50,14 @@ internal sealed class FloatingWindow : Border
         };
         _maximize = BarButton("⤢", "Fill the screen", ToggleMaximize);
         var closeButton = BarButton("✕", "Close", close);
-        var extras = extra?.Select(e => BarButton(e.Glyph, e.Name, e.Act)).ToList() ?? [];
         var bar = new Grid
         {
-            Height = 40, Background = AppTheme.KeyMain,
-            ColumnDefinitions = new ColumnDefinitions("*" + string.Concat(Enumerable.Repeat(",Auto", extras.Count + 2))),
+            Height = 40, Background = AppTheme.KeyMain, ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
             Children = { heading, grip },
         };
-        Grid.SetColumnSpan(grip, extras.Count + 3);
-        for (var i = 0; i < extras.Count; i++)
-        {
-            Grid.SetColumn(extras[i], 1 + i);
-            bar.Children.Add(extras[i]);
-        }
-        Grid.SetColumn(_maximize, extras.Count + 1);
-        Grid.SetColumn(closeButton, extras.Count + 2);
+        Grid.SetColumnSpan(grip, 3);
+        Grid.SetColumn(_maximize, 1);
+        Grid.SetColumn(closeButton, 2);
         bar.Children.Add(_maximize);
         bar.Children.Add(closeButton);
         Drag(bar, (frame, delta) => frame.Translate(delta));

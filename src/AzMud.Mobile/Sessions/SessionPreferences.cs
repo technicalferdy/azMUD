@@ -52,16 +52,6 @@ public sealed class SessionPreferences(Profile profile)
         set => Set("AutoClear", value ? "1" : "0");
     }
 
-    /// <summary>
-    /// Claude Assistant (Preferences › Advanced): off until turned on. On, a phone has its button beside the shield and a
-    /// tablet has More › Assistant….
-    /// </summary>
-    public bool AssistantButton
-    {
-        get => Get("AssistantButton") == "1";
-        set => Set("AssistantButton", value ? "1" : "0");
-    }
-
     /// <summary>Logs: plain text (the default), text with ANSI colour codes, or an HTML page with the colours.</summary>
     public AzMud.Client.Logging.LogFormat LogFormat
     {

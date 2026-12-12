@@ -19,7 +19,6 @@ public static class PaneIds
     public const string StatusStrip = "status";
     public const string Editor = "editor";
     public const string Preferences = "preferences";
-    public const string Assistant = "assistant";
     public const string StatusWindow = "statuswindow";
     public const string WindowPrefix = "window:";
 
@@ -65,9 +64,6 @@ public sealed class StatusWindowPane(Control view) : Pane(PaneIds.StatusWindow, 
 
 /// <summary>Prefs (the iPad's own pane: the desktop has a Preferences window instead).</summary>
 public sealed class PreferencesPane(Control view) : Pane(PaneIds.Preferences, "Preferences", view);
-
-/// <summary>The settings assistant on a phone (a tablet shows it in a floating window).</summary>
-public sealed class AssistantPane(Control view) : Pane(PaneIds.Assistant, "Assistant", view);
 
 /// <summary>A named window (#CAPTURE, #WINDOW, MXP &lt;DEST&gt;).</summary>
 public sealed class WindowPane(string name, Control view) : Pane(PaneIds.Window(name), name, view)

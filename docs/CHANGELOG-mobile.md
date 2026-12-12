@@ -2,12 +2,14 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
 
-## v0.1.4 "sh*t is bananas" (11 December 2026)
+## v0.1.4.1 "sh*t is bananas" (12 December 2026)
+
+Replaces 0.1.4.
 
 ### Install
 
 - **Android (phones and tablets):** azMUD 0.1.2 and later offer this update when they start (or **More › Check for
-  Updates…**). Otherwise download the APK below and open it; it installs over earlier versions.
+  Updates…**). Otherwise download the APK below and open it; it installs over earlier versions, 0.1.4 included.
 - **iPhone and iPad:** through TestFlight.
 
 ### Connection

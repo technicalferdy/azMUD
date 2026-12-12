@@ -299,7 +299,9 @@ public sealed class AnsiParser
 
     /// <summary>
     /// Before text is written in the scroll region: text on another row than the line's starts a new line (the line so
-    /// far is completed), and a cursor to the right of the line's end pads the line with spaces.
+    /// far is completed), a cursor to the right of the line's end pads the line with spaces, and a cursor moved back
+    /// into the line (CSI D, as a MUD's spinner does: "-", left, "\\", left, "|"...) takes the line back to it, so what
+    /// is written next replaces what was there, as on a terminal and in zMUD and cMUD.
     /// </summary>
     private void BeginFlowText()
     {
@@ -324,6 +326,13 @@ public sealed class AnsiParser
         if (column > _lineColumn)
         {
             _sink.Text(new string(' ', column - _lineColumn), TextStyle.Default);
+            _lineColumn = column;
+        }
+        else if (column < _lineColumn)
+        {
+            // Overwriting: the characters from the cursor to the line's end go (anything after what is written next
+            // too, which a spinner or a progress line never leaves behind).
+            for (var n = _lineColumn - column; n > 0; n--) _sink.Backspace();
             _lineColumn = column;
         }
     }
@@ -643,6 +652,11 @@ public sealed class AnsiParser
                 break;
             case 'u' when _vtActive && p.IsEmpty:
                 RestoreCursor();
+                break;
+            case 'D' when !_vtActive:
+                // Without VT100 emulation, cursor left still takes back the line's last characters (a spinner), as zMUD
+                // does; the other cursor moves are dropped.
+                for (var n = Math.Max(1, int.TryParse(p, out var left) ? left : 1); n > 0; n--) _sink.Backspace();
                 break;
             default:
                 // Cursor movement, erase, scroll regions... (without VT100 emulation they are dropped).

@@ -9,6 +9,12 @@ public enum UpdateMode
     /// <summary>Does not check (Help › Check for Updates… still does).</summary>
     Off,
 
+    /// <summary>
+    /// Checks, and when there is a newer release says so with its notes (what's new): Update Now downloads it and restarts
+    /// azMUD to install it; Later leaves it until the next start (the default).
+    /// </summary>
+    Ask,
+
     /// <summary>Downloads in the background while azMUD runs; installs as azMUD quits (the default).</summary>
     OnExit,
 
@@ -25,6 +31,10 @@ public enum UpdateState
     Idle,
     Checking,
     UpToDate,
+
+    /// <summary>A newer release was found and offered (<see cref="AppUpdater.UpdateAvailable"/>); nothing is downloaded yet.</summary>
+    Available,
+
     Downloading,
 
     /// <summary>A newer release is unpacked beside the install: it goes in when azMUD exits.</summary>
@@ -69,7 +79,8 @@ public sealed class AppUpdater : IDisposable
         _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         _http.Timeout = Timeout.InfiniteTimeSpan; // each request has its own limit (CancelAfter)
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("azMUD", current?.ToString() ?? "0"));
-        _latest = latest ?? GitHubReleases.LatestAsync;
+        // The newest release with a package for this computer (the fork's releases also hold the touch app's).
+        _latest = latest ?? ((http, cancel) => GitHubReleases.NewestForAsync(http, target, cancel));
 
         if (current is null or { IsPrerelease: true })
             Unavailable("This is a development build: it does not update itself.");
@@ -103,6 +114,15 @@ public sealed class AppUpdater : IDisposable
     /// <summary>A newer release is ready to install. Raised on a thread-pool thread.</summary>
     public event EventHandler? ReadyToInstall;
 
+    /// <summary>
+    /// A newer release was found and is offered (the Ask mode, or Help › Check for Updates…): the app shows it with its
+    /// notes, and <see cref="InstallAsync"/> gets it. Raised on a thread-pool thread.
+    /// </summary>
+    public event EventHandler<GitHubRelease>? UpdateAvailable;
+
+    /// <summary>The release last offered (<see cref="UpdateState.Available"/>).</summary>
+    public GitHubRelease? Available { get; private set; }
+
     /// <summary>Checks after <paramref name="first"/> and then every <paramref name="every"/>, while the mode is not Off.</summary>
     public void Start(TimeSpan first, TimeSpan every)
     {
@@ -125,7 +145,7 @@ public sealed class AppUpdater : IDisposable
         if (!await _busy.WaitAsync(0).ConfigureAwait(false)) return; // a check is already running
         try
         {
-            await CheckCoreAsync().ConfigureAwait(false);
+            await CheckCoreAsync(manual).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
@@ -141,7 +161,7 @@ public sealed class AppUpdater : IDisposable
         }
     }
 
-    private async Task CheckCoreAsync()
+    private async Task CheckCoreAsync(bool manual)
     {
         var target = _target!;
         Set(UpdateState.Checking, "Checking for updates…");
@@ -172,6 +192,50 @@ public sealed class AppUpdater : IDisposable
             return;
         }
 
+        if (manual || _mode() == UpdateMode.Ask)
+        {
+            // Offered first: nothing is downloaded until the user says Update Now.
+            Available = release;
+            Set(UpdateState.Available, $"azMUD {release.Version} is available.");
+            UpdateAvailable?.Invoke(this, release);
+            return;
+        }
+        await StageAsync(release, asset).ConfigureAwait(false);
+        ReadyToInstall?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Update Now: downloads the offered <paramref name="release"/>, checks it and unpacks it beside the install, ready
+    /// to go in as azMUD exits (the caller then restarts azMUD). False when it could not (<see cref="StatusText"/> says why).
+    /// </summary>
+    public async Task<bool> InstallAsync(GitHubRelease release)
+    {
+        if (State == UpdateState.Ready) return true;
+        if (_target is not { } target || release.Asset(target.AssetName(release.Version)) is not { } asset) return false;
+        await _busy.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await StageAsync(release, asset).ConfigureAwait(false);
+            return State == UpdateState.Ready;
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Set(UpdateState.Failed, $"The update could not be downloaded: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _busy.Release();
+        }
+    }
+
+    private async Task StageAsync(GitHubRelease release, ReleaseAsset asset)
+    {
+        var target = _target!;
         Set(UpdateState.Downloading, $"Downloading azMUD {release.Version}…");
         Directory.CreateDirectory(target.Staging);
         var archive = Path.Combine(target.Staging, asset.Name);
@@ -182,7 +246,6 @@ public sealed class AppUpdater : IDisposable
             await target.UnpackAsync(archive, release.Version, download.Token).ConfigureAwait(false);
         }
         MarkReady(release.Version, release.Page);
-        ReadyToInstall?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task DownloadAsync(ReleaseAsset asset, string path, CancellationToken cancel)

@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AzMud.App.Views.UpdateAvailableWindow"
+        Title="Update Available"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <!-- A newer release (AutoUpdate "ask", or Help › Check for Updates…): what's new, then Update Now or Later. -->
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Classes="detail" TextWrapping="Wrap"
+               Text="Update Now downloads it and restarts azMUD to install it; your sessions are closed first. Later asks again the next time azMUD starts." />
+    <TextBlock Text="What's new" FontWeight="SemiBold" />
+    <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="6">
+      <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock x:Name="Notes" Margin="10" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Border>
+    <DockPanel Margin="0,6,0,0">
+      <Button x:Name="PageButton" DockPanel.Dock="Left" Content="Release Page" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button x:Name="LaterButton" Content="Later" IsCancel="True" />
+        <Button x:Name="UpdateButton" Content="Update Now" IsDefault="True" Classes="accent" />
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</Window>

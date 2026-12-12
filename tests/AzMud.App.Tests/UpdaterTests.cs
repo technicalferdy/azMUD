@@ -83,6 +83,21 @@ public sealed class UpdaterTests : IDisposable
     // ------------------------------------------------------------------ the install
 
     [Fact]
+    public void The_newest_desktop_package_is_found_among_the_touch_apps_releases()
+    {
+        // The fork's releases: touch-app ones (v0.1.x, an APK only) and desktop ones (packages named with their version).
+        var list = "[" + string.Join(",",
+            ReleaseJson("v0.1.4.1-sht-is-bananas", ("com.azmud.android-Signed.apk", "https://example.com/a.apk", null)),
+            ReleaseJson("v0.2.3", ("azMUD-0.2.3-linux-x64.tar.gz", "https://example.com/3.tar.gz", null), ("azMUD-0.2.3-win-x64.zip", "https://example.com/3.zip", null)),
+            ReleaseJson("v0.2.4", ("azMUD-0.2.4-win-x64.zip", "https://example.com/4.zip", null))) + "]";
+        var linux = new InstallTarget(UpdatePlatform.Linux, "/opt/azmud", "x64", "azmud");
+        var windows = new InstallTarget(UpdatePlatform.Windows, @"C:\azMUD", "x64", "azMUD.exe");
+        Assert.Equal("0.2.3", GitHubReleases.NewestFor(Json(list)!.Value, linux)?.Version.ToString());
+        Assert.Equal("0.2.4", GitHubReleases.NewestFor(Json(list)!.Value, windows)?.Version.ToString());
+        Assert.Null(GitHubReleases.NewestFor(Json("[" + ReleaseJson("v0.1.4.1-sht-is-bananas", ("com.azmud.android-Signed.apk", "https://example.com/a.apk", null)) + "]")!.Value, linux));
+    }
+
+    [Fact]
     public void Each_platform_downloads_its_own_package()
     {
         var v = ReleaseVersion.Parse("0.3.0")!.Value;
@@ -285,8 +300,9 @@ public sealed class UpdaterTests : IDisposable
         await using var h = TransportHarness.Create();
         var d = h.ViewModel.Prefs.Definition(PreferenceCatalog.AutoUpdateId);
         Assert.Equal(("User Interface", "Updates"), (d.Category, d.Page));
-        Assert.Equal(["exit", "notify", "now", "off"], d.Choices.Select(c => c.Value));
-        Assert.Equal(UpdateMode.OnExit, PreferenceCatalog.UpdateModeOf(h.ViewModel.Prefs.Get(PreferenceCatalog.AutoUpdateId, null)));
+        Assert.Equal(["ask", "exit", "notify", "now", "off"], d.Choices.Select(c => c.Value));
+        Assert.Equal(UpdateMode.Ask, PreferenceCatalog.UpdateModeOf(h.ViewModel.Prefs.Get(PreferenceCatalog.AutoUpdateId, null)));
+        Assert.Equal(UpdateMode.OnExit, PreferenceCatalog.UpdateModeOf("exit"));
         Assert.Equal(UpdateMode.Off, PreferenceCatalog.UpdateModeOf("off"));
         Assert.Equal(UpdateMode.Notify, PreferenceCatalog.UpdateModeOf("notify"));
         Assert.Equal(UpdateMode.Now, PreferenceCatalog.UpdateModeOf("now"));

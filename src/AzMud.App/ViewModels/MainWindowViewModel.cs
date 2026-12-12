@@ -878,7 +878,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>The updater (set by the app at start-up; null in tests and automated runs).</summary>
     public AzMud.App.Updates.AppUpdater? Updater { get; set; }
 
-    /// <summary>Help › Check for Updates…: checks now (and downloads a newer release), then says what it found.</summary>
+    /// <summary>Help › Check for Updates…: checks now; a newer release is shown with what's new, else it says what it found.</summary>
     [RelayCommand]
     private async Task CheckForUpdates()
     {
@@ -888,6 +888,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             return;
         }
         await updater.CheckAsync(manual: true);
+        // A newer release shows its own window (what's new, Update Now or Later): nothing more to say here.
+        if (updater.State == AzMud.App.Updates.UpdateState.Available) return;
         await Windows.ShowMessageAsync("Check for Updates", updater.StatusText);
     }
 

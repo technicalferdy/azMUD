@@ -1,6 +1,6 @@
 # azMUD on iPad and Android tablets: proof of concept
 
-Branch `androidtab-ipad/testbuild`. November 2026 (updated on 30 November to add Android tablets).
+Branch `cross-platform`. November 2026 (updated on 30 November to add Android tablets).
 
 ## The question
 

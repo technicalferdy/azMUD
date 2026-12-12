@@ -2,7 +2,7 @@
 # The touch app's build commands in one place: build, run and publish for iOS (iPhone/iPad) and Android, and the Mac
 # preview. Run from anywhere in the repo:
 #
-#   build/mobile.sh pull             get the latest commits (git pull fork androidtab-ipad/testbuild)
+#   build/mobile.sh pull             get the latest commits (git pull fork cross-platform)
 #   build/mobile.sh ios-build        build for a device (Release, ios-arm64)
 #   build/mobile.sh ios-run          build and install on the device, then start it
 #   build/mobile.sh ios-publish      an .ipa (signed as for ios-run unless CODESIGN_KEY / CODESIGN_PROVISION are set)
@@ -78,7 +78,7 @@ run() {
 
 case "$command" in
     pull)
-        run git pull fork androidtab-ipad/testbuild
+        run git pull fork cross-platform
         ;;
     ios-build)
         run dotnet build src/AzMud.iOS -c Release -r ios-arm64

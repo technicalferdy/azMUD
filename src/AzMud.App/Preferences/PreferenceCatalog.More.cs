@@ -43,9 +43,10 @@ public sealed partial class PreferenceCatalog
     public static Updates.UpdateMode UpdateModeOf(string value) => value switch
     {
         "off" => Updates.UpdateMode.Off,
+        "exit" => Updates.UpdateMode.OnExit,
         "notify" => Updates.UpdateMode.Notify,
         "now" => Updates.UpdateMode.Now,
-        _ => Updates.UpdateMode.OnExit,
+        _ => Updates.UpdateMode.Ask,
     };
 
     /// <summary>The first-launch icon picker was answered (Use This Icon or Not Now): it is not shown again. Hidden.</summary>
@@ -138,10 +139,11 @@ public sealed partial class PreferenceCatalog
             Keywords = "splash startup donate",
         });
         // ---------------------------------------------------------- User Interface › Updates
-        l.Add(new(AutoUpdateId, "User Interface", "Updates", "Updates", PreferenceKind.Choice, "exit")
+        l.Add(new(AutoUpdateId, "User Interface", "Updates", "Updates", PreferenceKind.Choice, "ask")
         {
             Choices =
             [
+                new("ask", "Tell me when there is a new version, with what's new, and update when I say"),
                 new("exit", "Download in the background and install when azMUD quits"),
                 new("notify", "Download in the background and tell me when it is ready"),
                 new("now", "Download in the background and restart to install it straight away"),
@@ -149,9 +151,10 @@ public sealed partial class PreferenceCatalog
             ],
             AppStorage = AppSlot.Value(AutoUpdateId),
             Target = PreferenceTarget.App,
-            Help = "azMUD looks for a newer release on GitHub shortly after it starts and every 12 hours while it runs, and " +
-                   "downloads it while you play. Nothing runs when azMUD is closed. Help › Check for Updates… checks now, " +
-                   "even when this is off.",
+            Help = "azMUD looks for a newer release on GitHub shortly after it starts and every 12 hours while it runs. By " +
+                   "default it then shows what's new and updates when you say (Update Now restarts azMUD to install it); " +
+                   "the other choices download it while you play. Nothing runs when azMUD is closed. Help › Check for " +
+                   "Updates… checks now and shows what's new, even when this is off.",
             Keywords = "update upgrade auto download release version new",
         });
 

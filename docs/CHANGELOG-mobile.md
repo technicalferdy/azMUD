@@ -1,6 +1,14 @@
 # azMUD touch app: changelog
 
-The iPad, iPhone and Android (phone and tablet) app, built from the `androidtab-ipad/testbuild` branch.
+The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
+
+## Next
+
+### Output
+
+- **Spinners spin again:** DSL's copyover ("STATUS: Loading Areas. -\|/-\|/…") and other text drawn by moving the cursor
+  back and writing over it now show as a single spinning character, as in zMUD and cMUD, instead of leaving every
+  frame on the line.
 
 ## v0.1.4.1 "sh*t is bananas" (12 December 2026)
 

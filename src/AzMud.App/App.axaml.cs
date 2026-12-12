@@ -92,6 +92,7 @@ public partial class App : Application
             vm.Updater = updater;
             _updater = updater;
             updater.ReadyToInstall += (_, _) => Dispatcher.UIThread.Post(() => _ = OnUpdateReadyAsync(desktop, window, vm, updater));
+            updater.UpdateAvailable += (_, release) => Dispatcher.UIThread.Post(() => _ = OnUpdateAvailableAsync(desktop, window, vm, updater, release));
             desktop.Exit += (_, _) =>
             {
                 vm.Dispose();
@@ -176,6 +177,33 @@ public partial class App : Application
             if (!restart)
             {
                 vm.Active.ShowMessage($"azMUD {version} has downloaded. It installs when you quit azMUD.", TimeSpan.FromSeconds(12));
+                return;
+            }
+            updater.RelaunchAfterInstall = true;
+            desktop.TryShutdown(); // with unsaved edits it waits for the answer (QuitAfterAskingAsync)
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.Report("installing an update", ex);
+        }
+    }
+
+    /// <summary>
+    /// A newer release was found (AutoUpdate "ask", or Help › Check for Updates…): what's new, then Update Now downloads it
+    /// and restarts azMUD to install it, or Later leaves it until the next start.
+    /// </summary>
+    private static async Task OnUpdateAvailableAsync(IClassicDesktopStyleApplicationLifetime desktop, Window main, MainWindowViewModel vm,
+        Updates.AppUpdater updater, Updates.GitHubRelease release)
+    {
+        try
+        {
+            var owner = desktop.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible) ?? main;
+            var title = release.Title.Length > 0 ? $"{release.Version} ({release.Title})" : release.Version.ToString();
+            if (!await UpdateAvailableWindow.AskAsync(owner, title, release.Notes, release.Page)) return;
+            vm.Active.ShowMessage($"Downloading azMUD {release.Version}…", TimeSpan.FromSeconds(30));
+            if (!await updater.InstallAsync(release))
+            {
+                await vm.Windows.ShowMessageAsync("Update", updater.StatusText);
                 return;
             }
             updater.RelaunchAfterInstall = true;

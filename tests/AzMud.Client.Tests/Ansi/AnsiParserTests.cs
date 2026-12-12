@@ -198,6 +198,21 @@ public class AnsiParserTests
     }
 
     [Fact]
+    public void Cursor_left_overwrites_like_a_spinner()
+    {
+        // DSL's copyover: "STATUS: Loading Areas. " then a spinner drawn with cursor-left, then "Done.".
+        var p = new Probe().Feed("STATUS: Loading Areas. -\x1B[D\\\x1B[D|\x1B[D/\x1B[D", " Done.\n");
+        Assert.Equal("STATUS: Loading Areas.  Done.", p.Line().Text);
+    }
+
+    [Fact]
+    public void Cursor_left_overwrites_without_vt100_too()
+    {
+        var p = new Probe(new AnsiParserOptions { Vt100 = false }).Feed("Wait -\x1B[D\\\x1B[1D|\x1B[Dok\n");
+        Assert.Equal("Wait ok", p.Line().Text);
+    }
+
+    [Fact]
     public void Backspace_at_line_start_is_ignored()
     {
         var p = new Probe().Feed("\bok\n");

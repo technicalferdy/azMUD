@@ -26,7 +26,7 @@ namespace AzMud.Mobile.Views;
 /// measured, and those must not count. Scrolling back to the bottom follows again.</para>
 /// <para><b>Split scrollback</b> (cMUD's split screen). While the user reads back, the bottom part of the view shows the
 /// live output, so nothing is missed; it closes when the top part is back at the bottom, or when it is tapped. Its
-/// height can be dragged.</para>
+/// height can be dragged. Only the top part scrolls: the live part stays on the newest output.</para>
 /// <para><b>Batching.</b> Lines arriving together (a flood) are added at once, before the next frame is drawn, and the
 /// oldest are trimmed in one step: adding them one at a time laid the list out again for each line.</para>
 /// <para><b>Selecting and copying.</b> Press and hold on the text: the word held is selected in place, with a handle at
@@ -71,14 +71,23 @@ internal sealed class OutputView : UserControl
         _items = NewItems(new Thickness(8, 4));
         _scroll = new ScrollViewer { Content = _items, Background = AppTheme.OutputBackground };
         _liveItems = NewItems(new Thickness(8, 2, 8, 4));
-        _live = new ScrollViewer { Content = _liveItems, Background = AppTheme.OutputBackground, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        // The live part only ever shows the newest output: it takes no scrolling of its own (no drag, flick or wheel; only
+        // the part above the split scrolls). Its frame still takes a tap, which goes back to the end.
+        _live = new ScrollViewer
+        {
+            Content = _liveItems, Background = AppTheme.OutputBackground, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            IsHitTestVisible = false,
+        };
         _liveFrame = new Border
         {
             Child = _live,
+            Background = AppTheme.OutputBackground,
             BorderBrush = AppTheme.Accent,
             BorderThickness = new Thickness(0, 2, 0, 0),
             IsVisible = false,
         };
+        // Kept at the newest line when its height changes too (the split dragged, the phone turned, the keyboard).
+        _liveFrame.SizeChanged += (_, _) => QueueLiveScroll();
         _grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto,0") };
         Grid.SetRow(_scroll, 0);
         Grid.SetRow(_liveFrame, 2);

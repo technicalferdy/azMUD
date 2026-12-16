@@ -2,7 +2,23 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
-## Next
+## v0.3.0.1 (15 December 2026)
+
+### Install
+
+- **Android (phones and tablets):** azMUD offers this update when it starts (or **More › Check for Updates…**).
+  Otherwise download the APK below and open it; it installs over earlier versions.
+- **iPhone and iPad:** through TestFlight.
+
+### Output
+
+- **Only the top of the split scrolls:** while you read back, the live part below the split stays on the newest output;
+  dragging or flicking in it no longer scrolls it. A tap on it still goes back to the end.
+
+## v0.3.0 (12 December 2026)
+
+The touch app now shares its version with the desktop app: one release holds the phone, tablet, Mac, Windows and Linux
+builds.
 
 ### Output
 

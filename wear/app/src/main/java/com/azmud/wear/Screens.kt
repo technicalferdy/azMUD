@@ -39,11 +39,11 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Side padding that keeps text off the round screen's edges. */
-private val Sides = PaddingValues(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 36.dp)
+internal val Sides = PaddingValues(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 36.dp)
 
 /** A scrolling page: the time, a title, and its rows (the bezel scrolls it while it shows). */
 @Composable
-private fun ListPage(title: String?, active: Boolean, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+internal fun ListPage(title: String?, active: Boolean, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val list = rememberLazyListState()
     LazyColumn(
         state = list,
@@ -121,7 +121,7 @@ fun VitalsPage(active: Boolean, openGroup: () -> Unit, openUpdate: () -> Unit) {
 
 /** "Tick: 23", counting down by itself between the phone's updates. */
 @Composable
-private fun TickCount(tickAt: Long) {
+internal fun TickCount(tickAt: Long) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(tickAt) {
         while (true) {
@@ -160,7 +160,7 @@ fun ChatPage(active: Boolean, open: (String) -> Unit) {
 
 /** One window's lines, newest at the bottom, and Reply when the window has a command for it. */
 @Composable
-fun WindowScreen(name: String, reply: () -> Unit) {
+fun WindowScreen(name: String, reply: (to: String?) -> Unit, pick: () -> Unit) {
     val window = PhoneLink.state.windows.firstOrNull { it.name == name }
     val list = rememberLazyListState()
     LaunchedEffect(window?.lines?.lastOrNull()?.id) {
@@ -178,9 +178,17 @@ fun WindowScreen(name: String, reply: () -> Unit) {
         item { Title(name) }
         items(window?.lines ?: emptyList(), key = { it.id }) { line -> T(line.text, size = 13) }
         if (window?.reply != null) item {
-            Pill(color = Theme.accent, onClick = reply) {
-                T(window.to?.let { "↩ Reply to $it" } ?: "↩ Reply", size = 14, color = Theme.onAccent, bold = true,
-                    center = true, modifier = Modifier.fillMaxWidth())
+            // Tells with more than one person to tell back: pick whom first.
+            if (window.partners.size > 1) {
+                Pill(color = Theme.accent, onClick = pick) {
+                    T("↩ Tell back…", size = 14, color = Theme.onAccent, bold = true, center = true, modifier = Modifier.fillMaxWidth())
+                }
+            } else {
+                val to = window.to ?: window.partners.firstOrNull()
+                Pill(color = Theme.accent, onClick = { reply(to) }) {
+                    T(to?.let { "↩ Reply to $it" } ?: "↩ Reply", size = 14, color = Theme.onAccent, bold = true,
+                        center = true, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -188,18 +196,21 @@ fun WindowScreen(name: String, reply: () -> Unit) {
 
 /** A reply: speak or type (the watch's own input), or a quick one; the language for spoken channels. */
 @Composable
-fun ReplyScreen(name: String, language: () -> Unit, done: () -> Unit) {
+fun ReplyScreen(name: String, to: String?, language: () -> Unit, done: () -> Unit) {
     val s = PhoneLink.state
     val window = s.windows.firstOrNull { it.name == name } ?: return
     val input = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val text = result.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence("message")?.toString()
         if (!text.isNullOrBlank()) {
-            PhoneLink.reply(window, text)
+            send(window, to, text)
             done()
         }
     }
-    ListPage(window.to?.let { "To $it" } ?: name, true) {
-        window.reply?.let { item { T("Sends: $it …", size = 11, color = Theme.muted, center = true, modifier = Modifier.fillMaxWidth()) } }
+    ListPage((to ?: window.to)?.let { "To $it" } ?: name, true) {
+        window.reply?.let { reply ->
+            val sends = if (to != null && reply.startsWith("tell")) "tell ${to.lowercase()}" else reply
+            item { T("Sends: $sends …", size = 11, color = Theme.muted, center = true, modifier = Modifier.fillMaxWidth()) }
+        }
         if (window.spoken && !s.languages.isNullOrEmpty()) item {
             Pill(onClick = language) {
                 T("🌐 ${s.language?.replaceFirstChar { it.uppercase() } ?: "Language"}", size = 14, center = true, modifier = Modifier.fillMaxWidth())
@@ -215,12 +226,16 @@ fun ReplyScreen(name: String, language: () -> Unit, done: () -> Unit) {
             }
         }
         items(listOf("omw", "brb", "ty!", "on my way", "lol")) { quick ->
-            Pill(onClick = { PhoneLink.reply(window, quick); done() }) {
+            Pill(onClick = { send(window, to, quick); done() }) {
                 T(quick, size = 14, bold = true, center = true, modifier = Modifier.fillMaxWidth())
             }
         }
     }
 }
+
+/** A tell goes to whom was picked; anything else with the window's own command. */
+private fun send(window: ChatWindow, to: String?, text: String) =
+    if (window.reply?.startsWith("tell") == true) PhoneLink.reply(window, to, text) else PhoneLink.reply(window, text)
 
 /** The languages the character can speak: a tap switches (DSL's "speak <language>"). */
 @Composable
@@ -267,38 +282,6 @@ fun AffectsPage(active: Boolean) {
 }
 
 // ------------------------------------------------------------------ Group
-
-/** The group (DSL's "group", asked for quietly when this opens): each member's HP, mana and moves. */
-@Composable
-fun GroupScreen() {
-    val s = PhoneLink.state
-    LaunchedEffect(Unit) { PhoneLink.refreshGroup() }
-    ListPage("Group", true) {
-        if (s.group.isEmpty()) item { T(if (s.connected) "Asking the game…" else "Not connected.", size = 13, color = Theme.muted, center = true) }
-        items(s.group, key = { it.name }) { m ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Theme.key).padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(Modifier.fillMaxWidth()) {
-                    T(m.name, size = 13, color = Theme.accent, bold = true, modifier = Modifier.weight(1f))
-                    T("${m.level} ${m.className}", size = 10, color = Theme.muted)
-                }
-                Percent(m.hp, Theme.hp)
-                Percent(m.mana, Theme.mana)
-                Percent(m.moves, Theme.moves)
-            }
-        }
-        item { Pill(onClick = { PhoneLink.refreshGroup() }) { T("Refresh", size = 13, center = true, modifier = Modifier.fillMaxWidth()) } }
-    }
-}
-
-@Composable
-private fun Percent(value: Int, color: androidx.compose.ui.graphics.Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Bar(value / 100f, color, height = 5, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(6.dp))
-        T("$value%", size = 10, modifier = Modifier.width(32.dp))
-    }
-}
 
 // ------------------------------------------------------------------ Commands
 

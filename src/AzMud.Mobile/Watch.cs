@@ -70,6 +70,27 @@ public sealed class WatchFeed
     private long _quietGroupUntil;    // ticks (UTC): the reply to the watch's own "group" is kept off the screen until then
 
     private sealed record GroupMember(int Level, string Class, string Name, int Hp, int Mana, int Moves);
+
+    // Level Up and the map, for the watch's Level Up and Here pages (set by the session view).
+    private JsonObject? _levelUpInfo;
+    private JsonArray _levelUpAreas = new();
+    private string? _zone;
+    private List<string> _exits = new();
+    // The latest wrist tap (a run that fled, stopped or finished): the watch taps once per id while it is open.
+    private JsonObject? _alert;
+    private long _alertId;
+
+    /// <summary>
+    /// What the watch asks of Level Up: ("pause" | "resume" | "stop" | "start" | "walkstart" | "walk", area id or null).
+    /// "start" starts where you are, "walkstart" walks to the area's start first, "walk" only walks there.
+    /// </summary>
+    public Action<string, string?>? LevelUpAction { get; set; }
+
+    // Tells kept across restarts (group tells left out), and whom you told or who told you, newest first.
+    private const int TellPartners = 8;
+    private readonly List<string> _tellPartners = new();
+    private readonly string _tellsFile;
+    private bool _tellsDirty;
     private readonly DispatcherTimer _timer;
     private string? _character, _room;
     private bool _connected;
@@ -101,6 +122,8 @@ public sealed class WatchFeed
         _send = send;
         _replyCommand = replyCommand;
         _inChat = inChat;
+        _tellsFile = Path.Combine(MobilePaths.Home, "watch", "tells-" + string.Concat(profile.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".json");
+        LoadTells();
         // The watch follows the phone's theme (Prefs › Theme).
         AppTheme.Changed += () => Dispatcher.UIThread.Post(Changed);
         // At most one update a second: a busy fight changes the gauges many times a second.
@@ -155,6 +178,9 @@ public sealed class WatchFeed
     {
         text = text.Trim();
         if (text.Length == 0) return;
+        var tells = _replyCommand(window) == "tell";
+        // Group tells are the group's talk, not tells to answer: kept out of the tells window on the watch.
+        if (tells && GroupTell.IsMatch(text)) return;
         var lines = _windows.Find(w => string.Equals(w.Name, window, StringComparison.OrdinalIgnoreCase));
         if (lines is null) lines = new WindowLines(window);
         else _windows.Remove(lines);
@@ -162,8 +188,103 @@ public sealed class WatchFeed
         _windows.Insert(0, lines);
         lines.Lines.Add((++_nextId, text));
         if (lines.Lines.Count > LinesPerWindow) lines.Lines.RemoveAt(0);
-        if (_replyCommand(window) == "tell" && TellLine.Match(text) is { Success: true } tell)
+        if (tells && TellLine.Match(text) is { Success: true } tell)
+        {
             lines.Recipient = tell.Groups["from"].Success ? tell.Groups["from"].Value : tell.Groups["to"].Value;
+            KeepPartner(lines.Recipient);
+        }
+        if (tells) _tellsDirty = true;
+        Changed();
+    }
+
+    /// <summary>"Kael tells the group '…'", "You tell the group '…'", or a [Group] channel line.</summary>
+    private static readonly Regex GroupTell = new(@"tells? the group|^\s*\[\s*group\s*\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Puts someone at the front of the tell partners (the watch's picker), as last told.</summary>
+    private void KeepPartner(string name)
+    {
+        _tellPartners.RemoveAll(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase));
+        _tellPartners.Insert(0, name);
+        if (_tellPartners.Count > TellPartners) _tellPartners.RemoveAt(_tellPartners.Count - 1);
+        _tellsDirty = true;
+    }
+
+    /// <summary>The tells windows' lines and the partners, as they were when the app last saved them.</summary>
+    private void LoadTells()
+    {
+        try
+        {
+            if (!File.Exists(_tellsFile) || JsonNode.Parse(File.ReadAllText(_tellsFile)) is not JsonObject saved) return;
+            if (saved["partners"] is JsonArray partners)
+                foreach (var p in partners)
+                    if ((string?)p is { Length: > 0 } name && _tellPartners.Count < TellPartners) _tellPartners.Add(name);
+            if (saved["windows"] is JsonArray windows)
+                foreach (var w in windows.OfType<JsonObject>())
+                {
+                    if ((string?)w["name"] is not { Length: > 0 } name) continue;
+                    var lines = new WindowLines(name) { Recipient = (string?)w["to"] };
+                    if (w["lines"] is JsonArray texts)
+                        foreach (var t in texts)
+                            if ((string?)t is { Length: > 0 } text) lines.Lines.Add((++_nextId, text));
+                    _windows.Add(lines);
+                }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
+    }
+
+    private void SaveTells()
+    {
+        _tellsDirty = false;
+        try
+        {
+            var windows = new JsonArray();
+            foreach (var w in _windows.Where(w => _replyCommand(w.Name) == "tell"))
+                windows.Add((JsonNode)new JsonObject
+                {
+                    ["name"] = w.Name, ["to"] = w.Recipient,
+                    ["lines"] = new JsonArray(w.Lines.Select(l => (JsonNode?)l.Text).ToArray()),
+                });
+            var saved = new JsonObject
+            {
+                ["partners"] = new JsonArray(_tellPartners.Select(p => (JsonNode?)p).ToArray()),
+                ["windows"] = windows,
+            };
+            Directory.CreateDirectory(Path.GetDirectoryName(_tellsFile)!);
+            File.WriteAllText(_tellsFile, saved.ToJsonString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    // ------------------------------------------------------------------ Level Up and the map
+
+    /// <summary>The run as the watch's Level Up page shows it (null: not running).</summary>
+    public void SetLevelUpInfo(JsonObject? info)
+    {
+        if (info?.ToJsonString() == _levelUpInfo?.ToJsonString()) return;
+        _levelUpInfo = info;
+        Changed();
+    }
+
+    /// <summary>The areas the watch can start ({id, name, levels, steps, start, walk, chosen}), the chosen one first.</summary>
+    public void SetLevelUpAreas(JsonArray areas)
+    {
+        if (areas.ToJsonString() == _levelUpAreas.ToJsonString()) return;
+        _levelUpAreas = areas;
+        Changed();
+    }
+
+    /// <summary>The map's area for the room the character is in (Here on the watch), or null.</summary>
+    public void SetZone(string? zone)
+    {
+        if (zone == _zone) return;
+        _zone = zone;
+        Changed();
+    }
+
+    /// <summary>A tap on the wrist (a run fled, stopped or finished): the watch shows it and taps, if it is open.</summary>
+    public void Alert(string title, string text)
+    {
+        _alert = new JsonObject { ["id"] = ++_alertId, ["title"] = title, ["text"] = text };
         Changed();
     }
 
@@ -288,10 +409,40 @@ public sealed class WatchFeed
         // Brief: no description, so the name is the last line with text.
         name ??= _recent.LastOrDefault(l => l.Trim().Length > 0);
         _recent.Clear();
+        var exits = Exits(text);
+        var exitsChanged = !exits.SequenceEqual(_exits);
+        if (exitsChanged) _exits = exits;
         name = name?.Trim();
-        if (name is not { Length: > 0 and <= 80 } || name.EndsWith('>') || name.StartsWith('[') || name == _room) return;
+        if (name is not { Length: > 0 and <= 80 } || name.EndsWith('>') || name.StartsWith('[') || name == _room)
+        {
+            if (exitsChanged) Changed();
+            return;
+        }
         _room = name;
         Changed();
+    }
+
+    private static readonly Dictionary<string, string> ShortDirections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["north"] = "n", ["south"] = "s", ["east"] = "e", ["west"] = "w", ["up"] = "u", ["down"] = "d",
+        ["northeast"] = "ne", ["northwest"] = "nw", ["southeast"] = "se", ["southwest"] = "sw",
+    };
+
+    /// <summary>" [Exits: north east (west) up]": the ways out as the commands that take them (n, e, w, u); doors in brackets too.</summary>
+    private static List<string> Exits(string line)
+    {
+        var start = line.IndexOf(':');
+        var end = line.LastIndexOf(']');
+        if (start < 0 || end <= start) return [];
+        var list = new List<string>();
+        foreach (var word in line[(start + 1)..end].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var dir = word.Trim('(', ')', '[', ']', '<', '>', '*', '.', ',');
+            if (dir.Length == 0 || dir.Equals("none", StringComparison.OrdinalIgnoreCase)) continue;
+            var command = ShortDirections.GetValueOrDefault(dir, dir.ToLowerInvariant());
+            if (!list.Contains(command)) list.Add(command);
+        }
+        return list;
     }
 
     /// <summary>
@@ -373,6 +524,7 @@ public sealed class WatchFeed
 
     private void Publish()
     {
+        if (_tellsDirty) SaveTells();
         if (Platform is null) return;
         var json = State().ToJsonString();
         if (json == _lastSent) return;
@@ -414,19 +566,26 @@ public sealed class WatchFeed
             {
                 null => null,
                 "tell" when window.Recipient is { } who => $"tell {who.ToLowerInvariant()}",
-                "tell" => null,
+                "tell" => _tellPartners.Count > 0 ? "tell" : null, // the watch picks whom
                 _ => command,
             };
             windows.Add((JsonNode)new JsonObject
             {
                 ["name"] = window.Name, ["reply"] = reply, ["to"] = command == "tell" ? window.Recipient : null,
                 ["spoken"] = Spoken(command), ["lines"] = lines,
+                // Tells: whom the watch can tell back (newest first), for its picker.
+                ["partners"] = command == "tell" ? new JsonArray(_tellPartners.Select(p => (JsonNode?)p).ToArray()) : null,
             });
         }
         return new JsonObject
         {
             ["type"] = "state",
             ["levelUp"] = _levelUp.Length > 0 ? _levelUp : null,
+            ["levelUpInfo"] = _levelUpInfo?.DeepClone(),
+            ["levelUpAreas"] = _levelUpAreas.DeepClone(),
+            ["zone"] = _zone,
+            ["exits"] = new JsonArray(_exits.Select(e => (JsonNode?)e).ToArray()),
+            ["alert"] = _alert?.DeepClone(),
             ["wearUpdate"] = _wearUpdate is { } update ? new JsonObject { ["version"] = update.Version, ["url"] = update.Url } : null,
             ["theme"] = ThemeColors(),
             ["character"] = _character ?? _profile,
@@ -482,9 +641,19 @@ public sealed class WatchFeed
                 break;
             case "reply" when text.Length > 0 && _connected:
                 var window = _windows.Find(w => string.Equals(w.Name, (string?)message["window"], StringComparison.OrdinalIgnoreCase));
-                var command = window is null ? null : _replyCommand(window.Name);
-                if (command == "tell" && window?.Recipient is { } who) _send($"tell {who} {text}");
+                var command = _replyCommand(window?.Name ?? (string?)message["window"] ?? "");
+                // A tell goes to whom the watch picked ("to"), else to whoever told you last.
+                var to = ((string?)message["to"])?.Trim();
+                if (command == "tell" && (to is { Length: > 0 } ? to : window?.Recipient) is { } who)
+                {
+                    _send($"tell {who} {text}");
+                    KeepPartner(who);
+                    Changed();
+                }
                 else if (command is not null && command != "tell") _send($"{command} {text}");
+                break;
+            case "levelup" when _connected && (string?)message["action"] is { Length: > 0 } action:
+                LevelUpAction?.Invoke(action, (string?)message["area"]);
                 break;
         }
     }

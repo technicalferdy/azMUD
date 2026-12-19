@@ -16,6 +16,12 @@ public interface INotifier
 
     /// <summary>The bell (the MUD's chime, #BEEP) while azMUD is in front: the system's alert sound.</summary>
     void Chime();
+
+    /// <summary>
+    /// A tell, with a Reply that answers it from the notification (on the phone, or on a watch showing it): the answer
+    /// comes back through <see cref="Notifications.TellReplied"/>. Platforms without one post a plain notification.
+    /// </summary>
+    void NotifyTell(string title, string body, string thread, string replyTo) => Notify(title, body, thread);
 }
 
 /// <summary>
@@ -26,6 +32,20 @@ public interface INotifier
 public static class Notifications
 {
     public static INotifier? Platform { get; set; }
+
+    /// <summary>A tell notification was answered (its session's thread, whom to tell, the text), on the UI thread.</summary>
+    public static event Action<string, string, string>? TellReplied;
+
+    /// <summary>Called by the platform when a tell notification's Reply is sent (any thread).</summary>
+    public static void Replied(string thread, string to, string text)
+    {
+        if (to.Trim().Length == 0 || text.Trim().Length == 0) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => TellReplied?.Invoke(thread, to.Trim(), text.Trim()));
+    }
+
+    /// <summary>Who sent a tell ("Kael tells you '…'", "[Tells] Kael tells you …"), or null.</summary>
+    public static string? TellSender(string line) =>
+        Regex.Match(line, @"^\s*(?:\[[^\]]*\]\s*)?([A-Z][A-Za-z']+) tells you") is { Success: true } m ? m.Groups[1].Value : null;
 
     /// <summary>What counts as a tell when the session has no patterns of its own (one regular expression per line).</summary>
     public const string DefaultPatterns = "^\\S+ tells you";

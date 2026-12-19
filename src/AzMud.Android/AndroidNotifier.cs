@@ -28,6 +28,43 @@ public sealed class AndroidNotifier(Context context) : INotifier
             activity.RequestPermissions([Manifest.Permission.PostNotifications], 1);
     }
 
+    public void NotifyTell(string title, string body, string thread, string replyTo)
+    {
+        EnsureChannel();
+        var id = _next++;
+        // Reply: typed on the phone, or dictated on a Galaxy Watch showing the notification (Wear OS bridges the action).
+        var input = new RemoteInput.Builder(TellReplyReceiver.ReplyKey).SetLabel("Tell back…").Build();
+        var intent = new Intent(context, typeof(TellReplyReceiver))
+            .PutExtra(TellReplyReceiver.ToKey, replyTo).PutExtra(TellReplyReceiver.ThreadKey, thread).PutExtra(TellReplyReceiver.IdKey, id);
+        var pending = PendingIntent.GetBroadcast(context, id, intent, PendingIntentFlags.Mutable | PendingIntentFlags.UpdateCurrent)!;
+        var action = new Notification.Action.Builder(Android.Graphics.Drawables.Icon.CreateWithResource(context, Android.Resource.Drawable.SymActionChat), "Reply", pending)
+            .AddRemoteInput(input)
+            .SetAllowGeneratedReplies(true)
+            .Build();
+        var notification = new Notification.Builder(context, Channel)
+            .SetContentTitle(title)
+            .SetContentText(body)
+            .SetStyle(new Notification.BigTextStyle().BigText(body))
+            .SetSmallIcon(Android.Resource.Drawable.SymActionChat)
+            .SetAutoCancel(true)
+            .SetGroup(thread)
+            .SetContentIntent(OpenApp(context))
+            .AddAction(action)
+            .Build();
+        Manager.Notify(id, notification);
+    }
+
+    private void EnsureChannel()
+    {
+        if (_channelMade) return;
+        var channel = new NotificationChannel(Channel, "Tells", NotificationImportance.High)
+        {
+            Description = "Tells and other lines chosen in Prefs, while azMUD is in the background",
+        };
+        Manager.CreateNotificationChannel(channel);
+        _channelMade = true;
+    }
+
     public void Notify(string title, string body, string thread)
     {
         if (!_channelMade)

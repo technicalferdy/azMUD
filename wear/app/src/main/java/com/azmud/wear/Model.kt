@@ -15,7 +15,58 @@ data class ChatWindow(
     /** Said in a language (gossip, clan, tells, kingdom): Reply offers the language. */
     val spoken: Boolean,
     val lines: List<ChatLine>,
+    /** A tells window: whom you can tell back, newest first (the Reply picker). */
+    val partners: List<String> = emptyList(),
 )
+
+/** Level Up running on the phone: what the Level Up page shows. */
+data class LevelUpInfo(
+    val state: String,
+    val area: String,
+    val step: Int,
+    val steps: Int,
+    val detail: String,
+    val lap: Int,
+    val kills: Int,
+    val xp: Long,
+    /** When it started (Unix ms), or 0. */
+    val startedAt: Long,
+    val paused: Boolean,
+    val active: Boolean,
+) {
+    /** Experience an hour so far ("48k"), or "–" in the first minute. */
+    fun xpPerHour(now: Long): String {
+        val ms = now - startedAt
+        if (startedAt <= 0 || ms < 60_000) return "–"
+        val perHour = xp / (ms / 3_600_000.0)
+        return if (perHour >= 1000) "${(perHour / 1000).toInt()}k" else "${perHour.toInt()}"
+    }
+
+    /** How long it has run ("1:12:40"). */
+    fun elapsed(now: Long): String {
+        if (startedAt <= 0) return ""
+        val s = ((now - startedAt) / 1000).coerceAtLeast(0)
+        return "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+    }
+}
+
+/** An area Level Up can start from the watch: its start room, whether you are there, and the map's walk there. */
+data class LevelUpArea(
+    val id: String,
+    val name: String,
+    val levels: String,
+    val steps: Int,
+    val start: String,
+    val here: Boolean,
+    /** Steps the map takes to the start, or null when it can't tell (the area's own path is walked then). */
+    val walk: Int?,
+    val chosen: Boolean,
+)
+
+/** A tap on the wrist from the phone: Level Up fled, was stopped, or finished. */
+data class WristAlert(val id: Long, val title: String, val text: String) {
+    val finished get() = title.endsWith("finished")
+}
 
 /** A spell on the character (DSL's GMCP affects): ticks left (negative: permanent) and the most it has had. */
 data class Spell(val name: String, val ticks: Int, val longest: Int) {
@@ -46,4 +97,12 @@ data class PhoneState(
     val languages: List<String>? = null,
     /** An update the phone offers: version and APK address. */
     val update: Pair<String, String>? = null,
+    /** Level Up: the run (null when it isn't running) and the areas it can start from here. */
+    val levelUpInfo: LevelUpInfo? = null,
+    val levelUpAreas: List<LevelUpArea> = emptyList(),
+    /** The map's area for the room you are in, and the room's exits as the commands that take them. */
+    val zone: String? = null,
+    val exits: List<String> = emptyList(),
+    /** The phone's latest wrist tap (each has a new id). */
+    val alert: WristAlert? = null,
 )

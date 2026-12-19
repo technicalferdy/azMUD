@@ -39,6 +39,12 @@ internal static class Icons
     public static readonly Geometry Windows = Parse("F0 M3,4 H21 A1,1 0 0 1 22,5 V19 A1,1 0 0 1 21,20 H3 A1,1 0 0 1 2,19 V5 A1,1 0 0 1 3,4 Z M4,6 V18 H13 V6 Z M15,6 V11 H20 V6 Z M15,13 V18 H20 V13 Z");
 
     /// <summary>More: three dots.</summary>
+    /// <summary>Map: a folded map (the desktop toolbar's).</summary>
+    public static readonly Geometry Map = Parse("F0 M1.5,5 L8,3 L16,5 L22.5,3 V19 L16,21 L8,19 L1.5,21 Z M7.4,3.9 L8.6,3.7 V18.2 L7.4,18.4 Z M15.4,5.8 L16.6,5.6 V20.1 L15.4,20.3 Z");
+
+    /// <summary>Level Up: two chevrons pointing up (the desktop toolbar's).</summary>
+    public static readonly Geometry LevelUp = Parse("M12,2.5 L21,11.5 L18.6,13.9 L12,7.3 L5.4,13.9 L3,11.5 Z M12,10 L21,19 L18.6,21.4 L12,14.8 L5.4,21.4 L3,19 Z");
+
     public static readonly Geometry More = Parse("M3.5,12 A2,2 0 1 0 7.5,12 A2,2 0 1 0 3.5,12 Z M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z M16.5,12 A2,2 0 1 0 20.5,12 A2,2 0 1 0 16.5,12 Z");
 
     /// <summary>Chevrons for the toolbar's show/hide pill.</summary>

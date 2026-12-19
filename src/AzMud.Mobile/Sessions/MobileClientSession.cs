@@ -46,7 +46,18 @@ internal sealed class MobileClientSession : IMudSession
         _session.Bell += (_, _) => Bell?.Invoke();
         _session.BeepRequested += (_, _) => Beep?.Invoke();
         _session.SoundRequested += (_, path) => { if (string.IsNullOrEmpty(path)) Beep?.Invoke(); };
+        _session.Triggers.IgnoreTriggersChanged += (_, _) => TriggersChanged?.Invoke();
     }
+
+    /// <summary>Whether the session's triggers run (#IGNORE turns them off; the tablet's bolt beside the command line).</summary>
+    public bool TriggersEnabled
+    {
+        get => !_session.Triggers.IgnoreTriggers;
+        set => _session.Post(() => _session.Triggers.IgnoreTriggers = !value);
+    }
+
+    /// <summary>Triggers were turned off or on (#IGNORE, the bolt), on any thread.</summary>
+    public event Action? TriggersChanged;
 
     /// <summary>Scripts' windows, status items and gauges (see <see cref="MobileClientUi"/>).</summary>
     public MobileClientUi Ui { get; } = new();

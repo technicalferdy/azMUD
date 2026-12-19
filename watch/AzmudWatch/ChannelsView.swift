@@ -35,6 +35,34 @@ struct ChannelsView: View {
     }
 }
 
+/// Whom to tell back: everyone who told you something lately or whom you told, newest first.
+struct TellPickerView: View {
+    @EnvironmentObject private var phone: PhoneLink
+    let name: String
+
+    private var window: ChatWindow? { phone.windows.first { $0.name == name } }
+
+    var body: some View {
+        List {
+            ForEach(window?.partners ?? [], id: \.self) { partner in
+                NavigationLink {
+                    ReplyView(name: name, to: partner)
+                } label: {
+                    HStack {
+                        Text(partner).font(.headline).foregroundStyle(Theme.text)
+                        Spacer()
+                        if partner == window?.to {
+                            Text("last").font(.caption2).foregroundStyle(Theme.dim)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Tell whom?")
+        .containerBackground(Theme.background, for: .navigation)
+    }
+}
+
 /// One window's lines, newest at the bottom, and Reply when the window has a command for it.
 struct WindowView: View {
     @EnvironmentObject private var phone: PhoneLink
@@ -52,14 +80,26 @@ struct WindowView: View {
                             .id(line.id)
                     }
                     if let window, window.reply != nil {
-                        NavigationLink {
-                            ReplyView(name: window.name)
-                        } label: {
-                            Label(window.to.map { "Reply to \($0)" } ?? "Reply", systemImage: "arrowshape.turn.up.left.fill")
-                                .fontWeight(.semibold)
+                        // Tells with more than one person to tell back: pick whom first.
+                        if window.partners.count > 1 {
+                            NavigationLink {
+                                TellPickerView(name: window.name)
+                            } label: {
+                                Label("Tell back…", systemImage: "arrowshape.turn.up.left.fill").fontWeight(.semibold)
+                            }
+                            .tint(Theme.gold)
+                            .id(Int64.max)
+                        } else {
+                            let to = window.to ?? window.partners.first
+                            NavigationLink {
+                                ReplyView(name: window.name, to: to)
+                            } label: {
+                                Label(to.map { "Reply to \($0)" } ?? "Reply", systemImage: "arrowshape.turn.up.left.fill")
+                                    .fontWeight(.semibold)
+                            }
+                            .tint(Theme.gold)
+                            .id(Int64.max)
                         }
-                        .tint(Theme.gold)
-                        .id(Int64.max)
                     }
                 }
             }

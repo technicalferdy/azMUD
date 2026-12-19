@@ -27,6 +27,10 @@ object PhoneLink : DataClient.OnDataChangedListener {
     var state by mutableStateOf(PhoneState())
         private set
 
+    /** A wrist tap to show (set when a new one comes; cleared when it is dismissed). */
+    var alert by mutableStateOf<WristAlert?>(null)
+    private var lastAlertId: Long? = null
+
     /** The newest line seen in each window (what is unread is newer). */
     private val seen = mutableStateMapOf<String, Long>()
 
@@ -89,6 +93,27 @@ object PhoneLink : DataClient.OnDataChangedListener {
         tap(40)
     }
 
+    /** A reply to a tell, to someone picked from the partners (null: whoever told you last). */
+    fun reply(window: ChatWindow, to: String?, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val message = JSONObject().put("type", "reply").put("window", window.name).put("text", trimmed)
+        if (to != null) message.put("to", to)
+        send(message)
+        tap(40)
+    }
+
+    /**
+     * Level Up on the phone: "pause", "resume", "stop"; "start" (here), "walkstart" (walk to its start first) or
+     * "walk" (only walk there) for an area.
+     */
+    fun levelUp(action: String, area: String? = null) {
+        val message = JSONObject().put("type", "levelup").put("action", action)
+        if (area != null) message.put("area", area)
+        send(message)
+        tap(20)
+    }
+
     /** Switches the language spoken (DSL's "speak <language>"). */
     fun speak(language: String) = command("speak $language")
 
@@ -121,6 +146,33 @@ object PhoneLink : DataClient.OnDataChangedListener {
         val s = runCatching { JSONObject(json) }.getOrNull() ?: return
         if (s.optString("type") != "state") return
         s.optJSONObject("theme")?.let { Theme.update(app, it) }
+        val new = parseState(s)
+        val windows = new.windows
+        // A tap for a new tell while the app is open; a strong one when the connection drops.
+        val old = state
+        val newestBefore = old.windows.flatMap { it.lines }.maxOfOrNull { it.id } ?: 0L
+        if (old.windows.isNotEmpty() && windows.any { w -> w.reply?.startsWith("tell") == true && w.lines.any { it.id > newestBefore } }) tap(120)
+        if (old.connected && !new.connected) tap(400, strong = true)
+        // A new wrist tap: shown, with a tap to match (not the one already there when the app opened).
+        val a = new.alert
+        if (a != null) {
+            val last = lastAlertId
+            if (last != null && a.id > last) {
+                alert = a
+                tap(if (a.finished) 150 else 500, strong = !a.finished)
+            }
+            lastAlertId = a.id
+        } else if (lastAlertId == null) lastAlertId = 0
+        state = new
+        // The tile shows the newest vitals, tick and Level Up.
+        AzmudTileService.refresh(app)
+        // An update the phone offers: download it and ask (Updater keeps it from starting twice).
+        new.update?.let { (version, url) -> Updater.offeredByPhone(app, version, url) }
+    }
+}
+
+/** The phone's state message as the watch keeps it (the app and the tile read it the same way). */
+internal fun parseState(s: JSONObject): PhoneState {
         val windows = s.optJSONArray("windows").objects().map { w ->
             ChatWindow(
                 name = w.optString("name"),
@@ -128,9 +180,10 @@ object PhoneLink : DataClient.OnDataChangedListener {
                 to = w.optStringOrNull("to"),
                 spoken = w.optBoolean("spoken"),
                 lines = w.optJSONArray("lines").objects().map { ChatLine(it.optLong("id"), it.optString("text")) },
+                partners = w.optJSONArray("partners").strings(),
             )
         }
-        val new = PhoneState(
+        return PhoneState(
             heard = true,
             character = s.optString("character", "azMUD"),
             session = s.optString("session"),
@@ -152,16 +205,24 @@ object PhoneLink : DataClient.OnDataChangedListener {
             language = s.optStringOrNull("language"),
             languages = if (s.isNull("languages")) null else s.optJSONArray("languages").strings(),
             update = s.optJSONObject("wearUpdate")?.let { it.optString("version") to it.optString("url") },
+            levelUpInfo = s.optJSONObject("levelUpInfo")?.let {
+                LevelUpInfo(
+                    state = it.optString("state"), area = it.optString("area"), step = it.optInt("step"), steps = it.optInt("steps"),
+                    detail = it.optString("detail"), lap = it.optInt("lap"), kills = it.optInt("kills"), xp = it.optLong("xp"),
+                    startedAt = it.optLong("startedAt"), paused = it.optBoolean("paused"), active = it.optBoolean("active"),
+                )
+            },
+            levelUpAreas = s.optJSONArray("levelUpAreas").objects().map {
+                LevelUpArea(
+                    id = it.optString("id"), name = it.optString("name"), levels = it.optString("levels"), steps = it.optInt("steps"),
+                    start = it.optString("start"), here = it.optBoolean("here"),
+                    walk = if (it.isNull("walk") || !it.has("walk")) null else it.optInt("walk"), chosen = it.optBoolean("chosen"),
+                )
+            },
+            zone = s.optStringOrNull("zone"),
+            exits = s.optJSONArray("exits").strings(),
+            alert = s.optJSONObject("alert")?.let { WristAlert(it.optLong("id"), it.optString("title"), it.optString("text")) },
         )
-        // A tap for a new tell while the app is open; a strong one when the connection drops.
-        val old = state
-        val newestBefore = old.windows.flatMap { it.lines }.maxOfOrNull { it.id } ?: 0L
-        if (old.windows.isNotEmpty() && windows.any { w -> w.reply?.startsWith("tell") == true && w.lines.any { it.id > newestBefore } }) tap(120)
-        if (old.connected && !new.connected) tap(400, strong = true)
-        state = new
-        // An update the phone offers: download it and ask (Updater keeps it from starting twice).
-        new.update?.let { (version, url) -> Updater.offeredByPhone(app, version, url) }
-    }
 }
 
 private fun JSONArray?.objects(): List<JSONObject> =

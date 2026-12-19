@@ -13,6 +13,8 @@ enum Theme {
     static private(set) var hp = hex("#E0533D")!
     static private(set) var mana = hex("#4A8FE0")!
     static private(set) var moves = hex("#5BBF6A")!
+    /// Something to look at (a start room you are not in): orange, whatever the theme.
+    static let warning = Color(red: 0.91, green: 0.53, blue: 0.23)
 
     private static let saved = "theme"
 

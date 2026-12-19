@@ -72,6 +72,12 @@ public sealed class LevelUpEngine
     /// <summary>Raised whenever what is shown should change.</summary>
     public event Action? Changed;
 
+    /// <summary>
+    /// Something worth a tap on the wrist (title, text): a run fled, was stopped by the game (a transfer, a lost
+    /// connection), or finished. Not when the player stops it.
+    /// </summary>
+    public event Action<string, string>? Alert;
+
     public bool IsActive => State is LevelUpState.Running or LevelUpState.Resting or LevelUpState.Paused or LevelUpState.Waiting;
 
     /// <summary>"Asylum · room 4/39 · elf", for the status line and the watch.</summary>
@@ -126,7 +132,13 @@ public sealed class LevelUpEngine
         if (!IsActive && State != LevelUpState.Done) return;
         Halt();
         _timer.Stop();
-        if (why.Length > 0) _host.Note("Level Up stopped: " + why);
+        if (why.Length > 0)
+        {
+            _host.Note("Level Up stopped: " + why);
+            if (Area is { } stopped && !why.StartsWith("stopped by you", StringComparison.Ordinal))
+                Alert?.Invoke(why.Contains("fled", StringComparison.Ordinal) ? "Level Up fled" : "Level Up stopped",
+                    $"{stopped.Name}: {why} {Lap} lap{(Lap == 1 ? "" : "s")}, {Kills} kills.");
+        }
         State = LevelUpState.Idle;
         Area = null;
         Detail = "";
@@ -316,6 +328,7 @@ public sealed class LevelUpEngine
             State = LevelUpState.Done;
             Detail = $"{Kills} kills, {Experience:N0} xp";
             _host.Note($"Level Up: {area.Name} done: {Detail}.");
+            Alert?.Invoke("Level Up finished", $"{area.Name}: {Lap} lap{(Lap == 1 ? "" : "s")}, {Detail}.");
             Raise();
             return;
         }

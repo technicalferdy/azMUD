@@ -71,6 +71,69 @@ internal sealed class SessionView : UserControl
     private readonly HashSet<string> _closedByUser = new(StringComparer.Ordinal);
     private readonly DockPanel _root;
     private readonly Border _toolbar;
+    private ToolButton? _mapButton, _levelUpButton;
+
+    // ---- a tablet's tick spot (the desktop's ⏱ on the status bar) and the trigger bolt beside the command line
+    private readonly Border _tickSpot = new()
+    {
+        Padding = new Thickness(8, 1), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), IsVisible = false,
+    };
+    private readonly TextBlock _tickText = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private DateTime? _tickAt;
+    private DispatcherTimer? _tickTimer;
+    private Button? _triggersBolt;
+
+    private static readonly System.Text.RegularExpressions.Regex TickOnly =
+        new(@"^\W*tick\s*:?\s*(\d+)\W*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A status item that is only the game's tick ("Tick: 23", DSLPNP's TickBar): on a tablet, its own spot.</summary>
+    private bool TickItem(string text)
+    {
+        if (_phone || TickOnly.Match(DisplayText.ToLine(OneLine(text)).Text.Trim()) is not { Success: true } match
+            || !int.TryParse(match.Groups[1].Value, out var seconds)) return false;
+        _tickAt = DateTime.UtcNow.AddSeconds(seconds);
+        if (_tickTimer is null)
+        {
+            _tickTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _tickTimer.Tick += (_, _) => ShowTick();
+            _tickTimer.Start();
+        }
+        ShowTick();
+        return true;
+    }
+
+    /// <summary>The tick spot counting down; lit in the accent for the last five seconds; gone when the game stops sending it.</summary>
+    private void ShowTick()
+    {
+        var left = _tickAt is { } at ? (int)Math.Ceiling((at - DateTime.UtcNow).TotalSeconds) : int.MinValue;
+        if (left < -10 || !Session.IsConnected)
+        {
+            _tickSpot.IsVisible = false;
+            _tickAt = null;
+            return;
+        }
+        left = Math.Max(0, left);
+        _tickSpot.IsVisible = true;
+        _tickText.Text = $"⏱ Tick {left}";
+        var soon = left <= 5;
+        _tickSpot.BorderBrush = AppTheme.Accent;
+        _tickSpot.Background = soon ? AppTheme.Accent : Brushes.Transparent;
+        _tickText.Foreground = soon ? AppTheme.OnAccent : AppTheme.AccentText;
+    }
+
+    /// <summary>The bolt: dimmed while the session's triggers are off (#IGNORE, or the bolt itself).</summary>
+    private void ShowTriggersBolt()
+    {
+        if (_triggersBolt is not null && Session is MobileClientSession client) _triggersBolt.Opacity = client.TriggersEnabled ? 1 : 0.35;
+    }
+
+    /// <summary>The tablet toolbar's Map and Level Up: lit while their windows are open (Level Up also while it runs).</summary>
+    private void LightToolbar()
+    {
+        if (_mapButton is not null) _mapButton.Lit = _mapWindow is not null;
+        if (_levelUpButton is not null) _levelUpButton.Lit = _levelUpWindow is not null || _levelUp?.IsActive == true;
+    }
     private readonly Button _toolbarPill;
     private const string ToolbarOption = "ipad.toolbar";
     private const string AffectsOption = "phone.affects";
@@ -144,21 +207,33 @@ internal sealed class SessionView : UserControl
         _connectButton = new ToolButton(Icons.Power, "Connect", ToggleConnection);
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         left.Children.Add(new ToolButton(Icons.Sessions, "Sessions", _main.ShowList));
-        left.Children.Add(Divider());
+        if (_phone) left.Children.Add(Divider());
         left.Children.Add(new ToolButton(Icons.Settings, "Settings", () => OpenEditor(null)));
-        // A phone has room for the few main buttons only: the package editor's own kind filter reaches the rest.
+        // A phone has room for the few main buttons only: the package editor's own kind filter reaches the rest. A
+        // tablet has the desktop's toolbar, in its order: Sessions, Settings | Aliases … Buttons | Prefs | Map, Level Up.
         if (!_phone)
         {
+            left.Children.Add(Divider());
             left.Children.Add(new ToolButton("abc", "Aliases", () => OpenEditor(SettingKind.Alias)));
             left.Children.Add(new ToolButton("@A", "Variables", () => OpenEditor(SettingKind.Variable)));
-            left.Children.Add(new ToolButton(Icons.Triggers, "Triggers", () => OpenEditor(SettingKind.Trigger)));
             left.Children.Add(new ToolButton(Icons.Paths, "Paths", () => OpenEditor(SettingKind.Path)));
+            left.Children.Add(new ToolButton(Icons.Triggers, "Triggers", () => OpenEditor(SettingKind.Trigger)));
             left.Children.Add(new ToolButton(Icons.Macros, "Macros", () => OpenEditor(SettingKind.Macro)));
             left.Children.Add(new ToolButton(Icons.Buttons, "Buttons", () => OpenEditor(SettingKind.Button)));
             left.Children.Add(Divider());
         }
         left.Children.Add(new ToolButton(Icons.Prefs, "Prefs", OpenPreferences));
         left.Children.Add(WindowsButton());
+        // A tablet's toolbar has Map and Level Up (a phone has them in its header, beside the shield): lit while open,
+        // and Level Up while it runs.
+        if (!_phone)
+        {
+            left.Children.Add(Divider());
+            left.Children.Add(_mapButton = new ToolButton(Icons.Map, "Map", ToggleMap));
+            left.Children.Add(_levelUpButton = new ToolButton(Icons.LevelUp, "Level Up", ToggleLevelUp));
+            // The desktop's look: grey icons ("abc" and "@A" in italics), lit in the accent colour.
+            foreach (var button in left.Children.OfType<ToolButton>()) button.UseDesktopLook();
+        }
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _connectButton, MoreButton() } };
         var toolbarRow = new DockPanel { Margin = new Thickness(6, 3) };
         DockPanel.SetDock(right, Avalonia.Controls.Dock.Right);
@@ -222,6 +297,27 @@ internal sealed class SessionView : UserControl
         inputRow.Children.Add(sendButton);
         DockPanel.SetDock(_focusSink, Avalonia.Controls.Dock.Right);
         inputRow.Children.Add(_focusSink);
+        // A tablet has the desktop's trigger bolt beside the command line: tap to turn triggers off or on (dimmed while off).
+        if (!_phone)
+        {
+            _triggersBolt = new Button
+            {
+                Content = new PathIcon { Data = Icons.Triggers, Width = 18, Height = 18, Foreground = AppTheme.Muted },
+                Width = 40, Height = 40, Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), Focusable = false,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            ToolTip.SetTip(_triggersBolt, "Triggers on or off (#IGNORE): dimmed, no trigger runs");
+            _triggersBolt.Click += (_, _) =>
+            {
+                if (Session is not MobileClientSession client) return;
+                var on = !client.TriggersEnabled;
+                client.TriggersEnabled = on;
+                ShowStatus(on ? "Triggers enabled." : "Triggers disabled (#IGNORE): no trigger runs until they are enabled again.");
+            };
+            DockPanel.SetDock(_triggersBolt, Avalonia.Controls.Dock.Right);
+            inputRow.Children.Add(_triggersBolt);
+        }
 
         // On a phone the movement buttons are a pad that pops up over the output from a compass button beside the
         // command line, so every direction is in reach without scrolling and the pad takes no room when closed.
@@ -288,13 +384,16 @@ internal sealed class SessionView : UserControl
         };
         var connection = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _connectionDot, _connection } };
         var items = new Border { Child = _statusItemsPanel, ClipToBounds = true, Margin = new Thickness(0, 0, 0, 0) };
-        var statusRow = new Grid { Margin = new Thickness(10, 5), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
+        var statusRow = new Grid { Margin = new Thickness(10, 5), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto") };
+        _tickSpot.Child = _tickText;
+        Grid.SetColumn(_tickSpot, 5);
+        statusRow.Children.Add(_tickSpot);
         var divider = new Border { Width = 1, Margin = new Thickness(12, 2), Background = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)) };
         Grid.SetColumn(divider, 1);
         Grid.SetColumn(items, 2);
         Grid.SetColumn(_status, 3);
         Grid.SetColumn(_logIndicator, 4);
-        Grid.SetColumn(_size, 5);
+        Grid.SetColumn(_size, 6);
         statusRow.Children.Add(connection);
         statusRow.Children.Add(divider);
         statusRow.Children.Add(items);
@@ -507,7 +606,12 @@ internal sealed class SessionView : UserControl
         SetToolbarVisible(Session.Profile.Options.GetValueOrDefault(ToolbarOption) != "hidden", save: false);
         ShowScriptButtons();
         if (Session is MobileClientSession buttons)
+        {
             buttons.SettingsChanged += () => Dispatcher.UIThread.Post(ShowScriptButtons);
+            // The bolt follows #IGNORE (#IG) as well as its own taps.
+            buttons.TriggersChanged += () => Dispatcher.UIThread.Post(ShowTriggersBolt);
+            ShowTriggersBolt();
+        }
 
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
         // Menus fit the screen as it is now (the phone turning, a split screen).
@@ -615,9 +719,23 @@ internal sealed class SessionView : UserControl
             engine.Changed += () =>
             {
                 if (levelUpButton is not null) PhoneShell.LightHeaderButton(levelUpButton, engine.IsActive);
+                LightToolbar();
                 SetStatusItem("levelup", engine.Summary.Length > 0 ? "Level Up: " + engine.Summary : "");
                 _watch?.SetLevelUp(engine.Summary, engine.State is LevelUp.LevelUpState.Running or LevelUp.LevelUpState.Resting);
+                UpdateWatchLevelUp();
             };
+            // A run that fled, was stopped by the game or finished: a tap on the wrist (the watch app, when open) and a
+            // notification, which both watches show when the phone is away.
+            engine.Alert += (title, text) =>
+            {
+                _watch?.Alert(title, text);
+                if (Notifications.Platform is { IsInBackground: true } notifier) notifier.Notify(title, text, Session.Profile.Name);
+            };
+            if (_watch is { } levelUpFeed)
+            {
+                levelUpFeed.LevelUpAction = (action, areaId) => WatchLevelUpAction(engine, action, areaId);
+                UpdateWatchAreas();
+            }
             levelling.Gmcp.Updated += update =>
             {
                 var package = update.Package.ToLowerInvariant();
@@ -642,6 +760,11 @@ internal sealed class SessionView : UserControl
         // Tell notifications are on by default: iOS asks once whether azMUD may show them.
         if (_prefs.NotifyTells && session is MobileClientSession) Notifications.Platform?.RequestPermission();
         CrashLog.Logged += message => Ui(() => Note(message));
+        // A tell notification's Reply, for this session's notifications: told back in the game.
+        Notifications.TellReplied += (thread, to, text) =>
+        {
+            if (thread == Session.Profile.Name && Session.IsConnected) Send($"tell {to} {text}", remember: false);
+        };
     }
 
     public IMudSession Session { get; }
@@ -1014,7 +1137,9 @@ internal sealed class SessionView : UserControl
         if (text == _lastNotified && now - _lastNotifiedAt < TimeSpan.FromSeconds(3)) return;
         _lastNotified = text;
         _lastNotifiedAt = now;
-        notifier.Notify(Session.Profile.Name, text, Session.Profile.Name);
+        // A tell can be answered from the notification (on the phone, or on a watch showing it).
+        if (Notifications.TellSender(text) is { } sender) notifier.NotifyTell(Session.Profile.Name, text, Session.Profile.Name, sender);
+        else notifier.Notify(Session.Profile.Name, text, Session.Profile.Name);
     }
 
     /// <summary>A message from the app (not the MUD): shown in the output and the status bar.</summary>
@@ -1704,6 +1829,7 @@ internal sealed class SessionView : UserControl
                 Save();
             }, CloseLevelUp, new Size(560, 720));
             _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _levelUpWindow);
+            LightToolbar();
             return;
         }
         _levelUpView = new LevelUpView(engine, _room, MapPathToStart, Session.Profile, Save, CloseLevelUp);
@@ -1713,14 +1839,14 @@ internal sealed class SessionView : UserControl
     /// <summary>The header's 💪: opens Level Up, or closes it when it is the page on screen.</summary>
     private void ToggleLevelUp()
     {
-        if (_levelUpView is not null && _shell?.IsShowing(_levelUpView) == true) CloseLevelUp();
+        if (_levelUpWindow is not null || _levelUpView is not null && _shell?.IsShowing(_levelUpView) == true) CloseLevelUp();
         else OpenLevelUp();
     }
 
     /// <summary>The header's 🗺️: opens the map, or closes it when it is the page on screen.</summary>
     private void ToggleMap()
     {
-        if (_mapView is not null && _shell?.IsShowing(_mapView) == true) CloseMap();
+        if (_mapWindow is not null || _mapView is not null && _shell?.IsShowing(_mapView) == true) CloseMap();
         else OpenMap();
     }
 
@@ -1733,6 +1859,7 @@ internal sealed class SessionView : UserControl
         }
         else _shell?.Select(PhoneShell.Tab.Output);
         _levelUpView = null;
+        LightToolbar();
     }
 
     // ------------------------------------------------------------------ map
@@ -1745,7 +1872,100 @@ internal sealed class SessionView : UserControl
         {
             _mapRoom = found.RoomId;
             _mapView?.SetCurrentRoom(_mapRoom);
+            _watch?.SetZone(world.ZoneOf(_mapRoom) is { Length: > 0 } zone ? zone : null);
         }
+        // Where you are changes whether you are at an area's start, and the walk there.
+        UpdateWatchAreas();
+    }
+
+    // ------------------------------------------------------------------ Level Up on the watch
+
+    /// <summary>The run, for the watch's Level Up page.</summary>
+    private void UpdateWatchLevelUp()
+    {
+        if (_watch is not { } feed || _levelUp is not { } engine) return;
+        if (engine.State == LevelUp.LevelUpState.Idle || engine.Area is not { } area)
+        {
+            feed.SetLevelUpInfo(null);
+            return;
+        }
+        feed.SetLevelUpInfo(new System.Text.Json.Nodes.JsonObject
+        {
+            ["state"] = engine.State switch
+            {
+                LevelUp.LevelUpState.Running => engine.Fighting ? "Fighting" : "Running",
+                LevelUp.LevelUpState.Resting => "Resting",
+                LevelUp.LevelUpState.Paused => "Paused",
+                LevelUp.LevelUpState.Waiting => "Waiting for the next lap",
+                LevelUp.LevelUpState.Done => "Done",
+                _ => "",
+            },
+            ["area"] = area.Name,
+            ["step"] = engine.Room,
+            ["steps"] = area.Rooms.Count,
+            ["detail"] = engine.Detail,
+            ["lap"] = engine.Lap,
+            ["kills"] = engine.Kills,
+            ["xp"] = engine.Experience,
+            ["startedAt"] = new DateTimeOffset(DateTime.SpecifyKind(engine.StartedAt, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
+            ["paused"] = engine.State == LevelUp.LevelUpState.Paused,
+            ["active"] = engine.IsActive,
+        });
+    }
+
+    /// <summary>
+    /// The areas the watch can start: the chosen one first, then those for the character's level (Level Up's "For my
+    /// level"), each with its start room, whether you are there, and how many steps the map takes to get there.
+    /// </summary>
+    private void UpdateWatchAreas()
+    {
+        if (_watch is not { } feed || _levelUp is null) return;
+        var settings = LevelUp.LevelUpSettings.Load(Session.Profile);
+        var areas = settings.Areas(Session.Profile);
+        var chosen = areas.FirstOrDefault(a => a.Id == settings.AreaId);
+        var level = settings.MyLevel;
+        var list = new List<LevelUp.LevelUpArea>();
+        if (chosen is not null) list.Add(chosen);
+        list.AddRange(areas.Where(a => !ReferenceEquals(a, chosen) && (level <= 0 || a.LevelMax <= 0 || level >= a.LevelMin && level <= a.LevelMax)).Take(chosen is null ? 6 : 5));
+        var json = new System.Text.Json.Nodes.JsonArray();
+        foreach (var (area, index) in list.Select((a, i) => (a, i)))
+        {
+            var here = area.StartRoom.Length > 0 && LevelUp.RoomTracker.Same(_room.Room, area.StartRoom);
+            // The map's walk, for the first few only (each is a search of the whole map).
+            int? walk = !here && index < 3 && MapPathToStart(area) is { } path ? path.Count : null;
+            json.Add((System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+            {
+                ["id"] = area.Id, ["name"] = area.Name, ["levels"] = area.Levels, ["steps"] = area.Rooms.Count,
+                ["start"] = area.StartRoom, ["here"] = here, ["walk"] = walk, ["chosen"] = ReferenceEquals(area, chosen),
+            });
+        }
+        feed.SetLevelUpAreas(json);
+    }
+
+    /// <summary>The watch's Level Up buttons: pause, resume, stop; start an area here, walk to its start first, or only walk there.</summary>
+    private void WatchLevelUpAction(LevelUp.LevelUpEngine engine, string action, string? areaId)
+    {
+        switch (action)
+        {
+            case "pause": engine.Pause(); return;
+            case "resume": engine.Resume(); return;
+            case "stop": engine.Stop("stopped by you."); return;
+        }
+        if (action is not ("start" or "walkstart" or "walk")) return;
+        var settings = LevelUp.LevelUpSettings.Load(Session.Profile);
+        if (settings.Areas(Session.Profile).FirstOrDefault(a => a.Id == areaId) is not { } area) return;
+        settings.AreaId = area.Id;
+        settings.Save(Session.Profile);
+        _saveTimer.Stop();
+        _saveTimer.Start();
+        IReadOnlyList<string>? path = action == "start" ? null
+            : MapPathToStart(area) ?? area.StartPath.Replace("\r", "").Split('\n', ';').Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        if (action == "walk")
+        {
+            if (path is { Count: > 0 }) Walk(path);
+        }
+        else engine.Start(area, settings, path is { Count: > 0 } ? path : null);
+        UpdateWatchAreas();
     }
 
     /// <summary>Level Up: the map's way from here to an area's start room (null when the map can't tell).</summary>
@@ -1776,6 +1996,7 @@ internal sealed class SessionView : UserControl
                 _saveTimer.Start();
             }, CloseMap, new Size(640, 640));
             _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _mapWindow);
+            LightToolbar();
             return;
         }
         _mapView = new MapPageView(() => _mapRoom, Walk, CloseMap);
@@ -1791,6 +2012,7 @@ internal sealed class SessionView : UserControl
         }
         else _shell?.Select(PhoneShell.Tab.Output);
         _mapView = null;
+        LightToolbar();
     }
 
     // ------------------------------------------------------------------ preferences
@@ -1938,6 +2160,8 @@ internal sealed class SessionView : UserControl
             SetStatusWindow(text);
             return;
         }
+        // A tablet shows the game's tick in its own spot, as the desktop does, instead of among the items.
+        if (TickItem(text)) text = "";
         var index = _statusItems.FindIndex(i => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
         if (text.Length == 0)
         {
@@ -2269,6 +2493,36 @@ internal sealed class SessionView : UserControl
     private sealed class ToolButton : Button
     {
         private readonly TextBlock _label;
+        private readonly Control _icon;
+
+        private bool _desktopLook;
+
+        /// <summary>The desktop toolbar's look (a tablet): the icon in grey, a text icon ("abc", "@A") in italics.</summary>
+        public void UseDesktopLook()
+        {
+            _desktopLook = true;
+            if (_icon is TextBlock glyph) glyph.FontStyle = FontStyle.Italic;
+            Lit = false;
+        }
+
+        /// <summary>Lit: the icon and label in the theme's accent (a window open, Level Up running).</summary>
+        public bool Lit
+        {
+            set
+            {
+                // Unlit: the desktop's grey icon, or the theme's text colour.
+                IBrush? icon = value ? AppTheme.AccentText : _desktopLook ? AppTheme.Muted : null;
+                switch (_icon)
+                {
+                    case TemplatedControl c when icon is not null: c.Foreground = icon; break;
+                    case TemplatedControl c: c.ClearValue(TemplatedControl.ForegroundProperty); break;
+                    case TextBlock t when icon is not null: t.Foreground = icon; break;
+                    case TextBlock t: t.ClearValue(TextBlock.ForegroundProperty); break;
+                }
+                if (value) _label.Foreground = AppTheme.AccentText;
+                else _label.ClearValue(TextBlock.ForegroundProperty);
+            }
+        }
 
         /// <summary>A drawn icon (<see cref="Icons"/>).</summary>
         public ToolButton(Geometry icon, string label, Action action) : this(new PathIcon { Data = icon }, label, action)
@@ -2283,6 +2537,7 @@ internal sealed class SessionView : UserControl
         private ToolButton(Control icon, string label, Action action)
         {
             _label = new TextBlock { Text = label, Classes = { "label" } };
+            _icon = icon;
             Content = new StackPanel { Children = { icon, _label } };
             Classes.Add("toolbar");
             Click += (_, _) => action();

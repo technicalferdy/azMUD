@@ -165,45 +165,6 @@ fun LevelUpStartScreen(areaId: String, done: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ Here
-
-/** Where you are (from the map): the room, its area, its exits to go by, a walk to Level Up's area, and Recall. */
-@Composable
-fun HerePage(active: Boolean) {
-    val s = PhoneLink.state
-    val chosen = s.levelUpAreas.firstOrNull { it.chosen }
-    ListPage("📍 Here", active) {
-        item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                T(s.room ?: "Not seen yet", size = 16, bold = true, center = true, lines = 2)
-                s.zone?.let { T(it, size = 11, color = Theme.muted, center = true, lines = 1) }
-            }
-        }
-        if (s.exits.isNotEmpty()) {
-            s.exits.chunked(4).forEach { row ->
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                        row.forEach { exit ->
-                            Box(
-                                Modifier.size(width = 44.dp, height = 38.dp).clip(RoundedCornerShape(19.dp)).background(Theme.key)
-                                    .clickableNoRipple { PhoneLink.command(exit) },
-                                contentAlignment = Alignment.Center,
-                            ) { T(exit, size = 14, bold = true, center = true) }
-                        }
-                    }
-                }
-            }
-        }
-        item { Pill(onClick = { PhoneLink.command("look") }) { T("Look", size = 13, center = true, modifier = Modifier.fillMaxWidth()) } }
-        if (chosen != null && !chosen.here) item {
-            Pill(onClick = { PhoneLink.levelUp("walk", chosen.id) }) {
-                T("Walk to ${chosen.name}", size = 13, center = true, lines = 1, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        item { Pill(onClick = { PhoneLink.command("recall") }) { T("Recall", size = 13, center = true, modifier = Modifier.fillMaxWidth()) } }
-    }
-}
-
 // ------------------------------------------------------------------ Group
 
 /**

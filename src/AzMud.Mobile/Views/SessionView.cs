@@ -322,7 +322,7 @@ internal sealed class SessionView : UserControl
         // On a phone the movement buttons are a pad that pops up over the output from a compass button beside the
         // command line, so every direction is in reach without scrolling and the pad takes no room when closed.
         Control outputArea = _output;
-        if (_phone)
+        // The tablet has the same pad and compass button, beside the command line, in place of a row of buttons.
         {
             _movePad = MovementPad();
             _movePadButton = new Button
@@ -703,6 +703,8 @@ internal sealed class SessionView : UserControl
         // The world map: loaded once a map has been downloaded; each room the game shows places the character on it.
         _ = Maps.WorldMap.LoadAsync();
         _room.Changed += Locate;
+        // The movement pad outlines the room's ways out.
+        _room.Changed += ShowPadExits;
         Maps.WorldMap.Loaded += () => Dispatcher.UIThread.Post(Locate);
 
         // Level Up: the session's levelling areas, run from More › Level Up…
@@ -919,11 +921,11 @@ internal sealed class SessionView : UserControl
             ToggleLog();
             logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
         };
-        var moves = new MenuItem { Header = "Movement Buttons", ToggleType = MenuItemToggleType.CheckBox, IsChecked = true, StaysOpenOnClick = true };
+        var moves = new MenuItem { Header = "Movement Pad", ToggleType = MenuItemToggleType.CheckBox, IsChecked = _movePad?.IsVisible == true, StaysOpenOnClick = true };
         moves.Click += (_, _) =>
         {
             ToggleQuickRow();
-            moves.IsChecked = _quickRow.IsVisible;
+            moves.IsChecked = _movePad?.IsVisible == true;
         };
         var larger = Item("Larger Text", () => ChangeTextSize(+1));
         var smaller = Item("Smaller Text", () => ChangeTextSize(-1));
@@ -964,7 +966,7 @@ internal sealed class SessionView : UserControl
         flyout.Opening += (_, _) =>
         {
             MenuSizing.Fit(this);
-            moves.IsChecked = _quickRow.IsVisible;
+            moves.IsChecked = _movePad?.IsVisible == true;
             logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
             logItem.IsEnabled = Session is MobileClientSession;
         };
@@ -1651,12 +1653,28 @@ internal sealed class SessionView : UserControl
         Canvas.SetTop(view, Math.Clamp(y, 4, Math.Max(4, size.Height - view.Height - 4)));
     }
 
-    private void ToggleQuickRow() => _quickRow.IsVisible = !_quickRow.IsVisible;
+    /// <summary>More › Movement Pad: opens or closes the pad (the compass button does the same).</summary>
+    private void ToggleQuickRow() => SetMovePadOpen(_movePad?.IsVisible != true);
 
     /// <summary>
     /// The phone's movement pad: the eight directions round look, with up, down and scan beside them, floating over the
     /// bottom left of the output until dragged elsewhere by its handle. It stays open while you walk; the compass button closes it.
     /// </summary>
+    private readonly List<(string Command, Button Key)> _padKeys = new();
+
+    /// <summary>The pad's ways out of this room, outlined in the accent (once the game has shown the room's exits).</summary>
+    private void ShowPadExits()
+    {
+        var exits = _room.Exits;
+        foreach (var (command, key) in _padKeys)
+        {
+            var open = exits.Contains(command);
+            key.BorderBrush = open ? AppTheme.Accent : AppTheme.Border;
+            key.BorderThickness = new Thickness(open ? 2 : 1);
+            key.Foreground = open || command == "look" ? AppTheme.AccentText : AppTheme.Text;
+        }
+    }
+
     private Border MovementPad()
     {
         (string Label, string Command, bool Main)[] keys =
@@ -1681,6 +1699,7 @@ internal sealed class SessionView : UserControl
             };
             key.Focusable = false;
             key.Click += (_, _) => Send(command, remember: false);
+            _padKeys.Add((command, key));
             Grid.SetColumn(key, i % 4);
             Grid.SetRow(key, i / 4 + 1);
             grid.Children.Add(key);

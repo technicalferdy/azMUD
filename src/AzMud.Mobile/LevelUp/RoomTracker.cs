@@ -16,6 +16,32 @@ public sealed class RoomTracker
     /// <summary>The room's name, or null until a room has been shown.</summary>
     public string? Room { get; private set; }
 
+    /// <summary>The room's ways out as the commands that take them (n, e, u, enter…); empty until a room is shown.</summary>
+    public IReadOnlyList<string> Exits { get; private set; } = [];
+
+    private static readonly Dictionary<string, string> ShortDirections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["north"] = "n", ["south"] = "s", ["east"] = "e", ["west"] = "w", ["up"] = "u", ["down"] = "d",
+        ["northeast"] = "ne", ["northwest"] = "nw", ["southeast"] = "se", ["southwest"] = "sw",
+    };
+
+    /// <summary>" [Exits: north east (west) up]": the ways out as commands; doors in brackets count.</summary>
+    private static List<string> ParseExits(string line)
+    {
+        var start = line.IndexOf(':');
+        var end = line.LastIndexOf(']');
+        var list = new List<string>();
+        if (start < 0 || end <= start) return list;
+        foreach (var word in line[(start + 1)..end].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var dir = word.Trim('(', ')', '[', ']', '<', '>', '*', '.', ',');
+            if (dir.Length == 0 || dir.Equals("none", StringComparison.OrdinalIgnoreCase)) continue;
+            var command = ShortDirections.GetValueOrDefault(dir, dir.ToLowerInvariant());
+            if (!list.Contains(command)) list.Add(command);
+        }
+        return list;
+    }
+
     public event Action? Changed;
 
     public void OnLine(string text)
@@ -35,9 +61,15 @@ public sealed class RoomTracker
         }
         name ??= _recent.LastOrDefault(l => l.Trim().Length > 0);
         _recent.Clear();
+        var exits = ParseExits(text);
+        var exitsChanged = !exits.SequenceEqual(Exits);
+        if (exitsChanged) Exits = exits;
         name = name?.Trim();
-        if (name is not { Length: > 0 and <= 80 } || name.EndsWith('>') || name.StartsWith('[')) return;
-        if (name == Room) return;
+        if (name is not { Length: > 0 and <= 80 } || name.EndsWith('>') || name.StartsWith('[') || name == Room)
+        {
+            if (exitsChanged) Changed?.Invoke();
+            return;
+        }
         Room = name;
         Changed?.Invoke();
     }

@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -285,24 +286,51 @@ fun AffectsPage(active: Boolean) {
 
 // ------------------------------------------------------------------ Commands
 
-/** The eight directions with look in the middle, then rest and drink. */
+/**
+ * Commands, with where you are: the room and its area, the eight directions with look in the middle (the ways out of
+ * this room outlined), up and down and any other way out, rest and drink, a walk to Level Up's area, and Recall.
+ */
 @Composable
 fun CommandsPage(active: Boolean) {
-    val connected = PhoneLink.state.connected
+    val s = PhoneLink.state
+    val connected = s.connected
+    val onPad = setOf("nw", "n", "ne", "w", "e", "sw", "s", "se", "u", "d")
+    val others = listOf("u", "d") + s.exits.filter { it !in onPad }
+    val chosen = s.levelUpAreas.firstOrNull { it.chosen }
     ListPage("Commands", active) {
-        listOf(listOf("nw", "n", "ne"), listOf("w", "look", "e"), listOf("sw", "s", "se"), listOf("rest", "drink")).forEach { row ->
+        item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                T("📍 ${s.room ?: "Not seen yet: tap look"}", size = 13, bold = true, center = true, lines = 2)
+                s.zone?.let { T(it, size = 10, color = Theme.muted, center = true, lines = 1) }
+            }
+        }
+        (listOf(listOf("nw", "n", "ne"), listOf("w", "look", "e"), listOf("sw", "s", "se")) + others.chunked(3) + listOf(listOf("rest", "drink"))).forEach { row ->
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (row.size == 2) 18.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEach { command ->
+                        // Outlined: a way out of this room (only once the room's exits are known).
+                        val open = command in s.exits
                         Box(
                             Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp)).background(Theme.key)
+                                .let { if (open) it.border(2.dp, Theme.accent, RoundedCornerShape(19.dp)) else it }
                                 .clickableNoRipple { if (connected) PhoneLink.command(command) },
                             contentAlignment = Alignment.Center,
-                        ) { T(command, size = 14, bold = true, color = if (connected) Theme.text else Theme.muted) }
+                        ) {
+                            T(
+                                when (command) { "u" -> "up"; "d" -> "down"; else -> command }, size = 14, bold = true, lines = 1,
+                                color = if (!connected) Theme.muted else if (open) Theme.accent else Theme.text,
+                            )
+                        }
                     }
                 }
             }
         }
+        if (chosen != null && !chosen.here) item {
+            Pill(onClick = { PhoneLink.levelUp("walk", chosen.id) }) {
+                T("Walk to ${chosen.name}", size = 13, center = true, lines = 1, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item { Pill(onClick = { PhoneLink.command("recall") }) { T("Recall", size = 13, center = true, modifier = Modifier.fillMaxWidth()) } }
     }
 }
 

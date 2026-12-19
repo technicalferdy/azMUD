@@ -7,12 +7,11 @@ struct AzmudWatchApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack {
-                // Vitals first; swipe up (or turn the crown) for Chat, Level Up, Here, Affects, then Commands.
+                // Vitals first; swipe up (or turn the crown) for Chat, Level Up, Affects, then Commands (with where you are).
                 TabView {
                     VitalsView()
                     ChannelsView()
                     LevelUpPage()
-                    HereView()
                     AffectsView()
                     CommandsView()
                 }

@@ -29,7 +29,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 
 /**
  * azMUD on a Galaxy Watch (Wear OS): the phone's azMUD holds the MUD connection and sends the state; this shows it.
- * Swipe up for the pages (Vitals, Chat, Level Up, Here, Affects, Commands); swipe right to go back.
+ * Swipe up for the pages (Vitals, Chat, Level Up, Affects, Commands with where you are); swipe right to go back.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,10 +83,10 @@ private fun App() {
     }
 }
 
-/** The six pages, one above the other, with Wear OS's page dots along the right edge. */
+/** The five pages, one above the other, with Wear OS's page dots along the right edge. */
 @Composable
 private fun Pages(openWindow: (String) -> Unit, openGroup: () -> Unit, openUpdate: () -> Unit, openStart: (String) -> Unit) {
-    val pager = rememberPagerState { 6 }
+    val pager = rememberPagerState { 5 }
     Box(Modifier.fillMaxSize().background(Theme.background)) {
         VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val active = pager.currentPage == page
@@ -94,8 +94,7 @@ private fun Pages(openWindow: (String) -> Unit, openGroup: () -> Unit, openUpdat
                 0 -> VitalsPage(active, openGroup, openUpdate)
                 1 -> ChatPage(active, openWindow)
                 2 -> LevelUpPage(active, openStart)
-                3 -> HerePage(active)
-                4 -> AffectsPage(active)
+                3 -> AffectsPage(active)
                 else -> CommandsPage(active)
             }
         }
@@ -103,7 +102,7 @@ private fun Pages(openWindow: (String) -> Unit, openGroup: () -> Unit, openUpdat
             Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            repeat(6) { i ->
+            repeat(5) { i ->
                 Box(
                     Modifier.width(5.dp).height(if (i == pager.currentPage) 12.dp else 5.dp)
                         .clip(RoundedCornerShape(3.dp))

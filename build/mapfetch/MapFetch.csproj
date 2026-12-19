@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Downloads Shattered Archive's world map and writes it as an azMUD map (cMUD .dbm) for the touch app to ship with:
+    src/AzMud.Mobile/Presets/Maps/DSLMud.dbm (kept out of git, like the DSLMUD preset). The app copies it into
+    place on first launch. Run through build/mobile.sh map-fetch (or: dotnet run, project build/mapfetch [output path]).
+    Not part of the solution. The import itself is the app's own code (src/AzMud.Mobile/Maps/ShatteredMaps.cs).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MapFetch</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="ShatteredMaps.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AzMud.Mapper\AzMud.Mapper.csproj" />
+  </ItemGroup>
+
+</Project>

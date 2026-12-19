@@ -94,6 +94,14 @@ public sealed class MapView : Control
     private KeyModifiers _pressModifiers;
     private double _pinchStartScale;
 
+    // Touch: the fingers down now (where each is), and the one a drag (pan) follows. Two fingers pinch: the map zooms
+    // with the distance between them and pans with their midpoint. Followed here from the fingers themselves (the
+    // pinch gesture recogniser does not reach the map on iOS), and a second finger ends any one-finger drag.
+    private readonly Dictionary<int, Point> _touches = new();
+    private IPointer? _dragPointer;
+    private double _pinchDistance, _pinchScale;
+    private Point _pinchMid;
+
     static MapView()
     {
         ClipToBoundsProperty.OverrideDefaultValue<MapView>(true);
@@ -103,9 +111,6 @@ public sealed class MapView : Control
 
     public MapView()
     {
-        GestureRecognizers.Add(new PinchGestureRecognizer());
-        AddHandler(PinchEvent, OnPinch);
-        AddHandler(PinchEndedEvent, (_, _) => _pinchStartScale = 0);
         AddHandler(PointerTouchPadGestureMagnifyEvent, OnMagnify);
     }
 
@@ -181,6 +186,21 @@ public sealed class MapView : Control
         Focus();
         var vm = ViewModel;
         if (vm is null) return;
+        if (e.Pointer.Type == PointerType.Touch)
+        {
+            _touches[e.Pointer.Id] = e.GetPosition(this);
+            if (_touches.Count > 1)
+            {
+                // A pinch: the one-finger drag stops, and both fingers are followed from here.
+                if (_pressAt is not null) ResetDrag();
+                _dragPointer = null;
+                e.Pointer.Capture(this);
+                StartPinch(vm);
+                e.Handled = true;
+                return;
+            }
+        }
+        _dragPointer = e.Pointer;
         var p = e.GetPosition(this);
         var point = e.GetCurrentPoint(this);
         var size = Bounds.Size;
@@ -308,6 +328,17 @@ public sealed class MapView : Control
         var vm = ViewModel;
         if (vm is null) return;
         var p = e.GetPosition(this);
+        if (e.Pointer.Type == PointerType.Touch && _touches.ContainsKey(e.Pointer.Id))
+        {
+            _touches[e.Pointer.Id] = p;
+            if (_touches.Count > 1)
+            {
+                PinchZoom(vm);
+                e.Handled = true;
+                return;
+            }
+        }
+        if (_touches.Count > 1 || _pressAt is not null && !ReferenceEquals(e.Pointer, _dragPointer)) return;
         if (_pressAt is { } start)
         {
             if (!_dragging && Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) > 4) _dragging = true;
@@ -378,6 +409,19 @@ public sealed class MapView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (e.Pointer.Type == PointerType.Touch)
+        {
+            _touches.Remove(e.Pointer.Id);
+            // Two fingers left of three: go on pinching with them.
+            if (_touches.Count > 1 && ViewModel is { } pinching) StartPinch(pinching);
+        }
+        if (!ReferenceEquals(e.Pointer, _dragPointer))
+        {
+            // A finger of a pinch lifting: nothing to click or drop.
+            e.Pointer.Capture(null);
+            return;
+        }
+        _dragPointer = null;
         var vm = ViewModel;
         var p = e.GetPosition(this);
         if (vm is not null && _pressAt is not null)
@@ -472,6 +516,8 @@ public sealed class MapView : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (e.Pointer.Type == PointerType.Touch) _touches.Remove(e.Pointer.Id);
+        if (ReferenceEquals(e.Pointer, _dragPointer)) _dragPointer = null;
         if (_pressAt is not null) ResetDrag();
     }
 
@@ -497,14 +543,54 @@ public sealed class MapView : Control
         e.Handled = true;
     }
 
+    /// <summary>Two fingers down: the distance and midpoint the pinch is measured from.</summary>
+    private void StartPinch(MapViewModel vm)
+    {
+        var (a, b) = TwoFingers();
+        _pinchDistance = Distance(a, b);
+        _pinchScale = vm.Scale;
+        _pinchMid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+    }
+
+    /// <summary>The fingers moved: zoom by how far apart they are now (about their midpoint), and pan with the midpoint.</summary>
+    private void PinchZoom(MapViewModel vm)
+    {
+        if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        var (a, b) = TwoFingers();
+        var mid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+        var distance = Distance(a, b);
+        if (_pinchDistance > 10 && distance > 10)
+        {
+            var target = Math.Clamp(_pinchScale * distance / _pinchDistance, MapViewModel.MinScale, MapViewModel.MaxScale);
+            vm.ZoomAt(target / vm.Scale, mid, Bounds.Size);
+        }
+        vm.PanBy(new Vector(mid.X - _pinchMid.X, mid.Y - _pinchMid.Y));
+        _pinchMid = mid;
+    }
+
+    private (Point A, Point B) TwoFingers()
+    {
+        var fingers = _touches.Values.Take(2).ToArray();
+        return (fingers[0], fingers[1]);
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
     private void OnPinch(object? sender, PinchEventArgs e)
     {
         var vm = ViewModel;
         if (vm is null) return;
+        // A scale of 0 (or not a number) at the start of a pinch would shrink the map to nothing.
+        if (!double.IsFinite(e.Scale) || e.Scale <= 0.01 || Bounds.Width <= 0 || Bounds.Height <= 0) return;
         if (_pinchStartScale <= 0) _pinchStartScale = vm.Scale;
-        var anchor = e.ScaleOrigin;
-        var target = _pinchStartScale * e.Scale;
-        vm.ZoomAt(target / vm.Scale, new Point(anchor.X * Bounds.Width, anchor.Y * Bounds.Height), Bounds.Size);
+        // The origin comes as a fraction of the control (0–1); taken as pixels if it is clearly larger.
+        var origin = e.ScaleOrigin;
+        var anchor = origin.X is >= 0 and <= 1.5 && origin.Y is >= 0 and <= 1.5
+            ? new Point(origin.X * Bounds.Width, origin.Y * Bounds.Height)
+            : origin;
+        anchor = new Point(Math.Clamp(anchor.X, 0, Bounds.Width), Math.Clamp(anchor.Y, 0, Bounds.Height));
+        var target = Math.Clamp(_pinchStartScale * e.Scale, MapViewModel.MinScale, MapViewModel.MaxScale);
+        vm.ZoomAt(target / vm.Scale, anchor, Bounds.Size);
         e.Handled = true;
     }
 

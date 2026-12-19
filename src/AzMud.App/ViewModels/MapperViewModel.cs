@@ -145,6 +145,34 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     public IReadOnlyList<MapZone> Zones => _zones;
 
+    /// <summary>The zone picker's filter: only zones whose name has this text are listed (the zone shown always stays).</summary>
+    [ObservableProperty] public partial string ZoneFilter { get; set; } = "";
+
+    /// <summary>The zones the picker lists: <see cref="Zones"/>, narrowed by <see cref="ZoneFilter"/>.</summary>
+    public IReadOnlyList<MapZone> FilteredZones
+    {
+        get
+        {
+            var text = ZoneFilter.Trim();
+            if (text.Length == 0) return _zones;
+            var shown = View.Zone;
+            return _zones.Where(z => ReferenceEquals(z, shown) || z.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    partial void OnZoneFilterChanged(string value) => OnPropertyChanged(nameof(FilteredZones));
+
+    /// <summary>Enter in the zone filter: shows the first zone that matches it (other than the one shown).</summary>
+    [RelayCommand]
+    private void PickFilteredZone()
+    {
+        var text = ZoneFilter.Trim();
+        if (text.Length == 0) return;
+        var match = _zones.FirstOrDefault(z => z.Name.Equals(text, StringComparison.OrdinalIgnoreCase))
+            ?? _zones.FirstOrDefault(z => z.Id != View.ZoneId && z.Name.Contains(text, StringComparison.OrdinalIgnoreCase));
+        if (match is not null) ShowZone(match.Id);
+    }
+
     public MapZone? SelectedZone
     {
         get => View.Zone;
@@ -242,6 +270,19 @@ public sealed partial class MapperViewModel : ViewModelBase
 
     /// <summary>The one selected room, when it is not the current room (the status bar shows it, as cMUD's does).</summary>
     public MapRoom? SelectedOtherRoom => View.SelectedRoomId is var id and >= 0 && id != View.CurrentRoomId ? _map?.Database.GetRoom(id) : null;
+
+    /// <summary>The status bar's Go button shows: a room other than yours is selected.</summary>
+    public bool CanGoToSelected => SelectedOtherRoom is not null;
+
+    /// <summary>Go's tooltip: where it walks to.</summary>
+    public string GoTip => SelectedOtherRoom is { } room ? $"Walk to {(room.Name.Length > 0 ? room.Name : "the selected room")}" : "";
+
+    /// <summary>The status bar's Go: walks to the selected room (as double-clicking it does), the way the map knows.</summary>
+    [RelayCommand]
+    private void GoToSelected()
+    {
+        if (SelectedOtherRoom is { } room) WalkTo(room.Id);
+    }
 
     public string RoomName => CurrentRoom is { } r ? (r.Name.Length > 0 ? r.Name : "(unnamed room)") : _map is null ? "" : "Location unknown";
 
@@ -603,6 +644,7 @@ public sealed partial class MapperViewModel : ViewModelBase
                 RefreshNearby();
                 break;
             case nameof(MapViewModel.ZoneId) or nameof(MapViewModel.Zone):
+                OnPropertyChanged(nameof(FilteredZones)); // the zone shown always stays in the filtered list
                 OnPropertyChanged(nameof(SelectedZone));
                 OnPropertyChanged(nameof(SelectedZoneItem));
                 OnPropertyChanged(nameof(ZoneDetail));
@@ -647,6 +689,8 @@ public sealed partial class MapperViewModel : ViewModelBase
                 OnPropertyChanged(nameof(HasTargetRoom));
                 OnPropertyChanged(nameof(StatusText));
                 OnPropertyChanged(nameof(StatusLine));
+                OnPropertyChanged(nameof(CanGoToSelected));
+                OnPropertyChanged(nameof(GoTip));
                 break;
         }
     }
@@ -658,6 +702,7 @@ public sealed partial class MapperViewModel : ViewModelBase
         var db = _map?.Database;
         _zoneItems = db is null ? [] : _zones.Select(z => new ZoneListItem(z, db.RoomsInZone(z.Id).Count)).ToList();
         OnPropertyChanged(nameof(Zones));
+        OnPropertyChanged(nameof(FilteredZones));
         OnPropertyChanged(nameof(ZoneItems));
         OnPropertyChanged(nameof(SelectedZone));
         OnPropertyChanged(nameof(SelectedZoneItem));
@@ -676,6 +721,8 @@ public sealed partial class MapperViewModel : ViewModelBase
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(StatusLine));
         OnPropertyChanged(nameof(HasTargetRoom));
+        OnPropertyChanged(nameof(CanGoToSelected));
+        OnPropertyChanged(nameof(GoTip));
     }
 
     // ------------------------------------------------------------------ view state (per profile)

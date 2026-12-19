@@ -1,0 +1,467 @@
+using System.Text.RegularExpressions;
+using Avalonia.Threading;
+
+namespace AzMud.Mobile.LevelUp;
+
+/// <summary>What the engine needs from the session (the session screen supplies it).</summary>
+public interface ILevelUpHost
+{
+    /// <summary>A command as if typed (aliases and variables expand: "asylumbegin", "@scriptact elf").</summary>
+    void Send(string command);
+
+    /// <summary>zScript run quietly (#T+ / #T- of a class).</summary>
+    void Run(string zscript);
+
+    /// <summary>A variable's value, read on the script thread and handed back on the UI thread.</summary>
+    void Read(string variable, Action<string?> value);
+
+    /// <summary>A line in the output from Level Up itself (not sent to the game).</summary>
+    void Note(string text);
+}
+
+public enum LevelUpState { Idle, Running, Resting, Paused, Waiting, Done }
+
+/// <summary>
+/// Level Up: walks an area's route, fights what is in each room, rests when HP or mana run low, recasts buffs as they
+/// drop (GMCP remove_affect), goes round again for as many laps as asked, and stops on a transfer, a flee or a lost
+/// connection. For an area from the scripts, the area's own class does the walking and fighting (its triggers move on
+/// and attack again) and Level Up turns it on and off around that, reads where it is from its step counter, and rests
+/// and recasts in between; for a route made in Level Up, the engine does it all. UI thread.
+/// </summary>
+public sealed class LevelUpEngine
+{
+    private static readonly Regex ExperienceLine = new(@"^You (?:receive (\d+) experience points|gain no experience \(noexp is on\))\.",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex NotHere = new(@"^They aren't here\.", RegexOptions.CultureInvariant);
+    private static readonly Regex Blocked = new(@"^(Kill stealing is not permitted\.|The shopkeeper wouldn't like that\.|There are too many people in the way for you to engage\.)",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex Transferred = new(@"\bhas transferred you\.", RegexOptions.CultureInvariant);
+
+    private readonly ILevelUpHost _host;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private LevelUpSettings _settings = new();
+    private readonly Queue<string> _targets = new();
+    private readonly List<string> _buffsWhileResting = new();
+    private int _attackNumber = 1;
+    /// <summary>A Shattered Archive area: just arrived in a room, reading which of the targets are in it.</summary>
+    private bool _looking;
+    private IReadOnlyList<string>? _walkFirst;
+    private DispatcherTimer? _later;
+    private DateTime _waitUntil;
+
+    public LevelUpEngine(ILevelUpHost host)
+    {
+        _host = host;
+        _timer.Tick += (_, _) => Tick();
+    }
+
+    public LevelUpState State { get; private set; } = LevelUpState.Idle;
+    public LevelUpArea? Area { get; private set; }
+    /// <summary>The room (1-based) of the route.</summary>
+    public int Room { get; private set; }
+    public int Lap { get; private set; }
+    public int Kills { get; private set; }
+    public long Experience { get; private set; }
+    public DateTime StartedAt { get; private set; }
+    /// <summary>What is being fought, or why it stopped.</summary>
+    public string Detail { get; private set; } = "";
+
+    public bool Fighting { get; private set; }
+    private int _hp = 100, _mana = 100;
+
+    /// <summary>Raised whenever what is shown should change.</summary>
+    public event Action? Changed;
+
+    public bool IsActive => State is LevelUpState.Running or LevelUpState.Resting or LevelUpState.Paused or LevelUpState.Waiting;
+
+    /// <summary>"Asylum · room 4/39 · elf", for the status line and the watch.</summary>
+    public string Summary => Area is null || State == LevelUpState.Idle ? "" : State switch
+    {
+        LevelUpState.Done => $"{Area.Name} · done{(Detail.Length > 0 ? " · " + Detail : "")}",
+        LevelUpState.Paused => $"{Area.Name} · paused · room {Room}/{Area.Rooms.Count}",
+        LevelUpState.Resting => $"{Area.Name} · resting · room {Room}/{Area.Rooms.Count}",
+        LevelUpState.Waiting => $"{Area.Name} · lap {Lap} in {Math.Max(0, (int)(_waitUntil - DateTime.UtcNow).TotalSeconds)}s",
+        _ => $"{Area.Name} · room {Room}/{Area.Rooms.Count}{(Detail.Length > 0 ? " · " + Detail : "")}",
+    };
+
+    // ------------------------------------------------------------------ controls
+
+    /// <param name="walkFirst">Commands that walk to the area's start, sent before the first lap (null: start where you are).</param>
+    public void Start(LevelUpArea area, LevelUpSettings settings, IReadOnlyList<string>? walkFirst = null)
+    {
+        if (IsActive) Stop("");
+        _walkFirst = walkFirst;
+        _settings = settings;
+        Area = area;
+        Lap = 1;
+        Kills = 0;
+        Experience = 0;
+        StartedAt = DateTime.UtcNow;
+        Detail = "";
+        _buffsWhileResting.Clear();
+        _host.Note($"Level Up: {area.Name}, {area.Rooms.Count} rooms{(settings.Laps == 1 ? "" : settings.Laps == 0 ? ", until stopped" : $", {settings.Laps} laps")}.");
+        State = LevelUpState.Running;
+        _timer.Start();
+        BeginLap();
+    }
+
+    public void Pause()
+    {
+        if (State is not (LevelUpState.Running or LevelUpState.Resting)) return;
+        Halt();
+        State = LevelUpState.Paused;
+        Raise();
+    }
+
+    public void Resume()
+    {
+        if (State != LevelUpState.Paused) return;
+        State = LevelUpState.Running;
+        Continue();
+        Raise();
+    }
+
+    public void Stop(string why)
+    {
+        if (!IsActive && State != LevelUpState.Done) return;
+        Halt();
+        _timer.Stop();
+        if (why.Length > 0) _host.Note("Level Up stopped: " + why);
+        State = LevelUpState.Idle;
+        Area = null;
+        Detail = "";
+        Raise();
+    }
+
+    // ------------------------------------------------------------------ what the game says
+
+    /// <summary>A line from the game.</summary>
+    public void OnLine(string text)
+    {
+        if (!IsActive || Area is null) return;
+        text = text.Trim();
+        if (_looking && Area.Kind == LevelUpKind.Catalog)
+        {
+            // Each target seen in the room is fought (twice if there are two).
+            foreach (var target in Area.Targets)
+                if (!Area.TargetsOff.Contains(target.Look) && text.Contains(target.Look.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase))
+                {
+                    _targets.Enqueue(target.Engage);
+                    break;
+                }
+            return;
+        }
+        if (Transferred.IsMatch(text))
+        {
+            Stop("you were transferred.");
+            return;
+        }
+        if (ExperienceLine.Match(text) is { Success: true } xp)
+        {
+            Kills++;
+            if (xp.Groups[1].Success && long.TryParse(xp.Groups[1].Value, out var points)) Experience += points;
+            Raise();
+            // A route of our own: the next of the same, after a moment (the scripts' areas do this in their triggers).
+            if (State == LevelUpState.Running && Area.Kind != LevelUpKind.Scripts)
+            {
+                _attackNumber = 1;
+                After(TimeSpan.FromSeconds(1.5), AttackNext);
+            }
+            return;
+        }
+        if (State != LevelUpState.Running || Area.Kind == LevelUpKind.Scripts) return;
+        if (NotHere.IsMatch(text))
+        {
+            if (_targets.Count > 0) _targets.Dequeue();
+            _attackNumber = 1;
+            AttackNext();
+        }
+        else if (Blocked.IsMatch(text) && _targets.Count > 0)
+        {
+            // Someone else's fight: the next one of the same name.
+            _attackNumber++;
+            if (_attackNumber > 4)
+            {
+                _targets.Dequeue();
+                _attackNumber = 1;
+                AttackNext();
+            }
+            else Attack(_targets.Peek());
+        }
+    }
+
+    /// <summary>The character's vitals (GMCP char_data), as percentages, and whether it is fighting.</summary>
+    public void OnVitals(int hpPercent, int manaPercent, bool fighting)
+    {
+        _hp = hpPercent;
+        _mana = manaPercent;
+        var wasFighting = Fighting;
+        Fighting = fighting;
+        if (!IsActive) return;
+        if (fighting && _settings.FleeBelowHp > 0 && hpPercent < _settings.FleeBelowHp && State == LevelUpState.Running)
+        {
+            _host.Send(_settings.FleeCommand);
+            Stop($"HP fell to {hpPercent}%: fled.");
+            return;
+        }
+        if (State == LevelUpState.Resting && fighting)
+        {
+            // Attacked while resting: fight it out (the game wakes the character).
+            State = LevelUpState.Running;
+            Continue();
+        }
+        else if (State == LevelUpState.Running && !fighting && NeedsRest()) Rest();
+        else if (State == LevelUpState.Resting && Rested()) Wake();
+        if (wasFighting != fighting) Raise();
+    }
+
+    /// <summary>A spell wore off (GMCP remove_affect): cast it again if it is one of the buffs.</summary>
+    public void OnSpellDropped(string spell)
+    {
+        if (!IsActive) return;
+        var buff = _settings.Buffs.FirstOrDefault(b => spell.Contains(b.Spell, StringComparison.OrdinalIgnoreCase)
+                                                       || b.Spell.Contains(spell, StringComparison.OrdinalIgnoreCase));
+        if (buff is null) return;
+        // Asleep, a spell can't be cast: after waking.
+        if (State == LevelUpState.Resting) _buffsWhileResting.Add(buff.Command);
+        else _host.Send(buff.Command);
+    }
+
+    public void OnDisconnected()
+    {
+        if (IsActive) Stop("the connection closed.");
+    }
+
+    // ------------------------------------------------------------------ the route
+
+    private void BeginLap()
+    {
+        var area = Area!;
+        Room = 1;
+        if (Lap == 1 && _walkFirst is { Count: > 0 } walk)
+            foreach (var command in walk) _host.Send(command);
+        if (area.Kind == LevelUpKind.Scripts)
+        {
+            _host.Run($"#T+ {{{area.ClassPath}}}");
+            _host.Send(area.BeginAlias);
+            _host.Send(area.StartAlias);
+            Detail = TargetOf(area.Rooms[0]);
+        }
+        else
+        {
+            foreach (var command in Commands(area.Setup)) _host.Send(command);
+            Arrive();
+        }
+        Raise();
+    }
+
+    /// <summary>A route of our own: walk to the room, then fight what is in it.</summary>
+    private void Arrive()
+    {
+        var area = Area!;
+        if (Room > area.Rooms.Count)
+        {
+            LapDone();
+            return;
+        }
+        var room = area.Rooms[Room - 1];
+        foreach (var move in room.Moves) _host.Send(move);
+        _targets.Clear();
+        _attackNumber = 1;
+        if (area.Kind == LevelUpKind.Catalog)
+        {
+            // Read the room as it comes, then fight what was seen (or walk on).
+            Detail = "looking";
+            _looking = true;
+            Raise();
+            After(TimeSpan.FromSeconds(1.5), () =>
+            {
+                _looking = false;
+                AttackNext();
+            });
+            return;
+        }
+        foreach (var target in room.Attacks) _targets.Enqueue(target);
+        AttackNext();
+    }
+
+    private void AttackNext()
+    {
+        if (State != LevelUpState.Running || Area is null) return;
+        if (_targets.Count == 0)
+        {
+            Room++;
+            Raise();
+            Arrive();
+            return;
+        }
+        Attack(_targets.Peek());
+    }
+
+    private void Attack(string target)
+    {
+        Detail = target;
+        var name = _attackNumber > 1 ? $"{_attackNumber}.{target}" : target;
+        _host.Send(Area!.Attack.Replace("{target}", name, StringComparison.OrdinalIgnoreCase));
+        Raise();
+    }
+
+    private void LapDone()
+    {
+        var area = Area!;
+        if (area.Kind == LevelUpKind.Scripts) _host.Run($"#T- {{{area.ClassPath}}}");
+        if (_settings.Laps != 0 && Lap >= _settings.Laps)
+        {
+            _timer.Stop();
+            State = LevelUpState.Done;
+            Detail = $"{Kills} kills, {Experience:N0} xp";
+            _host.Note($"Level Up: {area.Name} done: {Detail}.");
+            Raise();
+            return;
+        }
+        foreach (var command in Commands(_settings.BetweenLaps)) _host.Send(command);
+        Lap++;
+        if (_settings.LapWait > 0)
+        {
+            State = LevelUpState.Waiting;
+            _waitUntil = DateTime.UtcNow.AddSeconds(_settings.LapWait);
+            Raise();
+            return;
+        }
+        BeginLap();
+    }
+
+    /// <summary>Every second: where a scripts' area has got to, and the wait between laps.</summary>
+    private void Tick()
+    {
+        if (State == LevelUpState.Waiting)
+        {
+            if (DateTime.UtcNow < _waitUntil)
+            {
+                Raise();
+                return;
+            }
+            State = LevelUpState.Running;
+            BeginLap();
+            return;
+        }
+        if (State != LevelUpState.Running || Area is not { Kind: LevelUpKind.Scripts } area) return;
+        _host.Read(area.StepVariable, value =>
+        {
+            if (State != LevelUpState.Running || !ReferenceEquals(Area, area) || !int.TryParse(value?.Trim(), out var step)) return;
+            if (step > area.Rooms.Count)
+            {
+                LapDone();
+                return;
+            }
+            if (step != Room && step >= 1)
+            {
+                Room = step;
+                Detail = TargetOf(area.Rooms[step - 1]);
+                Raise();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ resting
+
+    private bool NeedsRest() =>
+        _settings.RestBelowHp > 0 && _hp < _settings.RestBelowHp || _settings.RestBelowMana > 0 && _mana < _settings.RestBelowMana;
+
+    private bool Rested() =>
+        (_settings.RestBelowHp <= 0 || _hp >= _settings.RestUntil) && (_settings.RestBelowMana <= 0 || _mana >= _settings.RestUntil);
+
+    private void Rest()
+    {
+        Halt();
+        _host.Send(_settings.RestCommand);
+        State = LevelUpState.Resting;
+        Raise();
+    }
+
+    private void Wake()
+    {
+        _host.Send(_settings.WakeCommand);
+        foreach (var command in _buffsWhileResting) _host.Send(command);
+        _buffsWhileResting.Clear();
+        State = LevelUpState.Running;
+        Continue();
+        Raise();
+    }
+
+    /// <summary>Stops the area's own triggers (a scripts' area) and anything waiting to be sent.</summary>
+    private void Halt()
+    {
+        _later?.Stop();
+        _later = null;
+        _looking = false;
+        if (Area is { Kind: LevelUpKind.Scripts } area) _host.Run($"#T- {{{area.ClassPath}}}");
+    }
+
+    /// <summary>After a pause or a rest: fight on in the same room (without walking there again).</summary>
+    private void Continue()
+    {
+        if (Area is not { } area) return;
+        if (area.Kind == LevelUpKind.Scripts)
+        {
+            _host.Run($"#T+ {{{area.ClassPath}}}");
+            if (Room >= 1 && Room <= area.Rooms.Count)
+                foreach (var attack in area.Rooms[Room - 1].Attacks) _host.Send(attack);
+        }
+        else if (area.Kind == LevelUpKind.Catalog)
+        {
+            // Look again: what is in the room may have changed.
+            _targets.Clear();
+            _attackNumber = 1;
+            _looking = true;
+            _host.Send("look");
+            After(TimeSpan.FromSeconds(1.5), () =>
+            {
+                _looking = false;
+                AttackNext();
+            });
+        }
+        else
+        {
+            _attackNumber = 1;
+            AttackNext();
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void After(TimeSpan delay, Action act)
+    {
+        _later?.Stop();
+        var timer = _later = new DispatcherTimer { Interval = delay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (ReferenceEquals(_later, timer)) _later = null;
+            act();
+        };
+        timer.Start();
+    }
+
+    private static IEnumerable<string> Commands(string text) =>
+        text.Replace("\r", "").Split('\n', ';').Select(c => c.Trim()).Where(c => c.Length > 0);
+
+    /// <summary>What a room's attack is aimed at, for showing: "@scriptact elf" → "elf", "k y" → "y".</summary>
+    private static string TargetOf(LevelUpRoom room)
+    {
+        var attack = room.Attacks.LastOrDefault() ?? "";
+        var parts = attack.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2 ? parts[1] : attack;
+    }
+
+    private void Raise() => Changed?.Invoke();
+}
+
+/// <summary>An <see cref="ILevelUpHost"/> from the session screen's own ways of sending, running and reading.</summary>
+public sealed class LevelUpHost(Action<string> send, Action<string> run, Action<string, Action<string?>> read, Action<string> note) : ILevelUpHost
+{
+    public void Send(string command) => send(command);
+    public void Run(string zscript) => run(zscript);
+    public void Read(string variable, Action<string?> value) => read(variable, value);
+    public void Note(string text) => note(text);
+}

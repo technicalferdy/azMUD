@@ -32,6 +32,9 @@ internal sealed class ChatComposer : Border
         ["telepathy"] = "telepath", ["telepath"] = "telepath",
     };
 
+    /// <summary>DSL's channel command for a window's usual name ("Tells" → tell), or null.</summary>
+    internal static string? KnownCommand(string window) => Known.GetValueOrDefault(window);
+
     /// <summary>A command the destination chip switches with, on a tap (Kingdom: king ⇄ oking; Gossip: gossip ⇄ cgossip; Ask/Answer: ask ⇄ answer).</summary>
     private static readonly Dictionary<string, string> Alternates = new(StringComparer.OrdinalIgnoreCase)
     {

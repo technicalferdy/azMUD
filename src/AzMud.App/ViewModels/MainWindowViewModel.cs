@@ -277,6 +277,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
         nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
         nameof(IsMapperVisible), nameof(ShowTimestamps), nameof(IsReconnectPending), nameof(IsParsing), nameof(IsVerbatim),
+        nameof(IsLevelUpLit),
     ];
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -360,6 +361,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// Tools › AutoMapper (⇧⌘M, the title bar's Map): the active tab's map panel is open. The last choice is also what a
     /// session without a saved layout starts with (<see cref="AppPreferences.MapperDocked"/>).
     /// </summary>
+    /// <summary>The toolbar's Level Up button is lit (the active session's Level Up window is open, or a run is going).</summary>
+    public bool IsLevelUpLit => _active.IsLevelUpLit;
+
     public bool IsMapperVisible
     {
         get => _active.IsMapperVisible;

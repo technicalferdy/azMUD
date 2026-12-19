@@ -184,7 +184,7 @@ internal sealed class PhoneShell : UserControl
         Avalonia.Automation.AutomationProperties.SetName(_affectsButton, "Show or hide affects");
         ToolTip.SetTip(_affectsButton, "Affects");
         _affectsButton.Click += (_, _) => ToggleAffects();
-        var top = new DockPanel { Background = BarBrush };
+        var top = _top = new DockPanel { Background = BarBrush };
         DockPanel.SetDock(_affectsButton, Avalonia.Controls.Dock.Right);
         top.Children.Add(_affectsButton);
         top.Children.Add(header);
@@ -216,6 +216,31 @@ internal sealed class PhoneShell : UserControl
     public void SetKeyboardInset(double covered) =>
         _pages.Margin = new Thickness(0, 0, 0, Math.Max(0, covered - _tabBar.Bounds.Height));
 
+    private readonly DockPanel _top;
+
+    /// <summary>A round button in the header, to the left of the shield (Level Up's 💪).</summary>
+    public Button AddHeaderButton(string emoji, string name, Action act)
+    {
+        var button = new Button
+        {
+            Content = new TextBlock { Text = emoji, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            Width = 44, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(22),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 2, 0),
+            Background = Brushes.Transparent,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name);
+        button.Click += (_, _) => act();
+        DockPanel.SetDock(button, Avalonia.Controls.Dock.Right);
+        // Docked right, just before the header (the last child): each new one sits left of the ones before it.
+        _top.Children.Insert(_top.Children.Count - 1, button);
+        return button;
+    }
+
+    /// <summary>A header button lit (the accent behind it) or not: Level Up running.</summary>
+    public static void LightHeaderButton(Button button, bool on) => button.Background = on ? ChipOn : Brushes.Transparent;
+
     /// <summary>The header's shield button: opens or closes the affects above the output (and goes to the output).</summary>
     public void ToggleAffects()
     {
@@ -242,6 +267,10 @@ internal sealed class PhoneShell : UserControl
     public void SetScripts(Control view) => SetSlot(_scriptsSlot, view);
 
     /// <summary>A page without a tab of its own (Preferences): shown until a tab is tapped.</summary>
+    /// <summary>Whether a page shown with <see cref="ShowExtra"/> is the one on screen now.</summary>
+    public bool IsShowing(Control view) =>
+        _extraPage.IsVisible && _hosts.TryGetValue(view, out var host) && ReferenceEquals(_extraSlot.Child, host);
+
     public void ShowExtra(Control view)
     {
         SetSlot(_extraSlot, view);
@@ -395,6 +424,14 @@ internal sealed class PhoneShell : UserControl
         }
         return panes.Select((p, i) => (p, i)).OrderBy(x => Place(x.p)).ThenBy(x => x.i).Select(x => x.p).ToList();
     }
+
+    /// <summary>Whether Chat lists a window: not pinned above the output (the Vitals) and not hidden from Chat.</summary>
+    public bool ShowsInChat(string windowName) =>
+        !_hidden.Contains(windowName) &&
+        !_everPinned.OfType<WindowPane>().Any(p => string.Equals(p.WindowName, windowName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The windows Chat lists now, in its order (those with nothing captured yet too).</summary>
+    public IReadOnlyList<string> ChatWindowNames() => Channels().Select(p => p.WindowName).ToList();
 
     private List<string> _chatOrder = [];
     private Action<IReadOnlyList<string>>? _rememberChatOrder;

@@ -223,6 +223,14 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task SyncTimer() => _active.SyncTickTimer();
 
+    /// <summary>Actions › Level Up…: the active session's Level Up window (opens it, or closes it when open).</summary>
+    [RelayCommand]
+    private void ToggleLevelUp() => _active.ToggleLevelUpCommand.Execute(null);
+
+    /// <summary>Tools › Map › Update Mapped Areas: downloads DSL's world map again.</summary>
+    [RelayCommand]
+    private Task UpdateMappedAreas() => _active.UpdateMappedAreasCommand.ExecuteAsync(null);
+
     [RelayCommand]
     private Task SendFileToServer() => _active.SendFileToServer();
 

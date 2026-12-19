@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" Version="12.1.3" />
+    <!-- The Galaxy Watch (Wear OS) app's link: Google's Wearable Data Layer (WearLink.cs). -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" Version="120.0.1.3" />
   </ItemGroup>
 
   <ItemGroup>

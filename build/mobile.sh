@@ -8,11 +8,19 @@
 #   build/mobile.sh ios-publish      an .ipa (signed as for ios-run unless CODESIGN_KEY / CODESIGN_PROVISION are set)
 #                                    For TestFlight: CODESIGN_KEY="Apple Distribution: …" CODESIGN_PROVISION="<profile name>"
 #                                    IOS_VERSION=0.1.0 IOS_BUILD=<one more than the last upload>
+#                                    With CODESIGN_KEY set, the Apple Watch app (watch/) is built and put inside the .ipa,
+#                                    signed with the profile WATCH_PROVISION (default AzmudWatch); IOS_WATCH=0 leaves it out
 #   build/mobile.sh android-build    build the Android app (Release)
 #   build/mobile.sh android-run      install and start on a connected Android device or a running emulator
 #                                    (ANDROID_DEVICE=<serial from adb devices> to pick one)
 #   build/mobile.sh android-publish  an .apk (debug-signed unless ANDROID_KEYSTORE is set, see below)
 #                                    ANDROID_VERSION=0.1.1 ANDROID_BUILD=<one more than the last APK> for an update
+#   build/mobile.sh wear-publish     the Galaxy Watch (Wear OS) app: artifacts/azMUD-wear-<version>.apk, signed with the
+#                                    Android app's key (ANDROID_KEYSTORE as below, else .NET's debug key, as the APKs are)
+#                                    ANDROID_VERSION=0.3.1 ANDROID_BUILD=<one more than the last> as for android-publish
+#   build/mobile.sh wear-run         build and install it on a watch or watch emulator (WEAR_DEVICE=<serial from adb devices>)
+#   build/mobile.sh map-fetch        download Shattered Archive's world map into src/AzMud.Mobile/Presets/Maps (not in git),
+#                                    so the next iOS and Android builds ship with it
 #   build/mobile.sh mac-phone        the phone layout in a window on the Mac
 #   build/mobile.sh mac-tablet       the tablet layout in a window on the Mac
 #
@@ -62,6 +70,35 @@ android_env() {
     fi
 }
 
+# The Apple Watch app (watch/AzmudWatch, Swift) inside an .ipa: built with the iPhone app's version and build number,
+# signed with its own profile (its own app ID, com.azmud.ios.watchkitapp), put in the app's Watch folder, and the iPhone
+# app signed again over it (its signature covers what is inside).
+embed_watch() {
+    local ipa key work app version build
+    ipa="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+    key="$CODESIGN_KEY"
+    work="$root/artifacts/watch-embed"
+    rm -rf "$work" "$root/artifacts/watch-build"
+    mkdir -p "$work"
+    unzip -q "$ipa" -d "$work" || exit 1
+    app="$(ls -d "$work"/Payload/*.app | head -n 1)"
+    version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")"
+    build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")"
+    log="artifacts/ios-watch.log"
+    run xcodebuild -project watch/AzmudWatch.xcodeproj -target AzmudWatch -configuration Release -sdk watchos \
+        "SYMROOT=$root/artifacts/watch-build" "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
+        CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$key" "PROVISIONING_PROFILE_SPECIFIER=${WATCH_PROVISION:-AzmudWatch}" build
+    mkdir -p "$app/Watch"
+    cp -R "$root/artifacts/watch-build/Release-watchos/AzmudWatch.app" "$app/Watch/" || exit 1
+    codesign -d --entitlements - --xml "$app" > "$work/entitlements.plist" 2>/dev/null || exit 1
+    codesign -f -s "$key" --entitlements "$work/entitlements.plist" "$app" || exit 1
+    codesign --verify --deep --strict "$app" || exit 1
+    rm -f "$work/entitlements.plist" "$ipa.new"
+    (cd "$work" && zip -qry "$ipa.new" .) || exit 1
+    mv "$ipa.new" "$ipa"
+    echo "Apple Watch app $version ($build) added to $(basename "$ipa")"
+}
+
 # Runs a command, keeping its output in the log, and ends with its errors or "succeeded".
 run() {
     echo "> $*" | tee "$log"
@@ -98,7 +135,13 @@ case "$command" in
         [[ -n "${IOS_VERSION:-}" ]] && signing+=("-p:ApplicationDisplayVersion=$IOS_VERSION")
         [[ -n "${IOS_BUILD:-}" ]] && signing+=("-p:ApplicationVersion=$IOS_BUILD")
         run dotnet publish src/AzMud.iOS -c Release -r ios-arm64 -p:ArchiveOnBuild=true ${signing[@]+"${signing[@]}"}
-        find src/AzMud.iOS/bin/Release -name "*.ipa" -mmin -10 2>/dev/null | head -3
+        ipa="$(find src/AzMud.iOS/bin/Release -name "*.ipa" -mmin -10 2>/dev/null | head -n 1)"
+        if [[ -n "${CODESIGN_KEY:-}" && "${IOS_WATCH:-1}" != 0 && -n "$ipa" ]]; then
+            embed_watch "$ipa"
+        elif [[ -z "${CODESIGN_KEY:-}" ]]; then
+            echo "(No Apple Watch app: it is added only with CODESIGN_KEY, signed for TestFlight.)"
+        fi
+        echo "$ipa"
         ;;
     android-build)
         android_env
@@ -128,6 +171,30 @@ case "$command" in
         run dotnet publish src/AzMud.Android -c Release -f net10.0-android ${signing[@]+"${signing[@]}"}
         ls -1 src/AzMud.Android/bin/Release/net10.0-android/publish/*.apk 2>/dev/null
         ;;
+    wear-publish|wear-run)
+        android_env
+        wear_args=()
+        [[ -n "${ANDROID_VERSION:-}" ]] && wear_args+=("-PwearVersion=$ANDROID_VERSION")
+        [[ -n "${ANDROID_BUILD:-}" ]] && wear_args+=("-PwearBuild=$ANDROID_BUILD")
+        cd wear || exit 1
+        log="$root/$log"
+        run ./gradlew --console=plain assembleRelease ${wear_args[@]+"${wear_args[@]}"}
+        cd "$root" || exit 1
+        version="$(grep -o 'wearVersion") as String?) ?: "[^"]*' wear/app/build.gradle.kts | sed 's/.*"//')"
+        version="${ANDROID_VERSION:-$version}"
+        apk="artifacts/azMUD-wear-$version.apk"
+        cp wear/app/build/outputs/apk/release/app-release.apk "$apk" || exit 1
+        echo "$apk"
+        if [[ "$command" == wear-run ]]; then
+            target=()
+            [[ -n "${WEAR_DEVICE:-}" ]] && target=(-s "$WEAR_DEVICE")
+            "$ANDROID_HOME/platform-tools/adb" ${target[@]+"${target[@]}"} install -r "$apk" || exit 1
+            "$ANDROID_HOME/platform-tools/adb" ${target[@]+"${target[@]}"} shell am start -n com.azmud.android/com.azmud.wear.MainActivity
+        fi
+        ;;
+    map-fetch)
+        run dotnet run --project build/mapfetch -- "$root/src/AzMud.Mobile/Presets/Maps/DSLMud.dbm"
+        ;;
     mac-phone)
         export AZMUD_PHONE=1
         run dotnet run --project src/AzMud.Mobile.Desktop
@@ -137,7 +204,7 @@ case "$command" in
         run dotnet run --project src/AzMud.Mobile.Desktop
         ;;
     *)
-        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
         if [[ -n "$command" ]]; then exit 1; fi
         ;;
 esac

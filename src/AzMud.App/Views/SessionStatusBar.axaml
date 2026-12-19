@@ -24,8 +24,11 @@
                  IsVisible="{Binding Input.IsPasswordMode}" />
       <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="12">
         <!-- cMUD's status bar timers: "Show tick timer" and "Show connection timer" (ConnTimer). -->
-        <TextBlock x:Name="TickTimer" Text="{Binding TickTimerText}" IsVisible="{Binding HasTickTimer}"
-                   ToolTip.Tip="Seconds to the next tick (#TSET, Preferences › Scripting › Tick timer)" />
+        <!-- The tick's own place: the game's "Tick: 23" status item, or azMUD's tick timer (#TSET) when it is shown. -->
+        <Border x:Name="TickTimer" Classes="tickSpot" Classes.soon="{Binding TickSoon}" IsVisible="{Binding HasTickTimer}"
+                ToolTip.Tip="Seconds to the next tick">
+          <TextBlock Text="{Binding TickTimerText, StringFormat='⏱ {0}'}" />
+        </Border>
         <TextBlock x:Name="ConnectionTimer" Text="{Binding ConnectionTimerText}" IsVisible="{Binding HasConnectionTimer}"
                    ToolTip.Tip="Time connected (Preferences › Network › Connection)" />
         <TextBlock Text="{Binding TerminalSizeText}" ToolTip.Tip="Window size reported to the MUD (NAWS)" />

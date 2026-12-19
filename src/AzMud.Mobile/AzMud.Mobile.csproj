@@ -58,6 +58,10 @@
   <ItemGroup Label="Preset session">
     <EmbeddedResource Include="Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="Presets\DSLMUD\layout.json" LogicalName="preset/layout.json" Condition="Exists('Presets\DSLMUD\layout.json')" />
+    <!-- Shattered Archive's world map (build/mobile.sh map-fetch): copied into place on first launch (Maps/WorldMap.cs). -->
+    <EmbeddedResource Include="Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('Presets\Maps\DSLMud.dbm')" />
+    <!-- Level Up's mapped areas (the same map-fetch): used until the player updates them (LevelUp/LevelUpCatalog.cs). -->
+    <EmbeddedResource Include="Presets\Maps\levelup-areas.json" LogicalName="preset/levelup-areas.json" Condition="Exists('Presets\Maps\levelup-areas.json')" />
   </ItemGroup>
 
   <ItemGroup>
@@ -66,6 +70,7 @@
     <ProjectReference Include="..\AzMud.ZScript\AzMud.ZScript.csproj" />
     <ProjectReference Include="..\AzMud.Lua\AzMud.Lua.csproj" />
     <ProjectReference Include="..\AzMud.Mapper\AzMud.Mapper.csproj" />
+    <ProjectReference Include="..\AzMud.Mapper.UI\AzMud.Mapper.UI.csproj" />
     <ProjectReference Include="..\AzMud.Import\AzMud.Import.csproj" />
   </ItemGroup>
 </Project>

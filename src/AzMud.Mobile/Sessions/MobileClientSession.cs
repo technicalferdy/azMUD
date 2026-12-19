@@ -102,6 +102,24 @@ internal sealed class MobileClientSession : IMudSession
     public void RunScript(string code, ScriptLanguage language) =>
         _session.Post(() => _session.RunScript(code, language, new ScriptContext()));
 
+    /// <summary>
+    /// A zScript expression's value ("@asylum"), worked out on the script thread and handed back on the UI thread (null
+    /// when it can't be: no zScript engine, or an error).
+    /// </summary>
+    public void Evaluate(string expression, Action<string?> result) => _session.Post(() =>
+    {
+        string? value;
+        try
+        {
+            value = _session.GetEngine(ScriptLanguage.ZScript)?.Evaluate(expression, new ScriptContext());
+        }
+        catch (Exception)
+        {
+            value = null;
+        }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => result(value));
+    });
+
     public void SetWindowSize(int columns, int rows) => _session.Post(() => _session.SetWindowSize(columns, rows));
 
     public void NotifySettingsChanged(SettingItem? item = null) => _session.Post(() => _session.NotifySettingsChanged(item));

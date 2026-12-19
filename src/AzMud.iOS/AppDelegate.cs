@@ -17,6 +17,8 @@ public partial class AppDelegate : AvaloniaAppDelegate<MobileApp>
         MobileScripting.LuaAvailable = Runtime.Arch != Arch.SIMULATOR;
         KeepAlive.Platform = new SilentAudioKeepAlive();
         Notifications.Platform = new LocalNotifier();
+        // The Apple Watch app (none on an iPad).
+        if (WatchLink.Start() is { } watch) WatchFeed.Start(watch);
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }
 }

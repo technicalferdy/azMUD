@@ -21,7 +21,42 @@ internal sealed class UpdatePrompt
     private bool _checkedOnStart;
 
     /// <param name="layer">The panel over the whole app the card is shown in.</param>
-    public UpdatePrompt(Panel layer) => _layer = layer;
+    public UpdatePrompt(Panel layer)
+    {
+        _layer = layer;
+        // A Galaxy Watch saying its version (once it connects): offer its update if there is one.
+        WatchFeed.WearVersionKnown += _ => CheckWatch(asked: false);
+    }
+
+    /// <summary>
+    /// Looks for a newer Galaxy Watch app (when a watch has said its version) and offers it: Update tells the watch to
+    /// download and install it, which asks there before installing.
+    /// </summary>
+    private async void CheckWatch(bool asked)
+    {
+        if (AppUpdates.Platform is null || WatchFeed.WearVersion is not { } watch) return;
+        AppUpdate? update;
+        try
+        {
+            update = await AppUpdates.CheckWatchAsync(watch);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or IOException)
+        {
+            return;
+        }
+        if (update is null)
+        {
+            if (asked) Show(Card("azMUD is up to date", $"Version {AppUpdates.Platform.InstalledVersion} is the newest, and the watch has {watch}.", [("OK", true, Close)]));
+            return;
+        }
+        var notes = update.Notes.Length > 0 ? update.Notes : "No notes for this release.";
+        Show(Card($"Galaxy Watch app {update.Version} is available", $"The watch has {watch}. Update sends it to the watch, which asks before installing.",
+            [("Later", false, Close), ("Update Watch", true, () =>
+            {
+                WatchFeed.OfferWearUpdate(update.Version.ToString(), update.ApkUrl);
+                Show(Card("Sent to the watch", "Look at the watch: it downloads the update and asks to install it.", [("OK", true, Close)]));
+            })], notes: notes));
+    }
 
     /// <summary>Looks for a newer release: quietly at start (once), or saying what it found when asked.</summary>
     public async void Check(bool asked)
@@ -45,6 +80,12 @@ internal sealed class UpdatePrompt
         }
         if (update is null)
         {
+            // The phone is up to date: the Galaxy Watch app may not be.
+            if (WatchFeed.WearVersion is not null)
+            {
+                CheckWatch(asked);
+                return;
+            }
             if (asked) Show(Card("azMUD is up to date", $"Version {AppUpdates.Platform.InstalledVersion} is the newest.", [("OK", true, Close)]));
             return;
         }

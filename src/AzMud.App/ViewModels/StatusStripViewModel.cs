@@ -84,6 +84,14 @@ public sealed class StatusStripViewModel : ViewModelBase
         item.SetText(text, AllowMxp);
     }
 
+    /// <summary>
+    /// A status item that is only the game's tick ("Tick: 23", DSLPNP's TickBar) gives the seconds to the next tick; the
+    /// status bar shows it in its own place, and the item is kept off the strip.
+    /// </summary>
+    public event Action<int>? TickSeen;
+
+    internal void OnTick(int seconds) => TickSeen?.Invoke(seconds);
+
     /// <summary>The status item id the engine uses for the status window's joined text (<c>#STWIN</c>).</summary>
     public const string StatusWindowId = "stwin";
 
@@ -363,6 +371,17 @@ public sealed partial class StatusItemViewModel(string id, StatusStripViewModel?
     /// <summary>The styled text shown.</summary>
     [ObservableProperty] public partial StyledLine Line { get; set; } = new();
 
+    /// <summary>The item is only the tick ("Tick: 23"): the status bar shows it in its own place instead.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsShown))]
+    public partial bool IsTick { get; set; }
+
+    /// <summary>Shown on the strip (everything but the tick).</summary>
+    public bool IsShown => !IsTick;
+
+    private static readonly System.Text.RegularExpressions.Regex TickOnly =
+        new(@"^\W*tick\s*:?\s*(\d+)\W*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     /// <summary>Runs a clicked link of the item.</summary>
     public System.Windows.Input.ICommand? LinkCommand => owner?.LinkCommand;
 
@@ -371,6 +390,9 @@ public sealed partial class StatusItemViewModel(string id, StatusStripViewModel?
         var line = StatusText.Parse(OneLine(text), allowMxp);
         Line = line;
         Text = line.Text;
+        var tick = TickOnly.Match(line.Text.Trim());
+        IsTick = tick.Success;
+        if (tick.Success && int.TryParse(tick.Groups[1].Value, out var seconds)) owner?.OnTick(seconds);
     }
 
     private static string OneLine(string text) => text.Replace("\r\n", "  ").Replace('\r', ' ').Replace('\n', ' ');

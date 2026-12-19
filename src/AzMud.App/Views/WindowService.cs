@@ -293,6 +293,26 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         await dialog.ShowDialog(Owner);
     }
 
+    public bool ToggleToolWindow(object key, string title, Func<object> content, Action? closed = null)
+    {
+        if (_open.TryGetValue(key, out var existing))
+        {
+            existing.Close();
+            return false;
+        }
+        ShowTool(key, () =>
+        {
+            var window = new Window
+            {
+                Title = title, Content = content(), Width = 380, Height = 700, MinWidth = 300, MinHeight = 360,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = owner.Icon,
+            };
+            if (closed is not null) window.Closed += (_, _) => closed();
+            return window;
+        });
+        return true;
+    }
+
     private void ShowTool(object key, Func<Window> create)
     {
         if (_open.TryGetValue(key, out var existing))

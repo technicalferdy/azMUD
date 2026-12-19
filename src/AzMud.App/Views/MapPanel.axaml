@@ -248,7 +248,14 @@
             <PathIcon Data="{StaticResource MapIconMore}" />
           </Button>
         </StackPanel>
-        <ComboBox x:Name="ZonePicker" Classes="mapCombo" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}"
+        <TextBox x:Name="ZoneFilterBox" DockPanel.Dock="Left" Width="120" Margin="4,0" VerticalAlignment="Center"
+                 Text="{Binding ZoneFilter}" PlaceholderText="Filter areas" IsEnabled="{Binding HasMap}"
+                 ToolTip.Tip="Filter the area list by name; Enter shows the first area that matches">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding PickFilteredZoneCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <ComboBox x:Name="ZonePicker" Classes="mapCombo" ItemsSource="{Binding FilteredZones}" SelectedItem="{Binding SelectedZone}"
                   HorizontalAlignment="Stretch" ToolTip.Tip="{Binding ZoneTip}">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="mm:MapZone">
@@ -319,6 +326,9 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
+        <Button x:Name="GoButton" DockPanel.Dock="Right" Classes="mapGo" Content="Go ▶" Margin="6,0,0,0" Padding="10,1"
+                VerticalAlignment="Center" Command="{Binding GoToSelectedCommand}" IsVisible="{Binding CanGoToSelected}"
+                ToolTip.Tip="{Binding GoTip}" />
         <StackPanel x:Name="QueuePanel" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasMap}"
                     ToolTip.Tip="Direction queue: moves waiting for the MUD (and the steps of a slow walk not sent yet); ✕ clears it">
           <TextBlock Classes="walkText" Text="{Binding WalkText}" IsVisible="{Binding IsWalking}" TextTrimming="CharacterEllipsis" MaxWidth="160" />

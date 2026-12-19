@@ -19,6 +19,8 @@ public sealed class MainApplication : AvaloniaAndroidApplication<MobileApp>
         KeepAlive.Platform = new ConnectionKeepAlive(this);
         Notifications.Platform = new AndroidNotifier(this);
         AppUpdates.Platform = new AndroidInstaller(this);
+        // The Galaxy Watch app (none without Google Play services).
+        if (WearLink.Start(this) is { } watch) WatchFeed.Start(watch);
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }
 }

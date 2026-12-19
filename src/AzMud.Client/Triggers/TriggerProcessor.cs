@@ -94,7 +94,21 @@ public sealed class TriggerProcessor : ITriggerControl
     public AnsiEncoder Encoder => _encoder;
 
     /// <inheritdoc />
-    public bool IgnoreTriggers { get; set; }
+    public bool IgnoreTriggers
+    {
+        get => _ignoreTriggers;
+        set
+        {
+            if (_ignoreTriggers == value) return;
+            _ignoreTriggers = value;
+            IgnoreTriggersChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool _ignoreTriggers;
+
+    /// <summary>Triggers were turned off or on (#IGNORE, Options › Enable Triggers, the command line's bolt).</summary>
+    public event EventHandler? IgnoreTriggersChanged;
 
     /// <inheritdoc />
     public int GagLevel

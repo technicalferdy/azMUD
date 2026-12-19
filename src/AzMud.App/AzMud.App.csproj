@@ -67,6 +67,29 @@
     <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
   </ItemGroup>
 
+  <!--
+    Level Up and DSL's world map, shared with the phone app (the files live in src/AzMud.Mobile; LevelUp/PhoneShims.cs
+    stands in for the phone pieces they use).
+  -->
+  <ItemGroup>
+    <Compile Include="..\AzMud.Mobile\LevelUp\*.cs" Link="Shared\LevelUp\%(Filename)%(Extension)" />
+    <Compile Include="..\AzMud.Mobile\Views\LevelUpView.cs" Link="Shared\LevelUp\LevelUpView.cs" />
+    <Compile Include="..\AzMud.Mobile\Maps\WorldMap.cs" Link="Shared\Maps\WorldMap.cs" />
+    <Compile Include="..\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="Shared\Maps\ShatteredMaps.cs" />
+  </ItemGroup>
+
+  <!--
+    The DSLMUD session this build ships with (Services/DesktopPreset.cs): its cMUD settings, the desktop window layout,
+    DSL's map and Level Up's areas. They are kept on the build machine only (src/AzMud.Mobile/Presets is not in git):
+    without them the app builds as before, with no DSLMUD session made for you.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml')" />
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json" LogicalName="preset/layout.desktop.json" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json')" />
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('..\AzMud.Mobile\Presets\Maps\DSLMud.dbm')" />
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\levelup-areas.json" LogicalName="preset/levelup-areas.json" Condition="Exists('..\AzMud.Mobile\Presets\Maps\levelup-areas.json')" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AzMud.Core\AzMud.Core.csproj" />
     <ProjectReference Include="..\AzMud.Client\AzMud.Client.csproj" />

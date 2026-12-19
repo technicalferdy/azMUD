@@ -242,6 +242,8 @@ public static class MainMenu
             Item("Tick Timer…", vm.ShowTickTimerCommand),
             Item("Sync Timer", vm.SyncTimerCommand),
             Separator(),
+            Item("Level Up…", vm.ToggleLevelUpCommand),
+            Separator(),
             Item("Send File To Server…", vm.SendFileToServerCommand),
             Item("Execute Script…", vm.ExecuteScriptCommand));
 
@@ -257,7 +259,9 @@ public static class MainMenu
             Item("New Map…", vm.NewMapCommand),
             Item("Save Map", vm.SaveMapCommand, Gesture(Key.S, KeyModifiers.Alt)),
             Item("Import Map…", vm.ImportMapCommand),
-            Item("Export Map Image…", vm.ExportMapImageCommand));
+            Item("Export Map Image…", vm.ExportMapImageCommand),
+            Separator(),
+            Item("Update Mapped Areas", vm.UpdateMappedAreasCommand));
         // azMUD's Claude assistant: only while Claude Code is installed (hidden, not disabled, otherwise).
         var claudeAssistant = new NativeMenuItem("Claude Assistant") { Command = vm.ShowClaudeAssistantCommand, IsVisible = vm.IsClaudeAvailable };
         var tools = Menu(

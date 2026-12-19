@@ -95,6 +95,23 @@ internal sealed class SessionView : UserControl
     private PreferencesPane? _prefsPane;
     private int _historyIndex;
     private bool _password;
+
+    /// <summary>What the Apple Watch app shows of this session (the iOS app with a watch link only).</summary>
+    private WatchFeed? _watch;
+
+    /// <summary>Level Up (More › Level Up…): runs a levelling area on this session (real sessions only).</summary>
+    private LevelUp.LevelUpEngine? _levelUp;
+    /// <summary>The room the character is in (from the game's text), for Level Up's start check.</summary>
+    private readonly LevelUp.RoomTracker _room = new();
+
+    /// <summary>Where the character is on the world map (Maps.WorldMap), or -1.</summary>
+    private int _mapRoom = -1;
+    private MapPageView? _mapView;
+    private FloatingWindow? _mapWindow;
+    private const string MapWindowOption = "tablet.map.window";
+    private LevelUpView? _levelUpView;
+    private FloatingWindow? _levelUpWindow;
+    private const string LevelUpWindowOption = "tablet.levelup.window";
     private int _columns, _rows;
     private IInputPane? _inputPane;
     private readonly bool _phone;
@@ -414,6 +431,7 @@ internal sealed class SessionView : UserControl
                 {
                     var saved = name is null ? null : Session.Profile.Options.GetValueOrDefault(ChatLanguagesOption + name.ToLowerInvariant());
                     composer.SetKnownLanguages(saved?.Split('|', StringSplitOptions.RemoveEmptyEntries));
+                    _watch?.SetKnownLanguages(saved?.Split('|', StringSplitOptions.RemoveEmptyEntries));
                 });
                 void AskLanguages()
                 {
@@ -425,6 +443,8 @@ internal sealed class SessionView : UserControl
                 ShowKnown(character);
                 client.HideLine = line =>
                 {
+                    // The watch's Group: DSL's group list, and the reply to the "group" the watch asked for kept off the screen.
+                    if (_watch?.GroupLine(line.Text) == true) return true;
                     var text = line.Text.Trim();
                     var quiet = DateTime.UtcNow < quietUntil;
                     if (ChatComposer.ParseCanSpeak(text) is { } spoken)
@@ -439,7 +459,11 @@ internal sealed class SessionView : UserControl
                                 _saveTimer.Start();
                             });
                         }
-                        Dispatcher.UIThread.Post(() => composer.SetKnownLanguages(spoken));
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            composer.SetKnownLanguages(spoken);
+                            _watch?.SetKnownLanguages(spoken);
+                        });
                         return quiet;
                     }
                     if (quiet && text.StartsWith("You are currently speaking", StringComparison.OrdinalIgnoreCase))
@@ -470,7 +494,11 @@ internal sealed class SessionView : UserControl
                     if (package.StartsWith("char_data"))
                     {
                         var language = client.Gmcp.GetText("char_data.language");
-                        if (language is not null) Dispatcher.UIThread.Post(() => composer.SetLanguage(language));
+                        if (language is not null) Dispatcher.UIThread.Post(() =>
+                        {
+                            composer.SetLanguage(language);
+                            _watch?.SetLanguage(language);
+                        });
                     }
                 };
             }
@@ -490,12 +518,19 @@ internal sealed class SessionView : UserControl
         {
             _output.AddLine(line);
             NotifyIfWanted(line);
+            if (!line.IsLocal)
+            {
+                _watch?.OutputLine(line.Text);
+                _levelUp?.OnLine(line.Text);
+                _room.OnLine(line.Text);
+            }
         });
         session.PromptUpdated += (_, line) => Ui(() => _output.SetPrompt(line));
         session.OutputCleared += (_, _) => Ui(_output.Clear);
         session.Connected += (_, _) => Ui(() =>
         {
             KeepAlive.SetConnected(session, true);
+            _watch?.SetConnected(true);
             UpdateConnection();
             if (_prefs.LogOnConnect && Session is MobileClientSession { IsLogging: false } client) client.StartLog();
         });
@@ -512,6 +547,11 @@ internal sealed class SessionView : UserControl
         session.Disconnected += (_, reason) => Ui(() =>
         {
             KeepAlive.SetConnected(session, false);
+            // A notification (on the watch too) while azMUD is in the background.
+            if (_watch is not null && Notifications.Platform is { IsInBackground: true } notifier)
+                notifier.Notify(Session.Profile.Name, "Disconnected from the game.", Session.Profile.Name);
+            _watch?.SetConnected(false);
+            _levelUp?.OnDisconnected();
             UpdateConnection();
             ShowStatus(reason is { Length: > 0 } ? $"Disconnected: {reason}" : "Disconnected");
         });
@@ -541,6 +581,60 @@ internal sealed class SessionView : UserControl
             ui.WordWrap += (enabled, column) =>
             {
                 foreach (var view in OutputViews()) view.SetWordWrap(enabled, column);
+            };
+        }
+        // The Apple Watch app: vitals, room, tick and Chat's windows, and commands and replies back (iOS only).
+        if (WatchFeed.Platform is not null && session is MobileClientSession watched)
+        {
+            var feed = _watch = new WatchFeed(Session.Profile.Name, text => Send(text, remember: false), WatchReplyCommand,
+                window => _shell?.ShowsInChat(window) ?? true, () => _shell?.ChatWindowNames() ?? [],
+                text => watched.SendKeys(text + "\r\n", localEcho: false));
+            feed.SetLanguage(watched.Gmcp.GetText("char_data.language"));
+            feed.Affects(_statusWindowText);
+            watched.Ui.Gauge += (id, caption, value, max, _) => feed.Gauge(id, caption, value, max);
+            watched.Ui.StatusItem += (_, text) => feed.StatusItem(DisplayText.ToLine(OneLine(text)).Text);
+            watched.Ui.WindowLine += (name, line) => { if (line is not null) feed.WindowLine(name, line.Text); };
+            watched.Gmcp.Updated += update => feed.Gmcp(watched.Gmcp, update.Package);
+        }
+        // The world map: loaded once a map has been downloaded; each room the game shows places the character on it.
+        _ = Maps.WorldMap.LoadAsync();
+        _room.Changed += Locate;
+        Maps.WorldMap.Loaded += () => Dispatcher.UIThread.Post(Locate);
+
+        // Level Up: the session's levelling areas, run from More › Level Up…
+        if (session is MobileClientSession levelling)
+        {
+            var engine = _levelUp = new LevelUp.LevelUpEngine(new LevelUp.LevelUpHost(
+                command => levelling.SubmitInput(command),
+                code => levelling.RunScript(code, AzMud.Core.Model.ScriptLanguage.ZScript),
+                (variable, value) => levelling.Evaluate("@" + variable, value),
+                Note));
+            // The phone's header, next to the shield: 💪 opens and closes Level Up (lit while it runs), 🗺️ the map.
+            var levelUpButton = _shell?.AddHeaderButton("💪", "Level Up", ToggleLevelUp);
+            _shell?.AddHeaderButton("🗺️", "Map", ToggleMap);
+            engine.Changed += () =>
+            {
+                if (levelUpButton is not null) PhoneShell.LightHeaderButton(levelUpButton, engine.IsActive);
+                SetStatusItem("levelup", engine.Summary.Length > 0 ? "Level Up: " + engine.Summary : "");
+                _watch?.SetLevelUp(engine.Summary, engine.State is LevelUp.LevelUpState.Running or LevelUp.LevelUpState.Resting);
+            };
+            levelling.Gmcp.Updated += update =>
+            {
+                var package = update.Package.ToLowerInvariant();
+                if (package.StartsWith("char_data"))
+                {
+                    static int Percent(string? value, string? max) =>
+                        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) &&
+                        double.TryParse(max, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var m) && m > 0
+                            ? (int)Math.Round(v * 100 / m) : 100;
+                    var gmcp = levelling.Gmcp;
+                    var hp = Percent(gmcp.GetText("char_data.hp"), gmcp.GetText("char_data.max_hp"));
+                    var mana = Percent(gmcp.GetText("char_data.mana"), gmcp.GetText("char_data.max_mana"));
+                    var fighting = gmcp.GetText("char_data.is_fighting") is { } f && f.Trim() is not ("0" or "" or "false");
+                    Dispatcher.UIThread.Post(() => engine.OnVitals(hp, mana, fighting));
+                }
+                else if (package == "remove_affect" && levelling.Gmcp.GetText("remove_affect.n") is { Length: > 0 } spell)
+                    Dispatcher.UIThread.Post(() => engine.OnSpellDropped(spell));
             };
         }
         UpdateConnection();
@@ -715,6 +809,9 @@ internal sealed class SessionView : UserControl
         {
             Items =
             {
+                Item("Level Up…", OpenLevelUp),
+                Item("Map…", OpenMap),
+                new Separator(),
                 Item("Events…", () => OpenEditor(SettingKind.Event)),
                 Item("Functions…", () => OpenEditor(SettingKind.Function)),
                 new Separator(),
@@ -1580,6 +1677,122 @@ internal sealed class SessionView : UserControl
         PreferencesChanged();
     }
 
+    // ------------------------------------------------------------------ Level Up
+
+    /// <summary>More › Level Up…: the page on a phone, a floating window on a tablet (like Preferences).</summary>
+    private void OpenLevelUp()
+    {
+        if (_levelUp is not { } engine)
+        {
+            Note("Level Up needs a game session (not the demo).");
+            return;
+        }
+        void Save()
+        {
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
+        // A new page each time: it reads the scripts' areas again (they may have been edited).
+        if (!_phone)
+        {
+            if (_levelUpWindow is not null) _overlay.Children.Remove(_levelUpWindow);
+            _levelUpView = new LevelUpView(engine, _room, MapPathToStart, Session.Profile, Save, CloseLevelUp);
+            _levelUpView.SetDoneVisible(false);
+            _levelUpWindow = new FloatingWindow("Level Up", _levelUpView, Session.Profile.Options.GetValueOrDefault(LevelUpWindowOption), frame =>
+            {
+                Session.Profile.Options[LevelUpWindowOption] = frame;
+                Save();
+            }, CloseLevelUp, new Size(560, 720));
+            _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _levelUpWindow);
+            return;
+        }
+        _levelUpView = new LevelUpView(engine, _room, MapPathToStart, Session.Profile, Save, CloseLevelUp);
+        _shell?.ShowExtra(_levelUpView);
+    }
+
+    /// <summary>The header's 💪: opens Level Up, or closes it when it is the page on screen.</summary>
+    private void ToggleLevelUp()
+    {
+        if (_levelUpView is not null && _shell?.IsShowing(_levelUpView) == true) CloseLevelUp();
+        else OpenLevelUp();
+    }
+
+    /// <summary>The header's 🗺️: opens the map, or closes it when it is the page on screen.</summary>
+    private void ToggleMap()
+    {
+        if (_mapView is not null && _shell?.IsShowing(_mapView) == true) CloseMap();
+        else OpenMap();
+    }
+
+    private void CloseLevelUp()
+    {
+        if (_levelUpWindow is not null)
+        {
+            _overlay.Children.Remove(_levelUpWindow);
+            _levelUpWindow = null;
+        }
+        else _shell?.Select(PhoneShell.Tab.Output);
+        _levelUpView = null;
+    }
+
+    // ------------------------------------------------------------------ map
+
+    /// <summary>The game showed a room: where that is on the world map.</summary>
+    private void Locate()
+    {
+        if (_room.Room is not { } name || Maps.WorldMap.Current is not { } world) return;
+        if (world.Locate(name, _mapRoom) is { } found)
+        {
+            _mapRoom = found.RoomId;
+            _mapView?.SetCurrentRoom(_mapRoom);
+        }
+    }
+
+    /// <summary>Level Up: the map's way from here to an area's start room (null when the map can't tell).</summary>
+    private IReadOnlyList<string>? MapPathToStart(LevelUp.LevelUpArea area)
+    {
+        if (Maps.WorldMap.Current is not { } world || _mapRoom <= 0 || area.StartRoom.Length == 0) return null;
+        return world.FindRoom(area.StartRoom, area.Name) is { } start ? world.PathCommands(_mapRoom, start) : null;
+    }
+
+    /// <summary>Sends a walk, a command at a time.</summary>
+    private void Walk(IReadOnlyList<string> commands)
+    {
+        foreach (var command in commands) Session.SubmitInput(command);
+    }
+
+    /// <summary>More › Map…: the page on a phone, a floating window on a tablet.</summary>
+    private void OpenMap()
+    {
+        if (!_phone)
+        {
+            if (_mapWindow is not null) _overlay.Children.Remove(_mapWindow);
+            _mapView = new MapPageView(() => _mapRoom, Walk, CloseMap);
+            _mapView.SetDoneVisible(false);
+            _mapWindow = new FloatingWindow("Map", _mapView, Session.Profile.Options.GetValueOrDefault(MapWindowOption), frame =>
+            {
+                Session.Profile.Options[MapWindowOption] = frame;
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }, CloseMap, new Size(640, 640));
+            _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _mapWindow);
+            return;
+        }
+        _mapView = new MapPageView(() => _mapRoom, Walk, CloseMap);
+        _shell?.ShowExtra(_mapView);
+    }
+
+    private void CloseMap()
+    {
+        if (_mapWindow is not null)
+        {
+            _overlay.Children.Remove(_mapWindow);
+            _mapWindow = null;
+        }
+        else _shell?.Select(PhoneShell.Tab.Output);
+        _mapView = null;
+    }
+
     // ------------------------------------------------------------------ preferences
 
     private void OpenPreferences()
@@ -1743,8 +1956,12 @@ internal sealed class SessionView : UserControl
         if (_statusStrip is not null) _statusStrip.IsVisible = _statusItems.Count > 0;
     }
 
+    private string _statusWindowText = "";
+
     private void SetStatusWindow(string text)
     {
+        _statusWindowText = text;
+        _watch?.Affects(text);
         _statusWindowLines.Children.Clear();
         foreach (var line in DisplayText.ToLines(text)) _statusWindowLines.Children.Add(Styled(line, wrap: true));
         if (_statusWindowPane is null)
@@ -1957,6 +2174,19 @@ internal sealed class SessionView : UserControl
         _input.SelectionStart = 0;
         _input.SelectionEnd = _input.Text?.Length ?? 0;
         _input.Focus();
+    }
+
+    /// <summary>A window's reply command for the watch: the one set in Chat (press and hold its chip), else DSL's own.</summary>
+    private string? WatchReplyCommand(string window)
+    {
+        // The last setting for a window wins (Enumerable.Reverse: an array's Reverse() would turn it round in place).
+        foreach (var pair in Enumerable.Reverse((Session.Profile.Options.GetValueOrDefault(ChatReplyOption) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length == 2 && string.Equals(parts[0], window, StringComparison.OrdinalIgnoreCase))
+                return parts[1].Trim().Length == 0 ? null : parts[1].Trim();
+        }
+        return ChatComposer.KnownCommand(window);
     }
 
     private void Send(string text, bool remember)

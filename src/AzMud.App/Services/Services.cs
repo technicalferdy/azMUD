@@ -63,6 +63,13 @@ public interface IWindowService
     /// <summary>Tools › Check Scripts: the Syntax and Compatibility Report (a window that stays open beside the editor).</summary>
     void ShowScriptCheck(ScriptCheckViewModel report) { }
 
+    /// <summary>
+    /// A session's tool window (Level Up): shown when it is not open, closed when it is (the toolbar button toggles it).
+    /// <paramref name="content"/> makes its content (an Avalonia control); <paramref name="closed"/> runs when the window
+    /// closes, however it is closed. True when it is open now.
+    /// </summary>
+    bool ToggleToolWindow(object key, string title, Func<object> content, Action? closed = null) => false;
+
     /// <summary>File › View Log…: a log in its colours, in a window of its own.</summary>
     void ShowLogViewer(LogViewerViewModel log) { }
 

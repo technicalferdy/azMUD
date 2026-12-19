@@ -75,7 +75,42 @@ public static class AppUpdates
             foreach (var asset in release.GetProperty("assets").EnumerateArray())
             {
                 var name = asset.GetProperty("name").GetString() ?? "";
-                if (!name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)) continue;
+                // The Galaxy Watch app (azMUD-wear-<version>.apk) shares the release; it is not the phone's.
+                if (!name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) || IsWatchApk(name)) continue;
+                best = new AppUpdate(version, tag,
+                    release.TryGetProperty("name", out var title) && title.GetString() is { Length: > 0 } t ? t : tag,
+                    release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
+                    asset.GetProperty("browser_download_url").GetString() ?? "", name, asset.GetProperty("size").GetInt64());
+                break;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>The Galaxy Watch (Wear OS) app's APK in a release: azMUD-wear-0.3.1.apk.</summary>
+    public static bool IsWatchApk(string name) =>
+        name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) && name.Contains("-wear", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The newest release with a Galaxy Watch APK above the watch's version (it says which it has when it connects), or
+    /// null. Throws when GitHub can't be reached.
+    /// </summary>
+    public static async Task<AppUpdate?> CheckWatchAsync(Version watchVersion, CancellationToken cancel = default)
+    {
+        using var response = await Http.GetAsync($"https://api.github.com/repos/{Repository}/releases?per_page=20", cancel).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancel).ConfigureAwait(false);
+        AppUpdate? best = null;
+        foreach (var release in json.RootElement.EnumerateArray())
+        {
+            if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean()) continue;
+            var tag = release.GetProperty("tag_name").GetString() ?? "";
+            if (ParseVersion(tag) is not { } version || version <= watchVersion || best is not null && version <= best.Version) continue;
+            foreach (var asset in release.GetProperty("assets").EnumerateArray())
+            {
+                var name = asset.GetProperty("name").GetString() ?? "";
+                if (!IsWatchApk(name)) continue;
                 best = new AppUpdate(version, tag,
                     release.TryGetProperty("name", out var title) && title.GetString() is { Length: > 0 } t ? t : tag,
                     release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",

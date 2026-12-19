@@ -429,7 +429,7 @@
   <Style Selector=":is(Button).toolbar:pointerover StackPanel.toolbarItem > PathIcon, SplitButton.toolbar:pointerover StackPanel.toolbarItem > PathIcon">
     <Setter Property="Foreground" Value="{DynamicResource TitleBarForegroundBrush}" />
   </Style>
-  <Style Selector="ToggleButton.toolbar:checked StackPanel.toolbarItem > PathIcon">
+  <Style Selector="ToggleButton.toolbar:checked StackPanel.toolbarItem > PathIcon, Button.toolbar.lit StackPanel.toolbarItem > PathIcon">
     <Setter Property="Foreground" Value="{DynamicResource ToolbarActiveBrush}" />
   </Style>
   <Style Selector="StackPanel.toolbarItem > TextBlock">
@@ -1105,6 +1105,24 @@
   <Style Selector="TextBlock.statusBadge">
     <Setter Property="Foreground" Value="{DynamicResource LuaAccentBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- The status bar's tick spot: a small pill, lit in the last five seconds before the tick. -->
+  <Style Selector="Border.tickSpot">
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LuaAccentBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tickSpot > TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.tickSpot.soon">
+    <Setter Property="Background" Value="{DynamicResource LuaAccentBrush}" />
+  </Style>
+  <Style Selector="Border.tickSpot.soon > TextBlock">
+    <Setter Property="Foreground" Value="Black" />
   </Style>
 
   <!-- #IMAGE pane -->

@@ -682,6 +682,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             IsConnected = false;
             EndConnecting();
             Input.IsPasswordMode = false;
+            _levelUp?.OnDisconnected();
             LocalLine($"--- Disconnected{(string.IsNullOrEmpty(reason) ? "" : ": " + reason)} ---");
             ReconnectCommand.NotifyCanExecuteChanged();
         });
@@ -730,7 +731,11 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             if (!ReferenceEquals(e.Source, _session)) continue; // event from a session we already closed
             if (e.Line is { } line)
             {
-                if (!line.IsLocal) Input.Words.AddText(line.Text);
+                if (!line.IsLocal)
+                {
+                    Input.Words.AddText(line.Text);
+                    OnLevelUpLine(line.Text); // SessionViewModel.LevelUp.cs
+                }
                 if (RedirectWindow is { } redirect && !line.IsLocal)
                 {
                     WindowText(redirect, line); // #MAKEWINDOW name redirect
@@ -847,6 +852,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         client.Client.Ui = new SessionUi(this, client);
         AttachFeatures(client);
         AttachStatusBar(client);
+        AttachLevelUp(client);
         AttachReconnect(client);
         AttachAutoLog(client);
         if (client.Scripting is null) return;
@@ -900,6 +906,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _statusTimer.Stop();
         DetachFeatures();
         DetachStatusBar();
+        DetachLevelUp();
         DetachReconnect();
         DetachAutoLog();
         if (_scriptedClient is { } client)

@@ -26,6 +26,7 @@ public sealed partial class SessionViewModel
     private bool _mxpStats = true;
     private bool _showConnectionTimer = true;
     private bool _showTickTimer;
+    private DateTimeOffset? _gameTickAt; // when the game's next tick comes, from its "Tick: 23" status item
     private ButtonLook _buttonLook = ButtonLook.Default;
     private readonly Dictionary<string, IImage?> _buttonImages = new(StringComparer.OrdinalIgnoreCase);
 
@@ -54,6 +55,9 @@ public sealed partial class SessionViewModel
 
     public bool HasTickTimer => TickTimerText.Length > 0;
 
+    /// <summary>The tick is five seconds or less away (the tick spot lights up).</summary>
+    [ObservableProperty] public partial bool TickSoon { get; set; }
+
     private void InitStatusBar()
     {
         StatusStrip.RunScript = RunScript;
@@ -66,10 +70,16 @@ public sealed partial class SessionViewModel
             bar.MoveButton = MoveButton;
         }
         ApplyButtonLock();
+        StatusStrip.TickSeen += seconds =>
+        {
+            _gameTickAt = Shell.Time.GetUtcNow().AddSeconds(seconds);
+            UpdateTimers();
+        };
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(IsConnected)) return;
             _connectedAt = IsConnected ? Shell.Time.GetUtcNow() : null;
+            if (!IsConnected) _gameTickAt = null;
             TrackPlayTime(IsConnected);
             UpdateTimers();
         };
@@ -81,7 +91,17 @@ public sealed partial class SessionViewModel
     internal void UpdateTimers()
     {
         ConnectionTimerText = _showConnectionTimer && IsConnected && _connectedAt is { } at ? Elapsed(Shell.Time.GetUtcNow() - at) : "";
-        TickTimerText = _showTickTimer && Client?.Scripting?.ZScript is { TickTimerRunning: true } engine ? $"Tick {engine.TickSecondsLeft}" : "";
+        int? left = null;
+        if (_showTickTimer && Client?.Scripting?.ZScript is { TickTimerRunning: true } engine) left = engine.TickSecondsLeft;
+        else if (IsConnected && _gameTickAt is { } tickAt)
+        {
+            // The game's tick counts down here between its updates; an item not updated for a while is gone or stuck.
+            var seconds = (int)Math.Ceiling((tickAt - Shell.Time.GetUtcNow()).TotalSeconds);
+            if (seconds >= -10) left = Math.Max(0, seconds);
+            else _gameTickAt = null;
+        }
+        TickTimerText = left is { } s ? $"Tick {s}" : "";
+        TickSoon = left is <= 5;
         UpdatePathRecording(); // a script's #MARK shows the path being recorded too
     }
 
@@ -98,6 +118,8 @@ public sealed partial class SessionViewModel
         _statusClient = client.Client;
         _statusClient.MxpTagReceived += OnStatusMxpTag;
         _statusClient.MxpEntityChanged += OnStatusMxpEntity;
+        _statusClient.Triggers.IgnoreTriggersChanged += OnIgnoreTriggersChanged;
+        OnPropertyChanged(nameof(TriggersEnabled));
     }
 
     private void DetachStatusBar()
@@ -106,6 +128,7 @@ public sealed partial class SessionViewModel
         {
             c.MxpTagReceived -= OnStatusMxpTag;
             c.MxpEntityChanged -= OnStatusMxpEntity;
+            c.Triggers.IgnoreTriggersChanged -= OnIgnoreTriggersChanged;
         }
         _statusClient = null;
     }
@@ -128,6 +151,9 @@ public sealed partial class SessionViewModel
         if (sender is not ClientSession client) return;
         OnUiThread(() => StatusStrip.OnMxpEntity(change.Name, client.MxpEntities));
     }
+
+    /// <summary>#IGNORE (or the menu, or the bolt) turned triggers off or on: the command line's bolt dims or lights again.</summary>
+    private void OnIgnoreTriggersChanged(object? sender, EventArgs e) => OnUiThread(() => OnPropertyChanged(nameof(TriggersEnabled)));
 
     private static void OnUiThread(Action action)
     {

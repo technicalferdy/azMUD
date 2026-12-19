@@ -35,7 +35,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:StatusItemViewModel">
-            <c:StyledTextBlock Classes="statusItem" Line="{Binding Line}" LinkCommand="{Binding LinkCommand}" ToolTip.Tip="{Binding Id}" />
+            <c:StyledTextBlock Classes="statusItem" IsVisible="{Binding IsShown}" Line="{Binding Line}" LinkCommand="{Binding LinkCommand}" ToolTip.Tip="{Binding Id}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

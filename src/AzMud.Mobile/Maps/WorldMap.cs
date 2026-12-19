@@ -94,6 +94,15 @@ public sealed class WorldMap
 
     private readonly Dictionary<string, List<int>> _byName = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Finding rooms by name in any map (the desktop's map panel, whatever file it has open): the same Locate and
+    /// FindRoom as the world map's, over that map.
+    /// </summary>
+    public static WorldMap Index(MapDatabase database) => new(database);
+
+    /// <summary>How many rooms the index holds (a map that has grown since needs a new one).</summary>
+    public int RoomCount { get; private set; }
+
     private WorldMap(MapDatabase database)
     {
         Database = database;
@@ -103,6 +112,7 @@ public sealed class WorldMap
             var key = Key(room.Name);
             if (!_byName.TryGetValue(key, out var list)) _byName[key] = list = new List<int>();
             list.Add(room.Id);
+            RoomCount++;
         }
     }
 

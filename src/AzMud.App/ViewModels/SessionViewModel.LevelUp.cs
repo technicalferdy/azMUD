@@ -108,19 +108,27 @@ public sealed partial class SessionViewModel
 
     private void OnWorldMapLoaded() => Dispatcher.UIThread.Post(LocateOnWorldMap);
 
+    // Rooms by name in the map the session's panel shows (whatever file it is), made again when the map changes or grows.
+    private WorldMap? _panelIndex;
+    private object? _panelDatabase;
+
     /// <summary>
-    /// Places the character on the world map from the room name the game just showed (a look, or arriving in a room). When
-    /// the session's map panel shows that map, its marker moves there too: DSL sends no room data, so the mapper would not
-    /// know otherwise. Not during a walk the mapper is making (it follows its own steps), and only when the room is sure,
-    /// or the marker is nowhere yet.
+    /// Places the character from the room name the game just showed (a look, or arriving in a room): on the world map
+    /// (Level Up's walks), and on the map the session's panel shows, whichever file that is, found there by name. DSL
+    /// sends no room data, so the mapper would not know otherwise. Not during a walk the mapper is making (it follows its
+    /// own steps), and only when the room is sure, or the marker is nowhere yet.
     /// </summary>
     private void LocateOnWorldMap()
     {
-        if (_room.Room is not { } name || WorldMap.Current is not { } world) return;
-        if (world.Locate(name, _mapRoom) is not { } found) return;
-        _mapRoom = found.RoomId;
+        if (_room.Room is not { } name) return;
+        if (WorldMap.Current is { } world && world.Locate(name, _mapRoom) is { } onWorld) _mapRoom = onWorld.RoomId;
         if (SessionMapper is not { Map: { } map } mapper || mapper.ActiveWalk is not null) return;
-        if (mapper.Profile.MapFile is not { Length: > 0 } file || !SamePath(file, WorldMap.FilePath)) return;
+        if (!ReferenceEquals(_panelDatabase, map.Database) || _panelIndex is null || _panelIndex.RoomCount != map.Database.Rooms.Count(r => !r.IsDeleted))
+        {
+            _panelIndex = WorldMap.Index(map.Database);
+            _panelDatabase = map.Database;
+        }
+        if (_panelIndex.Locate(name, map.CurrentRoomId) is not { } found) return;
         if (map.CurrentRoomId == found.RoomId || !found.Sure && map.CurrentRoomId >= 0) return;
         mapper.Teleport(found.RoomId);
     }

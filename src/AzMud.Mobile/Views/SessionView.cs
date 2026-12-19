@@ -69,9 +69,117 @@ internal sealed class SessionView : UserControl
     private readonly DockControl _dockControl;
     private readonly GaugesPane _gaugesPane;
     private readonly HashSet<string> _closedByUser = new(StringComparer.Ordinal);
+
+    /// <summary>The Gauges window was closed (its ✕, or Windows): it stays closed, next time too, until Windows shows it again.</summary>
+    private const string GaugesOffOption = "tablet.gauges.off";
+
+    private bool GaugesOff => Session.Profile.Options.GetValueOrDefault(GaugesOffOption) == "1";
+
+    private void SetGaugesOff(bool off)
+    {
+        if (off == GaugesOff) return;
+        if (off) Session.Profile.Options[GaugesOffOption] = "1";
+        else Session.Profile.Options.Remove(GaugesOffOption);
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
     private readonly DockPanel _root;
     private readonly Border _toolbar;
     private ToolButton? _mapButton, _levelUpButton;
+
+    // ---- a tablet's vitals strip, under the toolbar: each gauge's number, a thin bar, and the tick at the end
+    private readonly Grid _vitalsCells = new() { Margin = new Thickness(4) };
+    private readonly Border _vitalsStrip = new() { IsVisible = false, BorderThickness = new Thickness(0, 0, 0, 1) };
+    private readonly TextBlock _stripTick = new() { FontSize = 20, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center };
+    private Control? _stripTickCell;
+    private readonly Dictionary<string, VitalCell> _vitals = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class VitalCell
+    {
+        public required Border Cell;
+        public required PathIcon Icon;
+        public required TextBlock Value, Max, Percent;
+        public required Border Track, Fill;
+        public required bool IsHp;
+        public required int Column;
+        public double Share;
+    }
+
+    /// <summary>A gauge in the tablet's vitals strip (made the first time; the first four gauges).</summary>
+    private void UpdateStripGauge(string id, string caption, double value, double max, string? color)
+    {
+        if (!_vitals.TryGetValue(id, out var v))
+        {
+            if (_vitals.Count >= 4) return;
+            var column = _vitals.Count;
+            var name = (caption.Length > 0 ? DisplayText.StripAnsi(caption) : id).ToUpperInvariant();
+            var hp = name.StartsWith("HP") || name.Contains("HEALTH") || name.StartsWith("HIT") || column == 0 && !name.StartsWith("M");
+            var icon = new PathIcon
+            {
+                Data = hp ? Icons.Heart : name.StartsWith("MV") || name.StartsWith("MOV") ? Icons.Boot : name.StartsWith("M") ? Icons.Star : Icons.Heart,
+                Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0),
+            };
+            var valueText = new TextBlock { FontSize = 22, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Bottom };
+            var maxText = new TextBlock { FontSize = 12, Foreground = AppTheme.Muted, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(5, 0, 0, 3) };
+            var percent = new TextBlock { FontSize = 13, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3) };
+            DockPanel.SetDock(percent, Avalonia.Controls.Dock.Right);
+            var top = new DockPanel { Children = { percent, new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, valueText, maxText } } } };
+            var fill = new Border { Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
+            var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = AppTheme.Track, Child = fill, Margin = new Thickness(0, 5, 0, 0) };
+            var cell = new Border
+            {
+                Padding = new Thickness(10, 6), CornerRadius = new CornerRadius(10), Margin = new Thickness(2, 0),
+                Child = new StackPanel { Children = { top, track } },
+            };
+            v = new VitalCell { Cell = cell, Icon = icon, Value = valueText, Max = maxText, Percent = percent, Track = track, Fill = fill, IsHp = hp, Column = column };
+            var cellRef = v;
+            track.SizeChanged += (_, _) => cellRef.Fill.Width = Math.Max(0, cellRef.Track.Bounds.Width * cellRef.Share);
+            _vitals[id] = v;
+            // Columns: one a gauge, then the tick at the end.
+            _vitalsCells.ColumnDefinitions.Insert(column, new ColumnDefinition(GridLength.Star));
+            Grid.SetColumn(cell, column);
+            _vitalsCells.Children.Add(cell);
+            if (_stripTickCell is not null) Grid.SetColumn(_stripTickCell, _vitals.Count);
+            _vitalsStrip.IsVisible = true;
+            ShowTick();
+        }
+        var brush = color is { Length: > 0 } && Color.TryParse(color, out var c) ? new SolidColorBrush(c) : GaugeBrush(caption, v.Column);
+        v.Share = max > 0 ? Math.Clamp(value / max, 0, 1) : 0;
+        v.Value.Text = $"{value:N0}";
+        v.Max.Text = max > 0 ? $"/ {max:N0}" : "";
+        v.Percent.Text = $"{Math.Round(v.Share * 100)}%";
+        v.Percent.Foreground = brush;
+        v.Icon.Foreground = brush;
+        v.Fill.Background = brush;
+        v.Fill.Width = Math.Max(0, v.Track.Bounds.Width * v.Share);
+        // Low HP: the cell tinted red, its number in red.
+        var low = v.IsHp && v.Share < 0.3;
+        v.Cell.Background = low ? new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0x5A, 0x4A)) : Brushes.Transparent;
+        v.Value.Foreground = low ? AppTheme.Hp : AppTheme.Text;
+    }
+
+    /// <summary>The strip's frame and its tick cell (a tablet; shown once the first gauge comes).</summary>
+    private Control VitalsStrip()
+    {
+        var tickCell = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(12, 0), VerticalAlignment = VerticalAlignment.Stretch, IsVisible = false,
+            Child = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { new TextBlock { Text = "TICK", FontSize = 11, Foreground = AppTheme.Muted, HorizontalAlignment = HorizontalAlignment.Center }, _stripTick },
+            },
+        };
+        _stripTickCell = tickCell;
+        _vitalsCells.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        Grid.SetColumn(tickCell, 0);
+        _vitalsCells.Children.Add(tickCell);
+        _vitalsStrip.Child = _vitalsCells;
+        _vitalsStrip.Background = AppTheme.Bar;
+        _vitalsStrip.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+        return _vitalsStrip;
+    }
 
     // ---- a tablet's tick spot (the desktop's ⏱ on the status bar) and the trigger bolt beside the command line
     private readonly Border _tickSpot = new()
@@ -109,11 +217,21 @@ internal sealed class SessionView : UserControl
         var left = _tickAt is { } at ? (int)Math.Ceiling((at - DateTime.UtcNow).TotalSeconds) : int.MinValue;
         if (left < -10 || !Session.IsConnected)
         {
+            if (_stripTickCell is not null) _stripTickCell.IsVisible = false;
             _tickSpot.IsVisible = false;
             _tickAt = null;
             return;
         }
         left = Math.Max(0, left);
+        // With the vitals strip up, the tick is at its end; otherwise its own spot on the status bar.
+        if (_vitalsStrip.IsVisible && _stripTickCell is not null)
+        {
+            _tickSpot.IsVisible = false;
+            _stripTickCell.IsVisible = true;
+            _stripTick.Text = $"{left}";
+            _stripTick.Foreground = left <= 5 ? AppTheme.Hp : AppTheme.AccentText;
+            return;
+        }
         _tickSpot.IsVisible = true;
         _tickText.Text = $"⏱ Tick {left}";
         var soon = left <= 5;
@@ -363,6 +481,7 @@ internal sealed class SessionView : UserControl
         _dock.Factory.DockableClosed += (_, e) =>
         {
             if (e.Dockable is Pane pane) _closedByUser.Add(pane.Id);
+            if (e.Dockable is GaugesPane) SetGaugesOff(true);
         };
         _dockControl = new DockControl
         {
@@ -418,6 +537,12 @@ internal sealed class SessionView : UserControl
         DockPanel.SetDock(toolbarBorder, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         _root.Children.Add(toolbarBorder);
+        if (!_phone)
+        {
+            var strip = VitalsStrip();
+            DockPanel.SetDock(strip, Avalonia.Controls.Dock.Top);
+            _root.Children.Add(strip);
+        }
         _root.Children.Add(statusBar);
         if (!_phone) _root.Children.Add(new Panel { Children = { _dockControl, _overlay } });
         // The pill that hides and shows the toolbar: centred on the toolbar's bottom edge, or at the top when it is hidden.
@@ -1006,9 +1131,14 @@ internal sealed class SessionView : UserControl
                 var target = pane;
                 item.Click += (_, _) =>
                 {
-                    if (_dock.IsShown(target)) _dock.Hide(target);
+                    if (_dock.IsShown(target))
+                    {
+                        _dock.Hide(target);
+                        if (target is GaugesPane) SetGaugesOff(true);
+                    }
                     else
                     {
+                        if (target is GaugesPane) SetGaugesOff(false);
                         _closedByUser.Remove(target.Id);
                         _dock.Show(target, target is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
                     }
@@ -1163,9 +1293,14 @@ internal sealed class SessionView : UserControl
                 var item = new MenuItem { Header = pane.MenuTitle, ToggleType = MenuItemToggleType.CheckBox, IsChecked = _dock.IsShown(pane), StaysOpenOnClick = true };
                 item.Click += (_, _) =>
                 {
-                    if (_dock.IsShown(pane)) _dock.Hide(pane);
+                    if (_dock.IsShown(pane))
+                    {
+                        _dock.Hide(pane);
+                        if (pane is GaugesPane) SetGaugesOff(true);
+                    }
                     else
                     {
+                        if (pane is GaugesPane) SetGaugesOff(false);
                         _closedByUser.Remove(pane.Id);
                         _dock.Show(pane, pane is GaugesPane ? SessionDock.BottomId : SessionDock.RightId);
                     }
@@ -1530,7 +1665,7 @@ internal sealed class SessionView : UserControl
                 Children = [new LayoutNode { Type = LayoutNode.DocumentsType, Id = SessionDock.DocumentsId }],
             },
         });
-        if (_gaugeViews.Count > 0) _dock.Show(_gaugesPane, SessionDock.BottomId);
+        // The tablet's vitals are in the strip under the toolbar: the Gauges window only through Windows.
         foreach (var (pane, _) in _windowViews.Values) _dock.Show(pane);
     }
 
@@ -2237,6 +2372,8 @@ internal sealed class SessionView : UserControl
             UpdatePhoneGauge(id, caption, value, max, color);
             return;
         }
+        // The vitals strip under the toolbar shows them; the Gauges window stays for Windows › Gauges.
+        UpdateStripGauge(id, caption, value, max, color);
         if (!_gaugeViews.TryGetValue(id, out var gauge))
         {
             // One row per gauge: caption, a bar filling the pane's width, the percentage.
@@ -2255,7 +2392,6 @@ internal sealed class SessionView : UserControl
             _gauges.Children.Add(percent);
             gauge = (bar, label, percent);
             _gaugeViews[id] = gauge;
-            if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
         }
         gauge.Caption.Text = caption.Length > 0 ? DisplayText.StripAnsi(caption) : id;
         gauge.Bar.Maximum = max > 0 ? max : 100;
@@ -2317,7 +2453,7 @@ internal sealed class SessionView : UserControl
             _gauges.Children.Add(cell);
             gauge = (bar, label, cell);
             _phoneGauges[id] = gauge;
-            if (!_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
+            if (!GaugesOff && !_dock.IsShown(_gaugesPane) && !_closedByUser.Contains(_gaugesPane.Id)) _dock.Show(_gaugesPane, SessionDock.BottomId);
         }
         gauge.Bar.Maximum = max > 0 ? max : 100;
         gauge.Bar.Value = Math.Clamp(value, 0, gauge.Bar.Maximum);

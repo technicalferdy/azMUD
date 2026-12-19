@@ -45,6 +45,11 @@ internal static class Icons
     /// <summary>Level Up: two chevrons pointing up (the desktop toolbar's).</summary>
     public static readonly Geometry LevelUp = Parse("M12,2.5 L21,11.5 L18.6,13.9 L12,7.3 L5.4,13.9 L3,11.5 Z M12,10 L21,19 L18.6,21.4 L12,14.8 L5.4,21.4 L3,19 Z");
 
+    /// <summary>The vitals strip's icons: a heart (HP), a star (mana), a boot (moves).</summary>
+    public static readonly Geometry Heart = Parse("M12,21 C12,21 4.5,16.4 2.7,11.6 C1.4,8.1 3.6,4.5 7.2,4.5 C9.2,4.5 10.8,5.6 12,7.3 C13.2,5.6 14.8,4.5 16.8,4.5 C20.4,4.5 22.6,8.1 21.3,11.6 C19.5,16.4 12,21 12,21 Z");
+    public static readonly Geometry Star = Parse("M12,2.5 L14.6,8.7 L21.3,9.3 L16.2,13.7 L17.8,20.3 L12,16.8 L6.2,20.3 L7.8,13.7 L2.7,9.3 L9.4,8.7 Z");
+    public static readonly Geometry Boot = Parse("M7,3 H12 L13,11 L19,13.2 C20.3,13.7 21,14.9 21,16.2 V20 H4 V16.5 C4,15.5 4.6,14.6 5.5,14.2 L7,13.5 Z");
+
     public static readonly Geometry More = Parse("M3.5,12 A2,2 0 1 0 7.5,12 A2,2 0 1 0 3.5,12 Z M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z M16.5,12 A2,2 0 1 0 20.5,12 A2,2 0 1 0 16.5,12 Z");
 
     /// <summary>Chevrons for the toolbar's show/hide pill.</summary>

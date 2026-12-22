@@ -80,6 +80,10 @@
       <MenuItem Header="Auto Hide"
                 Command="{Binding Factory.PinDockable, FallbackValue={x:Null}}"
                 CommandParameter="{Binding ActiveDockable}" />
+      <!-- The window's own font and size (named windows: chat, captures, Vitals). -->
+      <MenuItem Header="Font…"
+                Command="{Binding ((docking:SessionDockFactory)Factory).FontCommand, FallbackValue={x:Null}}"
+                CommandParameter="{Binding ActiveDockable}" />
       <!-- cMUD's Transparency (each window's system menu): a docked panel floats first. -->
       <MenuItem Header="Transparency">
         <MenuItem Header="Opaque"

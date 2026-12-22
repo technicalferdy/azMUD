@@ -44,14 +44,21 @@ internal sealed class PreferencesView : UserControl
     private bool _split;
 
     /// <summary>A section: its name, a line saying how it is set, and its settings.</summary>
-    private sealed record Section(string Name, Func<string> Summary, Control Page);
+    private sealed record Section(string Name, Func<string> Summary, Control Page, Action? Opening = null);
+
+    /// <summary>The session's windows and their own fonts (Window fonts): their names, a window's font and size, and setting them.</summary>
+    internal sealed record WindowFonts(Func<IReadOnlyList<string>> Names, Func<string, (string? Font, double Size)> Get, Action<string, string?, double> Set);
+
+    private readonly WindowFonts? _windowFonts;
+    private readonly StackPanel _windowFontRows = new() { Spacing = 14 };
 
     /// <param name="changed">A setting changed: apply them all (and save the session).</param>
     /// <param name="close">Done.</param>
-    public PreferencesView(SessionPreferences prefs, Action changed, Action close)
+    public PreferencesView(SessionPreferences prefs, Action changed, Action close, WindowFonts? windowFonts = null)
     {
         _prefs = prefs;
         _changed = changed;
+        _windowFonts = windowFonts;
 
         // ---- Text
         _font = new ComboBox
@@ -117,6 +124,9 @@ internal sealed class PreferencesView : UserControl
                 Page(Note("The app's colours, for every session, applied at once and kept. The game's own colours stay as they are."), _themeRows)),
             new("Text", () => $"{FontLabel(_prefs.FontName)} · {_prefs.FontSize:0} pt",
                 Page(Row("Font", _font), Row("Size", _size), Block(PhoneSettingsEditorView.Caption("SAMPLE"), _sample))),
+            new("Window fonts", () => WindowFontsSummary(),
+                Page(Note("Each window can have a font and size of its own. \"Same as the output\" follows the Text section's font; size 0 its size."), _windowFontRows),
+                FillWindowFonts),
             new("Word wrap", () => !_prefs.WordWrap ? "Off" : _prefs.AutoWrap ? "At the window's width" : $"At column {_prefs.WrapColumn}",
                 Page(_wordWrap, _autoWrap, Row("Wrap column", _wrapColumn), Note("Scripts can change wrapping for the session with #WRAP."))),
             new("Command line", () => _prefs.AutoClear ? "Cleared after sending" : "The last command stays, selected",
@@ -222,6 +232,7 @@ internal sealed class PreferencesView : UserControl
 
     private void OpenSection(Section? section)
     {
+        section?.Opening?.Invoke();
         _open = section ?? (_split ? _open : null);
         if (_open is not null)
         {
@@ -356,6 +367,67 @@ internal sealed class PreferencesView : UserControl
     }
 
     private static string FontLabel(string name) => name == "monospace" ? "System monospace" : name;
+
+    private const string SameFont = "Same as the output";
+
+    private string WindowFontsSummary()
+    {
+        if (_windowFonts is null) return "Not available here";
+        var own = _windowFonts.Names().Count(n => _windowFonts.Get(n) is { } f && (f.Font is { Length: > 0 } || f.Size > 0));
+        return own == 0 ? "All as the output" : $"{own} window{(own == 1 ? "" : "s")} with their own";
+    }
+
+    /// <summary>The Window fonts page: a font and a size for each of the session's windows (made again as it opens).</summary>
+    private void FillWindowFonts()
+    {
+        _windowFontRows.Children.Clear();
+        if (_windowFonts is null) return;
+        var names = _windowFonts.Names();
+        if (names.Count == 0)
+        {
+            _windowFontRows.Children.Add(Note("This session has no windows yet: they appear here once the game opens them."));
+            return;
+        }
+        foreach (var name in names)
+        {
+            var (font, size) = _windowFonts.Get(name);
+            var fonts = new List<string> { SameFont };
+            fonts.AddRange(FontNames(font is { Length: > 0 } ? font : _prefs.FontName));
+            var picker = new ComboBox
+            {
+                ItemsSource = fonts,
+                SelectedItem = font is { Length: > 0 } ? fonts.FirstOrDefault(f => string.Equals(f, font, StringComparison.OrdinalIgnoreCase)) ?? SameFont : SameFont,
+                ItemTemplate = new FuncDataTemplate<string>((n, _) => new TextBlock
+                {
+                    Text = n == SameFont ? $"{SameFont} ({FontLabel(_prefs.FontName)})" : n == "monospace" ? "monospace (the system's)" : n ?? "",
+                    FontFamily = string.IsNullOrWhiteSpace(n) || n == SameFont ? MobileFonts.Family(_prefs.FontName) : MobileFonts.Family(n),
+                }),
+                HorizontalAlignment = HorizontalAlignment.Stretch, MaxDropDownHeight = 420, MinHeight = 44,
+            };
+            var sizeBox = new NumericUpDown { Minimum = 0, Maximum = 32, Increment = 1, FormatString = "0", MinWidth = 130, MinHeight = 44, Value = (decimal)size };
+            var sample = new TextBlock
+            {
+                Text = "You are hungry.  0123456789", Background = AppTheme.OutputBackground, Foreground = AppTheme.OutputText,
+                Padding = new Thickness(10, 6), TextWrapping = TextWrapping.Wrap,
+            };
+            void Show()
+            {
+                var picked = picker.SelectedItem as string;
+                sample.FontFamily = MobileFonts.Family(picked is null || picked == SameFont ? _prefs.FontName : picked);
+                sample.FontSize = sizeBox.Value is { } v && v > 0 ? (double)v : _prefs.FontSize;
+            }
+            void Save()
+            {
+                var picked = picker.SelectedItem as string;
+                _windowFonts.Set(name, picked is null || picked == SameFont ? null : picked, sizeBox.Value is { } v && v > 0 ? (double)v : 0);
+                Show();
+            }
+            picker.SelectionChanged += (_, _) => Save();
+            sizeBox.ValueChanged += (_, _) => Save();
+            Show();
+            _windowFontRows.Children.Add(Block(PhoneSettingsEditorView.Caption(name.ToUpperInvariant()), picker, Row("Size (0: the output's)", sizeBox), sample));
+        }
+    }
 
     private static List<string> FontNames(string current)
     {

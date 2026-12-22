@@ -404,12 +404,10 @@ public static class MainMenu
             Item("Commands and Functions", vm.OpenHelpCommand, PlatformInfo.IsMacOS ? Gesture(Key.OemQuestion, KeyModifiers.Shift) : new KeyGesture(Key.F1)),
             Separator(),
             Item("cMUD Online Help", vm.OpenOnlineHelpCommand));
-        if (!PlatformInfo.IsMacOS)
-        {
-            help.Add(Separator());
-            help.Add(Item("Check for Updates…", vm.CheckForUpdatesCommand));
-            help.Add(Item("About azMUD", vm.AboutCommand));
-        }
+        // On the Mac too: the azMUD menu has them as well, but macOS can keep Avalonia's default app menu in its place.
+        help.Add(Separator());
+        help.Add(Item("Check for Updates…", vm.CheckForUpdatesCommand));
+        help.Add(Item("About azMUD", vm.AboutCommand));
 
         // cMUD's "Macros override menu shortcuts": a shortcut the active session has a macro on leaves the menu item while
         // it does (every shortcut of the bar, remembered once, restored when the macro goes).

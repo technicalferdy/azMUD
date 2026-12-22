@@ -36,8 +36,9 @@ public sealed class ProfileLibrary : IDisposable
         _store = store;
         _time = time ?? TimeProvider.System;
         _dispatcher = dispatcher ?? AvaloniaScriptDispatcher.Shared;
-        Profiles = new ObservableCollection<Profile>(store.LoadAll());
-        if (Profiles.Count == 0) Add(SampleProfiles.CreateDemo());
+        // The Demo World (a fake built-in MUD) is no longer offered: a saved copy from an earlier version is left out of
+        // the list (azMUD --demo still opens it).
+        Profiles = new ObservableCollection<Profile>(store.LoadAll().Where(p => !SampleProfiles.IsDemo(p)));
     }
 
     public ObservableCollection<Profile> Profiles { get; }

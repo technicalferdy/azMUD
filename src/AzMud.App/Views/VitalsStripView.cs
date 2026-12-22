@@ -11,7 +11,7 @@ using AppTheme = AzMud.Mobile.AppTheme;
 namespace AzMud.App.Views;
 
 /// <summary>
-/// The vitals strip under the toolbar (design B, as the tablet's): one cell per gauge of the session (HP, mana, moves…),
+/// The vitals strip, in the Vitals window (design B, as the tablet's): one cell per gauge of the session (HP, mana, moves…),
 /// each a big number over its maximum, the percentage, and a thin bar in the gauge's colour; a cell under a quarter is
 /// tinted red. The tick countdown sits at the end. Hidden while the session has no gauges. A click on a gauge runs its
 /// command, as on the status strip.
@@ -21,7 +21,7 @@ public sealed class VitalsStripView : UserControl
     private static readonly IBrush Low = new SolidColorBrush(Color.Parse("#E5534B"));
     private static readonly IBrush LowTint = new SolidColorBrush(Color.FromArgb(0x26, 0xE5, 0x53, 0x4B));
 
-    private readonly Grid _cells = new() { Margin = new Thickness(10, 6) };
+    private readonly Grid _cells = new() { Margin = new Thickness(10, 6), VerticalAlignment = VerticalAlignment.Center };
     private SessionViewModel? _session;
     private readonly List<GaugeViewModel> _watched = [];
 
@@ -30,8 +30,6 @@ public sealed class VitalsStripView : UserControl
         Content = new Border
         {
             Child = _cells,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = AppTheme.Line,
         };
         IsVisible = false;
     }

@@ -13,17 +13,20 @@
                         Controller="{Binding Input}"
                         PasswordChar="{Binding Input.PasswordChar}"
                         PlaceholderText="{Binding Name, StringFormat='Commands for {0}'}"
-                        FontFamily="{Binding Display.OutputFont}"
-                        FontSize="{Binding Display.OutputFontSize}" />
+                        FontFamily="{Binding EffectiveFont}"
+                        FontSize="{Binding EffectiveFontSize}" />
     </Border>
     <Panel DockPanel.Dock="Bottom" x:Name="StatusArea" IsVisible="{Binding HasStatusBar}">
       <v:StatusStripView DataContext="{Binding Status}" />
     </Panel>
+    <!-- The Vitals window: the session's gauges as the vitals strip (hidden in every other window, and without gauges);
+         while it shows, it takes the window's place of the text. -->
+    <v:VitalsStripView DockPanel.Dock="Top" x:Name="VitalsBar" DataContext="{Binding Vitals}" />
     <c:MudOutputView x:Name="OutputView"
                      Classes.noScroll="{Binding !IsScrolling}"
                      Buffer="{Binding Output}"
-                     FontFamily="{Binding Display.OutputFont}"
-                     FontSize="{Binding Display.OutputFontSize}"
+                     FontFamily="{Binding EffectiveFont}"
+                     FontSize="{Binding EffectiveFontSize}"
                      SplitScrollback="False"
                      ShowTimestamps="{Binding ShowTimestamps}"
                      DeltaTimestamps="{Binding DeltaTimestamps}"

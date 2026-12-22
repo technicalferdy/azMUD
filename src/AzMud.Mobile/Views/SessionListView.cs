@@ -76,7 +76,6 @@ internal sealed class SessionListView : UserControl
         _savedList.Children.Clear();
         AddSaved(_main.Preset, Address(_main.Preset));
         if (PresetSession.Only) return;
-        AddSaved(_main.Demo, "A fake MUD built into the app: no network, no scripts.");
         AddSaved(_main.Loopback, "An in-process MUD with GMCP, run by the real engine with zScript and Lua.");
         foreach (var profile in _main.Profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
             AddSaved(profile, Address(profile) + (profile.UseTls ? " · TLS" : ""));

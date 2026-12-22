@@ -117,9 +117,6 @@
       </Grid>
     </Border>
 
-    <!-- The vitals strip (the session's gauges, big numbers and thin bars, the tick at the end): hidden without gauges. -->
-    <v:VitalsStripView DockPanel.Dock="Top" DataContext="{Binding MainTab}" />
-
     <!--
       Session tabs: one per session in the main window (File › Open Session… opens a new one; × closes the tab and
       disconnects). A tab dragged off the strip (or double-clicked, or its menu's Move to New Window) goes into a window of

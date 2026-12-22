@@ -31,7 +31,7 @@ public sealed partial class PreferenceCatalog
     /// <summary>How long the splash screen shows at startup, in seconds (0: not at all). Hidden: no editor in the app.</summary>
     public const string SplashSecondsId = "SplashSeconds";
 
-    public const int DefaultSplashSeconds = 5;
+    public const int DefaultSplashSeconds = 0; // off: no donation splash at startup (set SplashSeconds to bring it back)
 
     /// <summary>The app icon azMUD shows while it runs (an id of <see cref="AppIcons.All"/>).</summary>
     public const string AppIconId = "AppIcon";

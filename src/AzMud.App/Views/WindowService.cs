@@ -125,6 +125,13 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
         await dialog.ShowDialog(Owner);
     }
 
+    public async Task ShowWindowFontAsync(WindowFontViewModel font)
+    {
+        var dialog = new WindowFontWindow(font);
+        font.CloseRequested += (_, _) => dialog.Close();
+        await dialog.ShowDialog(Owner);
+    }
+
     public async Task ShowWindowOptionsAsync(WindowOptionsViewModel options)
     {
         var dialog = new WindowOptionsWindow { DataContext = options };

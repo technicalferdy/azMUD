@@ -15,6 +15,11 @@ public partial class NamedWindowView : UserControl
     public NamedWindowView()
     {
         InitializeComponent();
+        // The Vitals window: the strip, while it has gauges, instead of the window's text.
+        VitalsBar.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) OutputView.IsVisible = !VitalsBar.IsVisible;
+        };
     }
 
     public MudOutputView Output => OutputView;

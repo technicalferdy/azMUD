@@ -37,12 +37,19 @@ public sealed partial class SessionViewModel
     /// Sets up a new named window: its command line (into the session) and status bar, and its other Window Options
     /// (scrollback, word wrap, timestamps), from the profile's options.
     /// </summary>
+    /// <summary>The named window the vitals strip goes in.</summary>
+    public const string VitalsWindowName = "Vitals";
+
     private void ConfigureNamedWindow(NamedWindowViewModel window)
     {
         window.Submit = SubmitFromWindow;
         window.Status = StatusStrip;
+        // The Vitals window (the DSLPNP's, docked under the output) holds the vitals strip: movable and dockable with it.
+        window.Vitals = string.Equals(window.Name, VitalsWindowName, StringComparison.OrdinalIgnoreCase) ? this : null;
         window.Images = InlineImages;
+        window.FollowDisplay();
         window.EditOptions = EditWindowOptionsAsync;
+        window.EditFont = EditWindowFontAsync;
         if (_session?.Profile is { } profile)
         {
             string? Option(string option) => profile.Options.GetValueOrDefault(WindowOptionKey(window.Name, option));
@@ -51,6 +58,8 @@ public sealed partial class SessionViewModel
             window.WordWrap = Option("wordwrap") != "0";
             window.ScrollbackLines = int.TryParse(Option("scrollback"), out var lines) && lines > 0 ? lines : 0;
             window.Timestamps = Option("timestamps") switch { "1" => "1", "0" => "0", _ => "" };
+            window.FontName = Option("font") is { Length: > 0 } font ? font : null;
+            window.FontSize = double.TryParse(Option("fontsize"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var size) && size > 0 ? size : 0;
         }
         ApplyWindowScrollback(window);
         ApplyWindowDisplay(window);
@@ -72,6 +81,15 @@ public sealed partial class SessionViewModel
         window.RaiseOptionsChanged();
     }
 
+    /// <summary>Font…: the window's font picker; Save applies and keeps the font, Cancel changes nothing.</summary>
+    internal async Task EditWindowFontAsync(NamedWindowViewModel window)
+    {
+        var font = new WindowFontViewModel(window);
+        await Shell.Windows.ShowWindowFontAsync(font);
+        if (!font.Saved || FindNamedWindow(window.Name) is not { } open || !ReferenceEquals(open, window)) return;
+        window.RaiseOptionsChanged();
+    }
+
     /// <summary>A window's Window Options changed: kept in the profile for the next time it opens.</summary>
     private void SaveWindowOptions(NamedWindowViewModel window)
     {
@@ -81,6 +99,8 @@ public sealed partial class SessionViewModel
         Set(WindowOptionKey(window.Name, "wordwrap"), window.WordWrap ? null : "0");
         Set(WindowOptionKey(window.Name, "scrollback"), window.ScrollbackLines > 0 ? window.ScrollbackLines.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
         Set(WindowOptionKey(window.Name, "timestamps"), window.Timestamps.Length > 0 ? window.Timestamps : null);
+        Set(WindowOptionKey(window.Name, "font"), window.FontName is { Length: > 0 } font ? font : null);
+        Set(WindowOptionKey(window.Name, "fontsize"), window.FontSize > 0 ? window.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
         Shell.Library.MarkDirty(profile);
 
         void Set(string key, string? value)

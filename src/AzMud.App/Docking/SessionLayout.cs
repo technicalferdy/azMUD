@@ -42,6 +42,7 @@ public sealed class SessionLayout : ObservableObject
         Factory = new SessionDockFactory { WindowTitle = WindowTitleFor };
         Factory.FloatToolCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) Float(t); });
         Factory.DockToolCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockBack(t); });
+        Factory.FontCommand = new RelayCommand<IDockable?>(d => { if (d is NamedWindowTool w) _ = w.Window.OpenFont(); }, d => d is NamedWindowTool);
         Factory.DockToolTopCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Top); });
         Factory.DockToolRightCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Right); });
         Factory.DockToolBottomCommand = new RelayCommand<IDockable?>(d => { if (d is SessionTool t) DockAt(t, DockIds.Bottom); });

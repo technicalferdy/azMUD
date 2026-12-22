@@ -12,8 +12,30 @@ namespace AzMud.App.ViewModels;
 public sealed partial class NamedWindowViewModel(string name, int capacity, Action<NamedWindowViewModel> close,
     DisplaySettings? display = null, System.Windows.Input.ICommand? linkCommand = null) : ViewModelBase, AzMud.App.Controls.IOutputMenuProvider
 {
-    /// <summary>The fonts it is shown with (the session's display settings).</summary>
+    /// <summary>The fonts it is shown with (the session's display settings), unless it has its own (<see cref="FontName"/>).</summary>
     public DisplaySettings Display { get; } = display ?? new DisplaySettings();
+
+    /// <summary>The window's own font (Window Options › Font), or null for the session's output font.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveFont))]
+    public partial string? FontName { get; set; }
+
+    /// <summary>The window's own font size (Window Options), or 0 for the session's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveFontSize))]
+    public partial double FontSize { get; set; }
+
+    /// <summary>The font the window's text and command line are in: its own, else the session's.</summary>
+    public Avalonia.Media.FontFamily EffectiveFont => FontName is { Length: > 0 } name ? new Avalonia.Media.FontFamily(name) : Display.OutputFont;
+
+    public double EffectiveFontSize => FontSize > 0 ? FontSize : Display.OutputFontSize;
+
+    /// <summary>The session's font changes reach the windows that use it (called once, as the window is set up).</summary>
+    internal void FollowDisplay() => Display.PropertyChanged += (_, e) =>
+    {
+        if (e.PropertyName == nameof(DisplaySettings.OutputFont)) OnPropertyChanged(nameof(EffectiveFont));
+        if (e.PropertyName == nameof(DisplaySettings.OutputFontSize)) OnPropertyChanged(nameof(EffectiveFontSize));
+    };
 
     /// <summary>Runs a clicked link (the session's link handler).</summary>
     public System.Windows.Input.ICommand? LinkCommand { get; } = linkCommand;
@@ -70,6 +92,12 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
     /// <summary>The window has a status bar of its own: the session's status bar items and gauges.</summary>
     [ObservableProperty] public partial bool HasStatusBar { get; set; }
 
+    /// <summary>
+    /// The session whose gauges the window shows as the vitals strip (big numbers, thin bars, the tick), for the window
+    /// named Vitals (the DSLPNP's); null for every other window.
+    /// </summary>
+    [ObservableProperty] public partial SessionViewModel? Vitals { get; set; }
+
     /// <summary>Its text is word-wrapped (Window Options; off, long lines scroll sideways).</summary>
     [ObservableProperty] public partial bool WordWrap { get; set; } = true;
 
@@ -90,6 +118,15 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
     public async Task OpenOptions()
     {
         if (EditOptions is { } edit) await edit(this);
+    }
+
+    /// <summary>Opens the font picker for this window (the session shows it).</summary>
+    public Func<NamedWindowViewModel, Task>? EditFont { get; set; }
+
+    /// <summary>Font…: the window's own font and size, with a preview.</summary>
+    public async Task OpenFont()
+    {
+        if (EditFont is { } edit) await edit(this);
     }
 
     /// <summary>The options were changed (the dialog's Save): the session applies and keeps them.</summary>
@@ -129,6 +166,8 @@ public sealed partial class NamedWindowViewModel(string name, int capacity, Acti
             ToolTip: "Window Options: a command line of this window's own"),
         new AzMud.App.Controls.OutputMenuEntry(HasStatusBar ? "Hide Status Bar" : "Show Status Bar", ToggleStatusBar,
             ToolTip: "Window Options: the status bar under this window"),
+        new AzMud.App.Controls.OutputMenuEntry("Font…", () => _ = OpenFont(),
+            ToolTip: "This window's own font and size"),
         new AzMud.App.Controls.OutputMenuEntry("Window Options…", () => _ = OpenOptions(),
             ToolTip: "This window's command line, status bar, scrollback, word wrap and timestamps"),
     ]);

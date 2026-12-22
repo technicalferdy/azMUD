@@ -49,7 +49,7 @@ public partial class App : Application
             AppPaths.EnsureHome();
             AppDataMigration.RunDefault(credentials);
             var library = new ProfileLibrary(new CredentialProfileStore(new NativeProfileStore(), credentials));
-            // The DSLMUD session this build ships with (settings, layout and map), the first time no session connects to DSL.
+            // The DSLMUD session this build ships with (settings, layout and map), once per computer (installs and upgrades; deleting it sticks).
             DesktopPreset.Ensure(library);
             var window = new MainWindow();
             var windows = new WindowService(window, library);

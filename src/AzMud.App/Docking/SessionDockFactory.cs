@@ -34,6 +34,9 @@ public sealed class SessionDockFactory : Factory
     /// <inheritdoc cref="FloatToolCommand"/>
     public System.Windows.Input.ICommand? DockToolCommand { get; set; }
 
+    /// <summary>The ▾ menu's Font…: a window's own font (named windows; disabled for the other tools).</summary>
+    public System.Windows.Input.ICommand? FontCommand { get; set; }
+
     /// <summary>The ▾ menu's Dock At › Top (above the output), Right and Bottom.</summary>
     public System.Windows.Input.ICommand? DockToolTopCommand { get; set; }
 

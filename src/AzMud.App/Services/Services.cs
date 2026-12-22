@@ -88,6 +88,9 @@ public interface IWindowService
     /// <summary>Ctrl+Shift+Enter on the command line: cMUD's command editor, Send or Cancel (modal).</summary>
     Task ShowCommandEditorAsync(CommandEditorViewModel editor) => Task.CompletedTask;
 
+    /// <summary>A window's ▾ (or right-click) › Font…: its font and size with a preview, Save or Cancel (modal).</summary>
+    Task ShowWindowFontAsync(WindowFontViewModel font) => Task.CompletedTask;
+
     /// <summary>A capture window's right-click › Window Options…: its options, Save or Cancel (modal).</summary>
     Task ShowWindowOptionsAsync(WindowOptionsViewModel options) => Task.CompletedTask;
 

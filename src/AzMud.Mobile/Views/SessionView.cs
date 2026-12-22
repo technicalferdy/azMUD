@@ -2189,7 +2189,7 @@ internal sealed class SessionView : UserControl
             // A tablet: a floating window, like the package editor (its own place and size).
             if (_prefsWindow is null)
             {
-                var view = new PreferencesView(_prefs, PreferencesChanged, ClosePreferencesWindow);
+                var view = new PreferencesView(_prefs, PreferencesChanged, ClosePreferencesWindow, WindowFontAccess());
                 view.SetDoneVisible(false);
                 _prefsWindow = new FloatingWindow("Preferences", view, Session.Profile.Options.GetValueOrDefault(PrefsWindowOption), frame =>
                 {
@@ -2213,7 +2213,7 @@ internal sealed class SessionView : UserControl
             {
                 _dock.Hide(_prefsPane!);
                 _shell?.Select(PhoneShell.Tab.Output);
-            }));
+            }, WindowFontAccess()));
             _dock.Register(_prefsPane);
         }
         _dock.Show(_prefsPane);
@@ -2240,7 +2240,9 @@ internal sealed class SessionView : UserControl
     private void ApplyPreferences()
     {
         var font = MobileFonts.Family(_prefs.FontName);
-        foreach (var view in OutputViews()) ApplyTo(view);
+        ApplyTo(_output);
+        foreach (var (name, window) in _windowViews) ApplyTo(window.View, name);
+        if (_allChat is not null) ApplyTo(_allChat);
         _input.FontFamily = font;
         if (Session is MobileClientSession client)
         {
@@ -2250,12 +2252,43 @@ internal sealed class SessionView : UserControl
         }
     }
 
-    private void ApplyTo(OutputView view)
+    private void ApplyTo(OutputView view, string? window = null)
     {
-        view.Font = MobileFonts.Family(_prefs.FontName);
-        view.TextSize = _prefs.FontSize;
+        // A window's own font and size (Prefs › Window fonts; the desktop's Window Options › Font), else the output's.
+        (string? Font, double Size) own = window is null ? (null, 0) : WindowFont(window);
+        view.Font = MobileFonts.Family(own.Font is { Length: > 0 } font ? font : _prefs.FontName);
+        view.TextSize = own.Size > 0 ? own.Size : _prefs.FontSize;
         view.SetWordWrap(_prefs.WordWrap, _prefs.AutoWrap ? 0 : _prefs.WrapColumn);
     }
+
+    /// <summary>The key a window's own setting is kept under in the session (the desktop's, so both read it).</summary>
+    private static string WindowOptionKey(string window, string option) => $"azmud.window.{window.Trim().ToLowerInvariant()}.{option}";
+
+    /// <summary>A window's own font and size (null and 0: the output's).</summary>
+    private (string? Font, double Size) WindowFont(string window)
+    {
+        var options = Session.Profile.Options;
+        var font = options.GetValueOrDefault(WindowOptionKey(window, "font"));
+        var size = double.TryParse(options.GetValueOrDefault(WindowOptionKey(window, "fontsize")), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 0;
+        return (string.IsNullOrWhiteSpace(font) ? null : font, size);
+    }
+
+    /// <summary>Prefs › Window fonts: the session's windows, and setting one's font (applied at once, saved shortly).</summary>
+    private PreferencesView.WindowFonts WindowFontAccess() => new(
+        () => _windowViews.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList(),
+        WindowFont,
+        (window, font, size) =>
+        {
+            var options = Session.Profile.Options;
+            if (font is { Length: > 0 }) options[WindowOptionKey(window, "font")] = font;
+            else options.Remove(WindowOptionKey(window, "font"));
+            if (size > 0) options[WindowOptionKey(window, "fontsize")] = size.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            else options.Remove(WindowOptionKey(window, "fontsize"));
+            if (_windowViews.TryGetValue(window, out var open)) ApplyTo(open.View, window);
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        });
 
     private IEnumerable<OutputView> OutputViews()
     {
@@ -2269,7 +2302,7 @@ internal sealed class SessionView : UserControl
     {
         if (_windowViews.TryGetValue(name, out var window)) return window;
         var view = new OutputView(_linkCommand);
-        ApplyTo(view);
+        ApplyTo(view, name);
         var pane = new WindowPane(name, view);
         _dock.Register(pane);
         window = (pane, view);

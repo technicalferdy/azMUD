@@ -22,24 +22,32 @@ internal static class DesktopPreset
     private const string SettingsResource = "preset/DSLPNP.xml";
     private const string LayoutResource = "preset/layout.desktop.json";
 
-    /// <summary>Makes the DSLMUD session if this build carries it and no session connects to DSL. Never throws.</summary>
+    /// <summary>Written once DSLMUD has been added (~/.azMUD/dslmud-added): it is not added again after the player deletes it.</summary>
+    private static string MarkerFile => Path.Combine(AppPaths.Home, "dslmud-added");
+
+    /// <summary>
+    /// Makes the DSLMUD session once (a fresh install, or the first start after an upgrade, when there is none of that name): with the bundled settings, layout and
+    /// map when this build carries them, else a plain session that connects to DSL (and DSL's map, if bundled). Never throws.
+    /// </summary>
     public static void Ensure(ProfileLibrary library)
     {
         try
         {
-            var assembly = typeof(DesktopPreset).Assembly;
-            if (assembly.GetManifestResourceInfo(SettingsResource) is null) return;
+            // The player's own DSL sessions keep their settings; one with no map (or whose map file is gone) gets DSL's.
             var dsl = library.Profiles.Where(p => string.Equals(p.Host?.Trim(), Host, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (dsl.Count > 0)
+            if (dsl.Count > 0) AttachMap(library, dsl);
+            // Added once per computer, on a fresh install or the first start after an upgrade (beside any DSL sessions of the
+            // player's own); a marker file remembers it, so a DSLMUD the player deletes stays deleted.
+            if (File.Exists(MarkerFile)) return;
+            if (!library.Profiles.Any(p => string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)))
             {
-                // The player's own DSL sessions keep their settings; one with no map (or whose map file is gone) gets DSL's.
-                AttachMap(library, dsl);
-                return;
+                var profile = Create();
+                library.Add(profile);
+                WriteLayout(profile);
             }
-            var profile = Create();
-            library.Add(profile);
-            WriteLayout(profile);
+            Directory.CreateDirectory(Path.GetDirectoryName(MarkerFile)!);
+            File.WriteAllText(MarkerFile, "DSLMUD was added to this computer's sessions; delete this file to have it added again.\n");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -61,10 +69,20 @@ internal static class DesktopPreset
         }
     }
 
-    /// <summary>A new DSLMUD profile: the bundled settings imported into it, connected to DSL, with DSL's map.</summary>
+    /// <summary>A new DSLMUD profile connected to DSL: the bundled settings imported into it when there are any, and DSL's map.</summary>
     private static Profile Create()
     {
         var profile = new Profile { Name = Name, Host = Host, Port = Port };
+        if (typeof(DesktopPreset).Assembly.GetManifestResourceInfo(SettingsResource) is not null) ImportSettings(profile);
+        // DSL's world map, shipped with the build (Level Up finds its way with it too).
+        WorldMap.InstallBundled();
+        if (File.Exists(WorldMap.FilePath)) profile.MapFile = WorldMap.FilePath;
+        return profile;
+    }
+
+    /// <summary>The bundled DSLPNP settings, imported into the profile (its connection kept).</summary>
+    private static void ImportSettings(Profile profile)
+    {
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "azMUD-preset-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
@@ -84,10 +102,6 @@ internal static class DesktopPreset
         // The XML holds no host; the merge only fills blanks, so put the connection back in case it did.
         profile.Host = Host;
         profile.Port = Port;
-        // DSL's world map, shipped with the build (Level Up finds its way with it too).
-        WorldMap.InstallBundled();
-        if (File.Exists(WorldMap.FilePath)) profile.MapFile = WorldMap.FilePath;
-        return profile;
     }
 
     /// <summary>The bundled desktop layout as the session's starting layout (sessions/DSLMUD/layout.json).</summary>

@@ -49,7 +49,8 @@ internal static class PresetSession
             profile.Options[GaugesOption] = Gauges;
             changed = true;
         }
-        return UpdateCaptures(profile) | changed;
+        // The travel scripts (travel, setaffiliation, portals, continents, door marking): added once per bundle.
+        return UpdateCaptures(profile) | PresetTravel.Apply(profile) | changed;
     }
 
     /// <summary>

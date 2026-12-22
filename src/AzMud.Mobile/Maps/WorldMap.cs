@@ -33,6 +33,10 @@ public sealed class WorldMap
             var build = "bundle:" + assembly.ManifestModule.ModuleVersionId;
             var source = File.Exists(SourcePath) ? File.ReadAllText(SourcePath).Trim() : null;
             if (File.Exists(FilePath) && (source == build || source?.StartsWith("download:", StringComparison.Ordinal) == true)) return;
+            // A map the player has mapped in since it was put there (saved after the note of where it came from) is
+            // theirs: a new build does not replace it, or a night's mapping would be lost at the next update.
+            if (File.Exists(FilePath) && File.Exists(SourcePath)
+                && File.GetLastWriteTimeUtc(FilePath) > File.GetLastWriteTimeUtc(SourcePath).AddMinutes(1)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             var temp = FilePath + ".new";
             using (var target = File.Create(temp)) bundled.CopyTo(target);

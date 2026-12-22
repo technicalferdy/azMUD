@@ -58,6 +58,7 @@
   <ItemGroup Label="Preset session">
     <EmbeddedResource Include="Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="Presets\DSLMUD\layout.json" LogicalName="preset/layout.json" Condition="Exists('Presets\DSLMUD\layout.json')" />
+    <EmbeddedResource Include="Presets\DSLMUD\travel.azmud.json" LogicalName="preset/travel.azmud.json" Condition="Exists('Presets\DSLMUD\travel.azmud.json')" />
     <!-- Shattered Archive's world map (build/mobile.sh map-fetch): copied into place on first launch (Maps/WorldMap.cs). -->
     <EmbeddedResource Include="Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('Presets\Maps\DSLMud.dbm')" />
     <!-- Level Up's mapped areas (the same map-fetch): used until the player updates them (LevelUp/LevelUpCatalog.cs). -->

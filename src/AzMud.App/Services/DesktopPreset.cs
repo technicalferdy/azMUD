@@ -37,6 +37,9 @@ internal static class DesktopPreset
             var dsl = library.Profiles.Where(p => string.Equals(p.Host?.Trim(), Host, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)).ToList();
             if (dsl.Count > 0) AttachMap(library, dsl);
+            // DSLMUD's travel scripts (travel, setaffiliation, portals, continents, door marking), once per bundle.
+            foreach (var preset in library.Profiles.Where(p => string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)).ToList())
+                if (AzMud.Mobile.Sessions.PresetTravel.Apply(preset)) library.Save(preset);
             // Added once per computer, on a fresh install or the first start after an upgrade (beside any DSL sessions of the
             // player's own); a marker file remembers it, so a DSLMUD the player deletes stays deleted.
             if (File.Exists(MarkerFile)) return;
@@ -74,6 +77,7 @@ internal static class DesktopPreset
     {
         var profile = new Profile { Name = Name, Host = Host, Port = Port };
         if (typeof(DesktopPreset).Assembly.GetManifestResourceInfo(SettingsResource) is not null) ImportSettings(profile);
+        AzMud.Mobile.Sessions.PresetTravel.Apply(profile);
         // DSL's world map, shipped with the build (Level Up finds its way with it too).
         WorldMap.InstallBundled();
         if (File.Exists(WorldMap.FilePath)) profile.MapFile = WorldMap.FilePath;

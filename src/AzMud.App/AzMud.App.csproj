@@ -77,6 +77,7 @@
     <Compile Include="..\AzMud.Mobile\Maps\WorldMap.cs" Link="Shared\Maps\WorldMap.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="Shared\Maps\ShatteredMaps.cs" />
     <Compile Include="..\AzMud.Mobile\Affects\*.cs" Link="Shared\Affects\%(Filename)%(Extension)" />
+    <Compile Include="..\AzMud.Mobile\Sessions\PresetTravel.cs" Link="Shared\Sessions\PresetTravel.cs" />
   </ItemGroup>
 
   <!--
@@ -87,6 +88,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json" LogicalName="preset/layout.desktop.json" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json')" />
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\travel.azmud.json" LogicalName="preset/travel.azmud.json" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\travel.azmud.json')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('..\AzMud.Mobile\Presets\Maps\DSLMud.dbm')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\levelup-areas.json" LogicalName="preset/levelup-areas.json" Condition="Exists('..\AzMud.Mobile\Presets\Maps\levelup-areas.json')" />
   </ItemGroup>

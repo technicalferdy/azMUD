@@ -644,7 +644,11 @@ public sealed partial class MapperViewModel : ViewModelBase
                 RefreshNearby();
                 break;
             case nameof(MapViewModel.ZoneId) or nameof(MapViewModel.Zone):
-                OnPropertyChanged(nameof(FilteredZones)); // the zone shown always stays in the filtered list
+                // The zone shown always stays in the filtered list. Only a filtered list needs making again, and after the
+                // picker has finished the selection that may have changed the zone: a new list in the middle of its
+                // selection change throws (Avalonia's SelectedItems reads past the end of the old one).
+                if (ZoneFilter.Trim().Length > 0)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(FilteredZones)));
                 OnPropertyChanged(nameof(SelectedZone));
                 OnPropertyChanged(nameof(SelectedZoneItem));
                 OnPropertyChanged(nameof(ZoneDetail));

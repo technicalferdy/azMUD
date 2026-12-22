@@ -69,7 +69,7 @@ for a in $ARCHS; do
   # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
   rm -rf "$ROOT/src/AzMud.App/obj/Release/net10.0/$rid"
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
-    -p:Version="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$stage/app" -nologo
+    -p:Version="$VERSION" -p:MinVerVersionOverride="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$stage/app" -nologo
   mv "$stage/app/AzMud.App" "$stage/app/azmud"
   chmod +x "$stage/app/azmud"
   rm -f "$stage/app/"*.dbg        # native debug symbols, if any

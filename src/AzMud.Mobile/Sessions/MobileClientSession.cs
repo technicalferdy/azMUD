@@ -117,6 +117,15 @@ internal sealed class MobileClientSession : IMudSession
     /// A zScript expression's value ("@asylum"), worked out on the script thread and handed back on the UI thread (null
     /// when it can't be: no zScript engine, or an error).
     /// </summary>
+    /// <summary>
+    /// The map the session's scripts use (#WALK, #TELEPORT, %roomname, %pathfind…), as the desktop's mapper gives its
+    /// sessions: set and moved on the script thread.
+    /// </summary>
+    internal void SetScriptMap(AzMud.Core.Mapping.IMapService? map) => _session.Post(() => _session.Map = map);
+
+    /// <summary>Runs <paramref name="action"/> on the script thread (where the scripts' map is used).</summary>
+    internal void OnScriptThread(Action action) => _session.Post(action);
+
     public void Evaluate(string expression, Action<string?> result) => _session.Post(() =>
     {
         string? value;

@@ -2029,13 +2029,42 @@ internal sealed class SessionView : UserControl
 
     // ------------------------------------------------------------------ map
 
+    /// <summary>The map DSL sessions' scripts use (travel, #WALK, %roomname…), on the world map's rooms; null until it loads.</summary>
+    private AzMud.Mapper.Services.MapService? _scriptMap;
+
+    /// <summary>
+    /// Gives a DSL session's scripts the world map, as the desktop does: without it the bundled travel scripts (travel,
+    /// healer, mapsync, continent…) find no rooms. Made once the map has loaded, and again if it is replaced.
+    /// </summary>
+    private void EnsureScriptMap(Maps.WorldMap world)
+    {
+        if (Session is not MobileClientSession client) return;
+        if (!PresetSession.Is(Session.Profile) && !string.Equals(Session.Profile.Host?.Trim(), PresetSession.Host, StringComparison.OrdinalIgnoreCase)) return;
+        if (_scriptMap is not null && ReferenceEquals(_scriptMap.Database, world.Database)) return;
+        _scriptMap = new AzMud.Mapper.Services.MapService(world.Database);
+        client.SetScriptMap(_scriptMap);
+    }
+
     /// <summary>The game showed a room: where that is on the world map.</summary>
     private void Locate()
     {
+        if (Maps.WorldMap.Current is { } loaded) EnsureScriptMap(loaded);
         if (_room.Room is not { } name || Maps.WorldMap.Current is not { } world) return;
         if (world.Locate(name, _mapRoom) is { } found)
         {
             _mapRoom = found.RoomId;
+            // The scripts' map follows too (when the room is sure, or it is nowhere yet), as the desktop's marker does.
+            if (_scriptMap is { } scripts && Session is MobileClientSession client)
+            {
+                var room = found.RoomId;
+                var sure = found.Sure;
+                client.OnScriptThread(() =>
+                {
+                    if (scripts.CurrentRoomId != room && (sure || scripts.CurrentRoomId < 0))
+                        // Without clearing the walk queue: a travel walk under way carries on from the room it reached.
+                        scripts.Teleport(room.ToString(System.Globalization.CultureInfo.InvariantCulture), clearQueue: false);
+                });
+            }
             _mapView?.SetCurrentRoom(_mapRoom);
             _watch?.SetZone(world.ZoneOf(_mapRoom) is { Length: > 0 } zone ? zone : null);
         }

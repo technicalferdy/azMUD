@@ -6,8 +6,8 @@ plugins {
 }
 
 // The version people see and the number that must go up for an update to install (build/mobile.sh passes them:
-// -PwearVersion=0.3.4 -PwearBuild=12).
-val wearVersion = (findProperty("wearVersion") as String?) ?: "0.3.4"
+// -PwearVersion=0.3.5 -PwearBuild=12).
+val wearVersion = (findProperty("wearVersion") as String?) ?: "0.3.5"
 val wearBuild = ((findProperty("wearBuild") as String?) ?: "1").toInt()
 
 android {

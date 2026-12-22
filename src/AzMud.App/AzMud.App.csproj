@@ -76,6 +76,7 @@
     <Compile Include="..\AzMud.Mobile\Views\LevelUpView.cs" Link="Shared\LevelUp\LevelUpView.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\WorldMap.cs" Link="Shared\Maps\WorldMap.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="Shared\Maps\ShatteredMaps.cs" />
+    <Compile Include="..\AzMud.Mobile\Affects\*.cs" Link="Shared\Affects\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--

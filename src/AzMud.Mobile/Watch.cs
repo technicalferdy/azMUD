@@ -86,6 +86,9 @@ public sealed class WatchFeed
     /// </summary>
     public Action<string, string?>? LevelUpAction { get; set; }
 
+    /// <summary>Whom you told or who told you lately, newest first (tell notifications offer them too).</summary>
+    public IReadOnlyList<string> RecentTellPartners => _tellPartners;
+
     // Tells kept across restarts (group tells left out), and whom you told or who told you, newest first.
     private const int TellPartners = 8;
     private readonly List<string> _tellPartners = new();

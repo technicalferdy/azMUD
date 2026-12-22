@@ -42,9 +42,11 @@ public sealed partial class SessionViewModel
         engine.Changed += () =>
         {
             StatusStrip.SetItem("levelup", engine.Summary.Length > 0 ? "Level Up: " + engine.Summary : "");
+            StatusStrip.Window.Affects.SetLevelUp(engine.IsActive);
             UpdateLevelUpLit();
         };
         client.Client.GmcpUpdated += OnLevelUpGmcp;
+        client.Client.GmcpUpdated += OnAffectsGmcp;
         _room.Changed += LocateOnWorldMap;
         WorldMap.Loaded += OnWorldMapLoaded;
         _ = WorldMap.LoadAsync();
@@ -54,7 +56,11 @@ public sealed partial class SessionViewModel
     {
         if (_levelUp is { IsActive: true } engine) engine.Stop("the session closed.");
         if (_levelUpWindowOpen) ToggleLevelUp(); // its window belongs to this session's run: closed with it
-        if (_levelUpClient is { } client) client.Client.GmcpUpdated -= OnLevelUpGmcp;
+        if (_levelUpClient is { } client)
+        {
+            client.Client.GmcpUpdated -= OnLevelUpGmcp;
+            client.Client.GmcpUpdated -= OnAffectsGmcp;
+        }
         _room.Changed -= LocateOnWorldMap;
         WorldMap.Loaded -= OnWorldMapLoaded;
         _levelUp = null;
@@ -68,6 +74,12 @@ public sealed partial class SessionViewModel
     {
         _levelUp?.OnLine(text);
         _room.OnLine(text);
+    }
+
+    /// <summary>GMCP (script thread): the Affects window's spells, fighting and language.</summary>
+    private void OnAffectsGmcp(object? sender, GmcpUpdate update)
+    {
+        if (_levelUpClient is { } client) StatusStrip.Window.Affects.OnGmcp(client.Client.Gmcp, update.Package);
     }
 
     /// <summary>GMCP (script thread): DSL's char_data gives the vitals Level Up rests and flees by; remove_affect a buff to cast again.</summary>

@@ -16,6 +16,7 @@ namespace AzMud.App.Views;
 public partial class StatusWindowView : UserControl
 {
     private StatusWindowViewModel? _subscribed;
+    private AzMud.Mobile.Affects.AffectsTracker? _affectsFor;
 
     public StatusWindowView()
     {
@@ -31,6 +32,13 @@ public partial class StatusWindowView : UserControl
         if (_subscribed is { } old) old.PropertyChanged -= OnViewModelPropertyChanged;
         _subscribed = DataContext as StatusWindowViewModel;
         if (_subscribed is { } vm) vm.PropertyChanged += OnViewModelPropertyChanged;
+        // The Affects look around the lines (one view per window's tracker).
+        if (_subscribed is { } affects && _affectsFor != affects.Affects)
+        {
+            _affectsFor = affects.Affects;
+            Host.Content = null;
+            Host.Content = new AzMud.Mobile.Affects.AffectsView(affects.Affects, LinesList);
+        }
         ApplyColors();
     }
 

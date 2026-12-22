@@ -22,6 +22,11 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
 
     private AVAudioPlayer? _player;
     private bool _wanted;
+    // While another app's audio interrupts (a Discord or phone call): tries to play again, on background time.
+    private NSTimer? _retry;
+    private nint _backgroundTask = UIApplication.BackgroundTaskInvalid;
+    private int _tries;
+    private const int MaxTries = 12; // every 2 seconds: about 25 seconds, within the background time iOS gives
     private readonly List<NSObject> _observers = [];
 
     public bool Enabled
@@ -46,9 +51,16 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
     {
         if (_observers.Count > 0) return;
         // An interruption over (or a new one beginning, after which iOS may not say it ended): play again.
+        // An interruption beginning (a call, Discord's voice chat): try to play again at once, mixed with it, while iOS
+        // still lets the app run; and when it is over, play again.
         _observers.Add(AVAudioSession.Notifications.ObserveInterruption((_, args) =>
         {
-            if (args.InterruptionType == AVAudioSessionInterruptionType.Ended) Resume();
+            if (args.InterruptionType == AVAudioSessionInterruptionType.Began) RetryDuringInterruption();
+            else
+            {
+                StopRetrying();
+                Resume();
+            }
         }));
         // iOS restarted its audio services: the old player is gone.
         _observers.Add(AVAudioSession.Notifications.ObserveMediaServicesWereReset((_, _) =>
@@ -74,34 +86,82 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
         });
     }
 
-    private void Play()
+    /// <summary>Plays the loop (the same player, or a new one). True when it plays.</summary>
+    private bool Play()
     {
         if (_player is { } existing)
         {
             AVAudioSession.SharedInstance().SetActive(true, out _);
-            if (existing.Play()) return;
+            if (existing.Play()) return true;
             // A player that will not start again is made anew.
             Drop();
         }
         var session = AVAudioSession.SharedInstance();
         session.SetCategory(AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers, out _);
-        session.SetActive(true, out _);
+        session.SetActive(true, out var activeError);
+        if (activeError is not null) return false; // another app's audio holds it (a call): not now
         var player = AVAudioPlayer.FromData(NSData.FromArray(SilentWave()), out var error);
         if (player is null)
         {
             System.Diagnostics.Trace.WriteLine($"azMUD: the keep-alive audio could not start: {error?.LocalizedDescription}");
-            return;
+            return false;
         }
         player.NumberOfLoops = -1;
         player.Volume = 0;
         player.PrepareToPlay();
-        player.Play();
+        var playing = player.Play();
         _player = player;
+        return playing;
+    }
+
+    /// <summary>
+    /// Another app's audio interrupted the loop (a Discord or phone call): with the background time iOS gives, tries every
+    /// 2 seconds to play again, mixed with it. Some voice apps allow that and the connection stays open; a call that
+    /// does not lets azMUD be suspended, and a notification says why (it plays again when the call is over).
+    /// </summary>
+    private void RetryDuringInterruption()
+    {
+        if (!_wanted) return;
+        NSRunLoop.Main.BeginInvokeOnMainThread(() =>
+        {
+            StopRetrying();
+            if (!_wanted) return;
+            var app = UIApplication.SharedApplication;
+            if (app.ApplicationState != UIApplicationState.Active)
+                _backgroundTask = app.BeginBackgroundTask("azMUD keep-alive", StopRetrying);
+            _tries = 0;
+            _retry = NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(2), _ =>
+            {
+                _tries++;
+                if (!_wanted || Play())
+                {
+                    StopRetrying();
+                    return;
+                }
+                if (_tries < MaxTries) return;
+                StopRetrying();
+                if (Notifications.Platform is { IsInBackground: true } notifier)
+                    notifier.Notify("azMUD paused", "Another app is using the audio (a call): iOS won't let azMUD stay connected until it's over.", "azMUD");
+            });
+        });
+    }
+
+    private void StopRetrying()
+    {
+        _retry?.Invalidate();
+        _retry?.Dispose();
+        _retry = null;
+        if (_backgroundTask != UIApplication.BackgroundTaskInvalid)
+        {
+            UIApplication.SharedApplication.EndBackgroundTask(_backgroundTask);
+            _backgroundTask = UIApplication.BackgroundTaskInvalid;
+        }
     }
 
     private void Stop()
     {
         _wanted = false;
+        StopRetrying();
         foreach (var observer in _observers) observer.Dispose();
         _observers.Clear();
         if (_player is null) return;

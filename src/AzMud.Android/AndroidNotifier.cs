@@ -28,20 +28,24 @@ public sealed class AndroidNotifier(Context context) : INotifier
             activity.RequestPermissions([Manifest.Permission.PostNotifications], 1);
     }
 
-    public void NotifyTell(string title, string body, string thread, string replyTo)
+    public void NotifyTell(string title, string body, string thread, string replyTo, IReadOnlyList<string> others)
     {
         EnsureChannel();
         var id = _next++;
-        // Reply: typed on the phone, or dictated on a Galaxy Watch showing the notification (Wear OS bridges the action).
-        var input = new RemoteInput.Builder(TellReplyReceiver.ReplyKey).SetLabel("Tell back…").Build();
-        var intent = new Intent(context, typeof(TellReplyReceiver))
-            .PutExtra(TellReplyReceiver.ToKey, replyTo).PutExtra(TellReplyReceiver.ThreadKey, thread).PutExtra(TellReplyReceiver.IdKey, id);
-        var pending = PendingIntent.GetBroadcast(context, id, intent, PendingIntentFlags.Mutable | PendingIntentFlags.UpdateCurrent)!;
-        var action = new Notification.Action.Builder(Android.Graphics.Drawables.Icon.CreateWithResource(context, Android.Resource.Drawable.SymActionChat), "Reply", pending)
-            .AddRemoteInput(input)
-            .SetAllowGeneratedReplies(true)
-            .Build();
-        var notification = new Notification.Builder(context, Channel)
+        // Reply (to the sender) and "Tell <name>" (others told lately): typed on the phone, or dictated on a Galaxy
+        // Watch showing the notification (Wear OS bridges the actions).
+        Notification.Action TellAction(string label, string to, int index)
+        {
+            var input = new RemoteInput.Builder(TellReplyReceiver.ReplyKey).SetLabel($"{label}…").Build();
+            var intent = new Intent(context, typeof(TellReplyReceiver))
+                .PutExtra(TellReplyReceiver.ToKey, to).PutExtra(TellReplyReceiver.ThreadKey, thread).PutExtra(TellReplyReceiver.IdKey, id);
+            var pending = PendingIntent.GetBroadcast(context, id * 4 + index, intent, PendingIntentFlags.Mutable | PendingIntentFlags.UpdateCurrent)!;
+            return new Notification.Action.Builder(Android.Graphics.Drawables.Icon.CreateWithResource(context, Android.Resource.Drawable.SymActionChat), label, pending)
+                .AddRemoteInput(input)
+                .SetAllowGeneratedReplies(index == 0)
+                .Build();
+        }
+        var builder = new Notification.Builder(context, Channel)
             .SetContentTitle(title)
             .SetContentText(body)
             .SetStyle(new Notification.BigTextStyle().BigText(body))
@@ -49,9 +53,9 @@ public sealed class AndroidNotifier(Context context) : INotifier
             .SetAutoCancel(true)
             .SetGroup(thread)
             .SetContentIntent(OpenApp(context))
-            .AddAction(action)
-            .Build();
-        Manager.Notify(id, notification);
+            .AddAction(TellAction("Reply", replyTo, 0));
+        for (var i = 0; i < Math.Min(2, others.Count); i++) builder.AddAction(TellAction($"Tell {others[i]}", others[i], i + 1));
+        Manager.Notify(id, builder.Build());
     }
 
     private void EnsureChannel()

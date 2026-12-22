@@ -59,7 +59,10 @@ internal sealed class SessionView : UserControl
     private Border? _statusStrip;
     private const double StatusFontSizePhone = 11;
     private readonly StackPanel _statusItemsPanel = new() { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel _statusWindowLines = new() { Margin = new Thickness(10, 6) };
+    private readonly StackPanel _statusWindowLines = new();
+    /// <summary>The Affects window's spells, fighting, language and Level Up (GMCP); its view is the status window pane.</summary>
+    private readonly Affects.AffectsTracker _affects = new();
+    private Affects.AffectsView? _affectsView;
     private StatusWindowPane? _statusWindowPane;
     private readonly TextBlock _connection, _status, _size, _logIndicator;
     private readonly DispatcherTimer _statusTimer;
@@ -835,6 +838,8 @@ internal sealed class SessionView : UserControl
         // Level Up: the session's levelling areas, run from More › Level Up…
         if (session is MobileClientSession levelling)
         {
+            levelling.Gmcp.Updated += update => _affects.OnGmcp(levelling.Gmcp, update.Package);
+            _affects.Changed += () => { if (_affects.FromGmcp) EnsureAffectsPane(); };
             var engine = _levelUp = new LevelUp.LevelUpEngine(new LevelUp.LevelUpHost(
                 command => levelling.SubmitInput(command),
                 code => levelling.RunScript(code, AzMud.Core.Model.ScriptLanguage.ZScript),
@@ -849,6 +854,7 @@ internal sealed class SessionView : UserControl
                 LightToolbar();
                 SetStatusItem("levelup", engine.Summary.Length > 0 ? "Level Up: " + engine.Summary : "");
                 _watch?.SetLevelUp(engine.Summary, engine.State is LevelUp.LevelUpState.Running or LevelUp.LevelUpState.Resting);
+                _affects.SetLevelUp(engine.IsActive);
                 UpdateWatchLevelUp();
             };
             // A run that fled, was stopped by the game or finished: a tap on the wrist (the watch app, when open) and a
@@ -1270,7 +1276,12 @@ internal sealed class SessionView : UserControl
         _lastNotified = text;
         _lastNotifiedAt = now;
         // A tell can be answered from the notification (on the phone, or on a watch showing it).
-        if (Notifications.TellSender(text) is { } sender) notifier.NotifyTell(Session.Profile.Name, text, Session.Profile.Name, sender);
+        if (Notifications.TellSender(text) is { } sender)
+        {
+            // Reply to the sender, or Tell the two people you talked with most lately besides.
+            var others = (_watch?.RecentTellPartners ?? []).Where(p => !string.Equals(p, sender, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            notifier.NotifyTell(Session.Profile.Name, text, Session.Profile.Name, sender, others);
+        }
         else notifier.Notify(Session.Profile.Name, text, Session.Profile.Name);
     }
 
@@ -1369,7 +1380,7 @@ internal sealed class SessionView : UserControl
     {
         if (item.Id == PaneIds.StatusWindow)
         {
-            _statusWindowPane ??= new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = AppTheme.OutputBackground });
+            _statusWindowPane ??= new StatusWindowPane(AffectsPane());
             return _statusWindowPane;
         }
         if (!item.Id.StartsWith(PaneIds.WindowPrefix, StringComparison.Ordinal)) return null;
@@ -2336,6 +2347,24 @@ internal sealed class SessionView : UserControl
 
     private string _statusWindowText = "";
 
+    /// <summary>
+    /// The Affects window (the phone's shield, the tablet's status window pane): the chips and spells from GMCP, or the
+    /// status window's own lines while the game sends no spells.
+    /// </summary>
+    private Affects.AffectsView AffectsPane() => _affectsView ??= new Affects.AffectsView(_affects, _statusWindowLines)
+    {
+        Background = AppTheme.OutputBackground, TextSize = _phone ? 14 : 13,
+    };
+
+    /// <summary>Spells arrived before any status window text: the pane is made so the shield (and the tablet's menu) has it.</summary>
+    private void EnsureAffectsPane()
+    {
+        if (_statusWindowPane is not null) return;
+        _statusWindowPane = new StatusWindowPane(AffectsPane());
+        _dock.Register(_statusWindowPane);
+        _shell?.SetAffects(_statusWindowPane.View);
+    }
+
     private void SetStatusWindow(string text)
     {
         _statusWindowText = text;
@@ -2344,7 +2373,7 @@ internal sealed class SessionView : UserControl
         foreach (var line in DisplayText.ToLines(text)) _statusWindowLines.Children.Add(Styled(line, wrap: true));
         if (_statusWindowPane is null)
         {
-            _statusWindowPane = new StatusWindowPane(new ScrollViewer { Content = _statusWindowLines, Background = AppTheme.OutputBackground });
+            _statusWindowPane = new StatusWindowPane(AffectsPane());
             _dock.Register(_statusWindowPane);
         }
         _shell?.SetAffects(_statusWindowPane.View);

@@ -17,7 +17,7 @@
 #                                    ANDROID_VERSION=0.1.1 ANDROID_BUILD=<one more than the last APK> for an update
 #   build/mobile.sh wear-publish     the Galaxy Watch (Wear OS) app: artifacts/azMUD-wear-<version>.apk, signed with the
 #                                    Android app's key (ANDROID_KEYSTORE as below, else .NET's debug key, as the APKs are)
-#                                    ANDROID_VERSION=0.3.1 ANDROID_BUILD=<one more than the last> as for android-publish
+#                                    ANDROID_VERSION=0.3.2 ANDROID_BUILD=<one more than the last> as for android-publish
 #   build/mobile.sh wear-run         build and install it on a watch or watch emulator (WEAR_DEVICE=<serial from adb devices>)
 #   build/mobile.sh map-fetch        download Shattered Archive's world map into src/AzMud.Mobile/Presets/Maps (not in git),
 #                                    so the next iOS and Android builds ship with it

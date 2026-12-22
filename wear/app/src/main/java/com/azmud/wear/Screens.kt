@@ -178,17 +178,20 @@ fun WindowScreen(name: String, reply: (to: String?) -> Unit, pick: () -> Unit) {
         item { Clock() }
         item { Title(name) }
         items(window?.lines ?: emptyList(), key = { it.id }) { line -> T(line.text, size = 13) }
-        if (window?.reply != null) item {
-            // Tells with more than one person to tell back: pick whom first.
-            if (window.partners.size > 1) {
-                Pill(color = Theme.accent, onClick = pick) {
-                    T("↩ Tell back…", size = 14, color = Theme.onAccent, bold = true, center = true, modifier = Modifier.fillMaxWidth())
-                }
-            } else {
-                val to = window.to ?: window.partners.firstOrNull()
+        if (window?.reply != null) {
+            // Reply to whoever told you last; then Tell for each other person in the recent tells.
+            val to = window.to ?: window.partners.firstOrNull()
+            item {
                 Pill(color = Theme.accent, onClick = { reply(to) }) {
                     T(to?.let { "↩ Reply to $it" } ?: "↩ Reply", size = 14, color = Theme.onAccent, bold = true,
                         center = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (window.reply.startsWith("tell")) {
+                items(window.partners.filter { it != to }.take(5)) { partner ->
+                    Pill(onClick = { reply(partner) }) {
+                        T("Tell $partner", size = 14, center = true, lines = 1, modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
         }

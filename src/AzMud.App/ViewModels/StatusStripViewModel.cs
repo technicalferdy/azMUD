@@ -426,6 +426,9 @@ public sealed partial class StatusWindowViewModel : ViewModelBase
 
     public ObservableCollection<StyledLine> Lines { get; } = [];
 
+    /// <summary>The Affects look (shared with the phone): spells, fighting, language and Level Up from GMCP; the lines are its fallback.</summary>
+    public AzMud.Mobile.Affects.AffectsTracker Affects { get; } = new();
+
     public bool HasContent => Lines.Any(l => l.Length > 0);
 
     /// <summary>The window's lines come from the profile's status window items (not the engine's joined text).</summary>

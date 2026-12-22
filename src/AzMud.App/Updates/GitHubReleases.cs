@@ -29,7 +29,7 @@ public static partial class GitHubReleases
     public static Uri ListUrl { get; } = new($"https://api.github.com/repos/{Repository}/releases?per_page=30");
 
     /// <summary>A desktop package's name: <c>azMUD-&lt;version&gt;-&lt;macos|win|linux&gt;-&lt;arch&gt;.&lt;zip|tar.gz&gt;</c>.</summary>
-    [GeneratedRegex(@"^azMUD-(?<v>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-(?:macos|win|linux)-[0-9a-z]+\.(?:zip|tar\.gz)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^azMUD-(?<v>\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.]+)?)-(?:macos|win|linux)-[0-9a-z]+\.(?:zip|tar\.gz)$", RegexOptions.IgnoreCase)]
     private static partial Regex PackageName();
 
     /// <summary>

@@ -39,6 +39,9 @@ namespace AzMud.Mobile
         public static IBrush Text => R("DockTabActiveForegroundBrush", R("DockWindowChromeForegroundBrush", Brushes.Gray));
         public static IBrush Muted => Grey;
         public static IBrush Warning => R("EditorWarningBrush", Brushes.DarkOrange);
+
+        /// <summary>The phone's theme-changed event (the desktop's views are rebuilt as they change instead).</summary>
+        public static event Action? Changed { add { } remove { } }
     }
 }
 

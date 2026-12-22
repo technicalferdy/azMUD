@@ -9,9 +9,11 @@
   <!-- cMUD's status window (#STWIN): several lines with %cr breaks, %ansi colours and MXP. A dock tool at the right. -->
   <!-- The colours: the theme's (the statusWindow style), or StatusColor/StatusBackColor when a scheme sets them (code-behind);
        the font likewise (StatusFontName, StatusFontSize). -->
+  <!-- The Affects look (shared with the phone, AzMud.Mobile/Affects): chips and spells from GMCP, made in code-behind into
+       Host; the lines below are what it shows while the game sends no spells. -->
   <Border Classes="statusWindow" x:Name="Frame">
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-      <ItemsControl ItemsSource="{Binding Lines}">
+    <ContentControl x:Name="Host">
+      <ItemsControl x:Name="LinesList" ItemsSource="{Binding Lines}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="text:StyledLine">
             <!-- The text colour and font (StatusColor, StatusFontName, StatusFontSize) are set by the view's code-behind as a
@@ -22,6 +24,6 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-    </ScrollViewer>
+    </ContentControl>
   </Border>
 </UserControl>

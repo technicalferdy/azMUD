@@ -18,10 +18,11 @@ public interface INotifier
     void Chime();
 
     /// <summary>
-    /// A tell, with a Reply that answers it from the notification (on the phone, or on a watch showing it): the answer
-    /// comes back through <see cref="Notifications.TellReplied"/>. Platforms without one post a plain notification.
+    /// A tell, with a Reply that answers it from the notification (on the phone, or on a watch showing it), and a "Tell
+    /// <name>" for each of <paramref name="others"/> (others you told or who told you lately): the answer comes back
+    /// through <see cref="Notifications.TellReplied"/>. Platforms without them post a plain notification.
     /// </summary>
-    void NotifyTell(string title, string body, string thread, string replyTo) => Notify(title, body, thread);
+    void NotifyTell(string title, string body, string thread, string replyTo, IReadOnlyList<string> others) => Notify(title, body, thread);
 }
 
 /// <summary>

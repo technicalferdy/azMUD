@@ -80,17 +80,9 @@ struct WindowView: View {
                             .id(line.id)
                     }
                     if let window, window.reply != nil {
-                        // Tells with more than one person to tell back: pick whom first.
-                        if window.partners.count > 1 {
-                            NavigationLink {
-                                TellPickerView(name: window.name)
-                            } label: {
-                                Label("Tell back…", systemImage: "arrowshape.turn.up.left.fill").fontWeight(.semibold)
-                            }
-                            .tint(Theme.gold)
-                            .id(Int64.max)
-                        } else {
-                            let to = window.to ?? window.partners.first
+                        // Reply to whoever told you last; then Tell for each other person in the recent tells.
+                        let to = window.to ?? window.partners.first
+                        VStack(spacing: 4) {
                             NavigationLink {
                                 ReplyView(name: window.name, to: to)
                             } label: {
@@ -98,8 +90,18 @@ struct WindowView: View {
                                     .fontWeight(.semibold)
                             }
                             .tint(Theme.gold)
-                            .id(Int64.max)
+                            if window.reply?.hasPrefix("tell") == true {
+                                ForEach(window.partners.filter { $0 != to }.prefix(5), id: \.self) { partner in
+                                    NavigationLink {
+                                        ReplyView(name: window.name, to: partner)
+                                    } label: {
+                                        Label("Tell \(partner)", systemImage: "bubble.left").foregroundStyle(Theme.text)
+                                    }
+                                    .tint(Theme.key)
+                                }
+                            }
                         }
+                        .id(Int64.max)
                     }
                 }
             }

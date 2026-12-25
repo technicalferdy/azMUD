@@ -744,8 +744,6 @@ internal sealed class SessionView : UserControl
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
         // Menus fit the screen as it is now (the phone turning, a split screen).
         SizeChanged += (_, _) => MenuSizing.Fit(this);
-        // Android may shrink the window for the keyboard only after saying it opened: measured again then (after the layout).
-        SizeChanged += (_, _) => Dispatcher.UIThread.Post(LiftForKeyboard);
 
         // Session events can come from any thread (the demo raises them on its own); handle them in order on the UI thread.
         session.LineAdded += (_, line) => Ui(() =>
@@ -2718,8 +2716,7 @@ internal sealed class SessionView : UserControl
 
     /// <summary>
     /// The on-screen keyboard opened or closed: the session moves up by as much as the keyboard covers it, so the command
-    /// line sits just above the keyboard (on a phone the tab bar stays put underneath it). Only the part the keyboard
-    /// actually covers counts, so where the system has already shrunk the window for it (Android) nothing moves twice.
+    /// line sits just above the keyboard (on a phone the tab bar stays put underneath it).
     /// </summary>
     private void OnInputPaneChanged(object? sender, InputPaneStateEventArgs e)
     {
@@ -2733,14 +2730,20 @@ internal sealed class SessionView : UserControl
     }
 
     /// <summary>
-    /// Lifts the session by what the open keyboard covers of it now (nothing when it is closed). Runs when the keyboard
-    /// opens or closes and whenever the session's size changes: a lift measured before Android shrank the window would
-    /// otherwise stay on top of the shrinking, with an empty gap above the keyboard.
+    /// Android 14 and older shrinks the window itself for the keyboard (adjustResize in MainActivity), so nothing is ever
+    /// covered there. From Android 15 the window keeps its full height under the keyboard, as on iOS.
+    /// </summary>
+    private static readonly bool WindowShrinksForKeyboard = OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(35);
+
+    /// <summary>
+    /// Lifts the session by what the open keyboard covers of it (nothing when it is closed). Not where the window shrinks:
+    /// Avalonia's OccludedRect is measured up from the window's bottom edge, so in a window that already ends at the
+    /// keyboard it lies a keyboard's height too high, and the session would move up twice.
     /// </summary>
     private void LiftForKeyboard()
     {
         var covered = 0.0;
-        if (_inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
+        if (!WindowShrinksForKeyboard && _inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
             && this.TranslatePoint(new Point(0, Bounds.Height), top) is { } bottom)
             covered = Math.Max(0, bottom.Y - pane.OccludedRect.Top);
         if (_shell is not null) _shell.SetKeyboardInset(covered);

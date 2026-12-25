@@ -744,6 +744,8 @@ internal sealed class SessionView : UserControl
         _output.SizeChanged += (_, e) => ReportWindowSize(e.NewSize);
         // Menus fit the screen as it is now (the phone turning, a split screen).
         SizeChanged += (_, _) => MenuSizing.Fit(this);
+        // Android may shrink the window for the keyboard only after saying it opened: measured again then (after the layout).
+        SizeChanged += (_, _) => Dispatcher.UIThread.Post(LiftForKeyboard);
 
         // Session events can come from any thread (the demo raises them on its own); handle them in order on the UI thread.
         session.LineAdded += (_, line) => Ui(() =>
@@ -2726,13 +2728,23 @@ internal sealed class SessionView : UserControl
             _reopenKeyboardUntil = default;
             Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background);
         }
+        LiftForKeyboard();
+        _output.ScrollToEnd();
+    }
+
+    /// <summary>
+    /// Lifts the session by what the open keyboard covers of it now (nothing when it is closed). Runs when the keyboard
+    /// opens or closes and whenever the session's size changes: a lift measured before Android shrank the window would
+    /// otherwise stay on top of the shrinking, with an empty gap above the keyboard.
+    /// </summary>
+    private void LiftForKeyboard()
+    {
         var covered = 0.0;
         if (_inputPane is { State: InputPaneState.Open } pane && TopLevel.GetTopLevel(this) is { } top
             && this.TranslatePoint(new Point(0, Bounds.Height), top) is { } bottom)
             covered = Math.Max(0, bottom.Y - pane.OccludedRect.Top);
         if (_shell is not null) _shell.SetKeyboardInset(covered);
         else _root.Margin = new Thickness(0, 0, 0, covered);
-        _output.ScrollToEnd();
     }
 
     /// <summary>A toolbar button: an icon over a short label, as in the desktop app's toolbar (styled in MobileStyles.axaml).</summary>

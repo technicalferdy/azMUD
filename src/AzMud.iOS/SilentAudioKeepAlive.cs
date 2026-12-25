@@ -1,5 +1,6 @@
 using AVFoundation;
 using AzMud.Mobile;
+using CallKit;
 using Foundation;
 using UIKit;
 
@@ -27,6 +28,13 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
     private nint _backgroundTask = UIApplication.BackgroundTaskInvalid;
     private int _tries;
     private const int MaxTries = 12; // every 2 seconds: about 25 seconds, within the background time iOS gives
+    // Not a call (Siri, an alarm, a media player): left alone this long, so the other app keeps the audio and its
+    // play, pause and next controls. Then tried after all, for voice chats that iOS does not list as a call.
+    private const int QuietTries = 5; // 10 seconds
+    private readonly CXCallObserver _calls = new();
+
+    /// <summary>A call is ringing or going on, in any app that tells iOS about its calls (Phone, FaceTime, Discord's calls).</summary>
+    private bool InCall => _calls.Calls.Any(call => !call.HasEnded);
     private readonly List<NSObject> _observers = [];
 
     public bool Enabled
@@ -50,9 +58,8 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
     private void Watch()
     {
         if (_observers.Count > 0) return;
-        // An interruption over (or a new one beginning, after which iOS may not say it ended): play again.
-        // An interruption beginning (a call, Discord's voice chat): try to play again at once, mixed with it, while iOS
-        // still lets the app run; and when it is over, play again.
+        // An interruption beginning: in a call (Discord's too), try to play again at once, mixed with it, while iOS still
+        // lets the app run; anything else is left alone first (see QuietTries). When it is over, play again.
         _observers.Add(AVAudioSession.Notifications.ObserveInterruption((_, args) =>
         {
             if (args.InterruptionType == AVAudioSessionInterruptionType.Began) RetryDuringInterruption();
@@ -115,8 +122,8 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
     }
 
     /// <summary>
-    /// Another app's audio interrupted the loop (a Discord or phone call): with the background time iOS gives, tries every
-    /// 2 seconds to play again, mixed with it. Some voice apps allow that and the connection stays open; a call that
+    /// Another app's audio interrupted the loop: with the background time iOS gives, tries every 2 seconds to play again,
+    /// mixed with it; at once in a call (Discord, the phone), after <see cref="QuietTries"/> otherwise. Some voice apps allow that and the connection stays open; a call that
     /// does not lets azMUD be suspended, and a notification says why (it plays again when the call is over).
     /// </summary>
     private void RetryDuringInterruption()
@@ -133,6 +140,7 @@ public sealed class SilentAudioKeepAlive : IKeepAlive
             _retry = NSTimer.CreateRepeatingScheduledTimer(TimeSpan.FromSeconds(2), _ =>
             {
                 _tries++;
+                if (_wanted && _tries <= QuietTries && !InCall) return;
                 if (!_wanted || Play())
                 {
                     StopRetrying();

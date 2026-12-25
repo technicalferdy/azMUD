@@ -41,6 +41,7 @@ public sealed class MainActivity : AvaloniaMainActivity
     protected override void OnPause()
     {
         IsInForeground = false;
+        AzMud.Mobile.AppLifecycle.OnLeaving(); // open sessions' layouts and settings, before the app can be ended
         base.OnPause();
     }
 

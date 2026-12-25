@@ -31,6 +31,7 @@ public sealed class MainView : UserControl
         _screen.Child = _list;
         base.Content = new Panel { Children = { _screen, _updateLayer } };
         Updates = new UpdatePrompt(_updateLayer);
+        AppLifecycle.Leaving += SaveOpenSessions;
         // A newer release (Android): offered once the app is up.
         Avalonia.Threading.Dispatcher.UIThread.Post(() => Updates.Check(asked: false), Avalonia.Threading.DispatcherPriority.Background);
     }
@@ -132,6 +133,26 @@ public sealed class MainView : UserControl
         {
             System.Diagnostics.Trace.WriteLine($"azMUD: could not save {profile.Name}: {ex.Message}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The app is leaving the screen: every open session's settings and window layout are saved, so an update (or the
+    /// system ending the app) never brings an older layout back.
+    /// </summary>
+    private void SaveOpenSessions()
+    {
+        foreach (var view in _open)
+        {
+            try
+            {
+                view.SaveLayout();
+                Save(view.Session.Profile);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                System.Diagnostics.Trace.WriteLine($"azMUD: could not save {view.Session.Profile.Name} on leaving: {ex.Message}");
+            }
         }
     }
 

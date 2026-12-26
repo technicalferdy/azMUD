@@ -529,7 +529,7 @@ public sealed partial class MapperViewModel : ViewModelBase
     /// rooms highlighted by <c>#PATHHIGH</c>.
     /// </summary>
     private void RefreshPath() =>
-        View.PathRoomIds = _mapper?.ActiveWalk is { } walk && _map?.Preferences.ShowPath != false ? walk.Rooms.ToHashSet()
+        View.PathRoomIds = _mapper?.ActiveWalk is { } walk && _map?.Preferences.ShowPath != false ? walk.Rooms
             : _map?.HighlightedRooms is { Count: > 0 } high ? high.ToHashSet() : [];
 
     private Func<string, Task<bool>>? _confirmLongWalk;

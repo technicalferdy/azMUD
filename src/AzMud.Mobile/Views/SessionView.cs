@@ -269,6 +269,7 @@ internal sealed class SessionView : UserControl
     private const string MovePadOption = "phone.movepad.offset";
     private readonly TranslateTransform _movePadOffset = new();
     private readonly Panel _overlay = new();
+    private ScriptQuestions? _questions;
     private readonly List<string> _history = [];
     private ISettingsEditor? _editor;
     private EditorPane? _editorPane;
@@ -296,7 +297,7 @@ internal sealed class SessionView : UserControl
     // The mini-map over the output (off until More › Mini-map turns it on), in a layer of its own.
     private readonly Canvas _miniLayer = new();
     private readonly MapMiniView _mini = new() { IsVisible = false };
-    private const string MiniMapKey = "minimap", MiniMapOption = "phone.minimap", MapSavedOption = "map.saved";
+    private const string MiniMapKey = "minimap", MiniMapOption = "phone.minimap", MiniMapSizeOption = "phone.minimap.size", MapSavedOption = "map.saved";
     private readonly Queue<string> _recentLines = new();
     private FloatingWindow? _mapWindow;
     private const string MapWindowOption = "tablet.map.window";
@@ -358,6 +359,7 @@ internal sealed class SessionView : UserControl
         {
             left.Children.Add(Divider());
             left.Children.Add(_mapButton = new ToolButton(Icons.Map, "Map", ToggleMap));
+            OnHold(_mapButton, HoldMap);
             left.Children.Add(_levelUpButton = new ToolButton(Icons.LevelUp, "Level Up", ToggleLevelUp));
             // The desktop's look: grey icons ("abc" and "@A" in italics), lit in the accent colour.
             foreach (var button in left.Children.OfType<ToolButton>()) button.UseDesktopLook();
@@ -476,6 +478,13 @@ internal sealed class SessionView : UserControl
         // The mini-map floats under them: a tap opens the map, a drag moves it.
         _miniLayer.Children.Add(_mini);
         AttachFloating(_mini, MiniMapKey, OpenMap);
+        _mini.Resized += () =>
+        {
+            Session.Profile.Options[MiniMapSizeOption] = FormattableString.Invariant($"{_mini.Width:0},{_mini.Height:0}");
+            Session.Profile.Options[FloatOption + MiniMapKey] = FormattableString.Invariant($"{Canvas.GetLeft(_mini):0},{Canvas.GetTop(_mini):0}");
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        };
         outputArea = new Panel { Children = { outputArea, _miniLayer, _floatLayer } };
         _floatLayer.SizeChanged += (_, _) => Dispatcher.UIThread.Post(() =>
         {
@@ -820,6 +829,7 @@ internal sealed class SessionView : UserControl
         // Scripts' windows, status items and gauges (real sessions only; the demo has no scripts).
         if (session is MobileClientSession { Ui: var ui })
         {
+            ui.Questions = _questions = new ScriptQuestions(_overlay, () => _input.Focus(), HideKeyboard);
             ui.WindowLine += WindowLine;
             ui.WindowCleared += name => { if (_windowViews.TryGetValue(name, out var w)) w.View.Clear(); };
             ui.WindowClosed += CloseWindow;
@@ -867,7 +877,7 @@ internal sealed class SessionView : UserControl
                 Note));
             // The phone's header, next to the shield: 💪 opens and closes Level Up (lit while it runs), 🗺️ the map.
             var levelUpButton = _shell?.AddHeaderButton("💪", "Level Up", ToggleLevelUp);
-            _shell?.AddHeaderButton("🗺️", "Map", ToggleMap);
+            if (_shell?.AddHeaderButton("🗺️", "Map", ToggleMap) is { } mapButton) OnHold(mapButton, HoldMap);
             engine.Changed += () =>
             {
                 if (levelUpButton is not null) PhoneShell.LightHeaderButton(levelUpButton, engine.IsActive);
@@ -2281,9 +2291,59 @@ internal sealed class SessionView : UserControl
         ShowMiniMap();
     }
 
+    /// <summary>Holding the map button (🗺️, the toolbar's Map): the mini-map on or off, saying why if it can't be seen yet.</summary>
+    private void HoldMap()
+    {
+        ToggleMiniMap();
+        if (!MiniMapOn || _mini.IsVisible) return;
+        Note(_mapRoom > 0 && Maps.WorldMap.Current is not null ? "The mini-map is on. It shows when the keyboard is closed."
+            : "The mini-map is on. It shows once the map knows where you are (type look).");
+    }
+
+    /// <summary>
+    /// Pressing and holding <paramref name="button"/> does <paramref name="held"/>, and letting go is then not a tap. Moving
+    /// the finger (scrolling the toolbar) is not a hold.
+    /// </summary>
+    private static void OnHold(Button button, Action held)
+    {
+        var start = new Point();
+        var done = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            done = true;
+            held();
+        };
+        button.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            start = e.GetPosition(button);
+            done = false;
+            timer.Stop();
+            timer.Start();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        button.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            var moved = e.GetPosition(button) - start;
+            if (Math.Abs(moved.X) > 10 || Math.Abs(moved.Y) > 10) timer.Stop();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        button.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            timer.Stop();
+            if (!done) return;
+            done = false;
+            // Not a click. Letting go of the finger afterwards keeps the button from staying drawn as pressed.
+            e.Handled = true;
+            var pointer = e.Pointer;
+            Dispatcher.UIThread.Post(() => { if (pointer.Captured is not null) pointer.Capture(null); });
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        button.PointerCaptureLost += (_, _) => timer.Stop();
+        button.DetachedFromVisualTree += (_, _) => timer.Stop();
+    }
+
     /// <summary>
     /// The mini-map: shown once the character is on the map, where it was left (else the top right corner), and put away
-    /// while the output is too low for it (the keyboard is up).
+    /// while the output is too low for it (the keyboard is up). It keeps the size it was given, as far as it fits.
     /// </summary>
     private void ShowMiniMap()
     {
@@ -2294,12 +2354,17 @@ internal sealed class SessionView : UserControl
             return;
         }
         _mini.IsVisible = true;
-        _mini.Show(world, _mapRoom);
+        _mini.Show(world, _mapRoom, _mapHost?.Trip?.Target ?? 0);
+        if (_mini.Resizing) return;
+        if (Session.Profile.Options.GetValueOrDefault(MiniMapSizeOption)?.Split(',') is [var ws, var hs]
+            && double.TryParse(ws, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w)
+            && double.TryParse(hs, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h))
+            _mini.SetSize(w, h, size);
         if (Session.Profile.Options.GetValueOrDefault(FloatOption + MiniMapKey)?.Split(',') is [var xs, var ys]
             && double.TryParse(xs, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
             && double.TryParse(ys, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
             SetFloating(_mini, x, y);
-        else SetFloating(_mini, size.Width - MapMiniView.Wide - 8, 8);
+        else SetFloating(_mini, size.Width - _mini.Width - 8, 8);
     }
 
     /// <summary>More › Map…: the page on a phone, a floating window on a tablet.</summary>
@@ -2757,7 +2822,7 @@ internal sealed class SessionView : UserControl
     /// </summary>
     private void EnsureKeyboard()
     {
-        if (_inputPane is null || _inputPane.State == InputPaneState.Open || !_input.IsEffectivelyVisible) return;
+        if (_inputPane is null || _inputPane.State == InputPaneState.Open || !_input.IsEffectivelyVisible || _questions?.Asking == true) return;
         var start = _input.SelectionStart;
         var end = _input.SelectionEnd;
         _focusSink.Focus();

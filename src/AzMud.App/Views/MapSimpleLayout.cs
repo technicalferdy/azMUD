@@ -232,7 +232,11 @@ internal sealed class MapSimpleLayout
     private void Attach()
     {
         if (ReferenceEquals(_vm, _panel.DataContext)) return;
-        if (_vm is not null) _vm.PropertyChanged -= OnChanged;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnChanged;
+            _vm.View.TripRoomIds = null;
+        }
         _vm = _panel.DataContext as MapperViewModel;
         _trip = null;
         if (_vm is not null) _vm.PropertyChanged += OnChanged;
@@ -447,21 +451,23 @@ internal sealed class MapSimpleLayout
             if (vm.View.CurrentRoomId == trip.Target)
             {
                 _trip = null;
+                vm.View.TripRoomIds = null;
                 vm.View.PathRoomIds = [];
             }
             else
             {
                 _trip = trip with { LastMove = DateTime.UtcNow };
-                vm.View.PathRoomIds = Way(trip.Target) ?? [];
+                // Still on the way drawn: it stays, the part walked dimmed. Else (a recall, a portal) the way from here.
+                if (vm.View.TripRoomIds?.Contains(vm.View.CurrentRoomId) != true) vm.View.TripRoomIds = Way(trip.Target);
             }
         }
         ShowCard();
     }
 
-    /// <summary>The rooms from here to a room, or null when the map has no way.</summary>
-    private HashSet<int>? Way(int roomId) =>
-        _vm?.Map is { } map && _vm.View.CurrentRoomId is >= 0 and var here && here != roomId && map.FindPathRooms(here, roomId) is { Count: > 1 } rooms
-            ? rooms.ToHashSet() : null;
+    /// <summary>The rooms from here to a room, in order, or null when the map has no way.</summary>
+    private IReadOnlyList<int>? Way(int roomId) =>
+        _vm?.Map is { } map && _vm.View.CurrentRoomId is >= 0 and var here && here != roomId && map.Way(here, roomId)?.Rooms is { Count: > 1 } rooms
+            ? rooms : null;
 
     private int StepsTo(int roomId) => Way(roomId) is { } way ? way.Count - 1 : 0;
 
@@ -533,12 +539,16 @@ internal sealed class MapSimpleLayout
             return true;
         }
         _trip = (roomId, StepsTo(roomId), DateTime.UtcNow);
-        vm.View.PathRoomIds = Way(roomId) ?? [];
+        vm.View.TripRoomIds = Way(roomId);
         if (CanTravel) Client.SubmitInput("travel " + roomId.ToString(CultureInfo.InvariantCulture));
         else
         {
             var result = vm.WalkTo(roomId);
-            if (result is not (WalkResult.Started or WalkResult.Confirming)) _trip = null;
+            if (result is not (WalkResult.Started or WalkResult.Confirming))
+            {
+                _trip = null;
+                vm.View.TripRoomIds = null;
+            }
         }
         vm.CenterOnMeCommand.Execute(null);
         ShowCard();
@@ -553,7 +563,7 @@ internal sealed class MapSimpleLayout
     {
         _trip = null;
         _vm?.ClearQueueCommand.Execute(null);
-        if (_vm is not null) _vm.View.PathRoomIds = [];
+        if (_vm is not null) (_vm.View.TripRoomIds, _vm.View.PathRoomIds) = (null, []);
         if (CanTravel && Client is { } client && Profile is { } profile)
         {
             client.SendKeys("~\r\n");

@@ -6,7 +6,7 @@ namespace AzMud.Mobile.Sessions;
 /// <summary>
 /// The touch app's side of <see cref="IClientUi"/> (scripts' windows, status bar and gauges): it raises events the
 /// session screen shows. Named windows (#CAPTURE, #WINDOW, #C+, MXP &lt;DEST&gt;) become tabs beside the output,
-/// <c>#STATUS</c> items go to the status bar and gauges to the gauge row. The rest keep their harmless defaults for now.
+/// <c>#STATUS</c> items go to the status bar, gauges to the gauge row and questions to a card over the session. The rest keep their harmless defaults for now.
 /// </summary>
 /// <remarks>Called on the session's script thread, which is the UI thread.</remarks>
 public sealed class MobileClientUi : IClientUi
@@ -39,6 +39,18 @@ public sealed class MobileClientUi : IClientUi
 
     /// <summary>#WRAP: on or off, and the column (0: the window's width).</summary>
     public event Action<bool, int>? WordWrap;
+
+    /// <summary>What scripts ask (#PROMPT, #PICK, #YESNO), shown by the session screen; without one they are cancelled.</summary>
+    internal Views.ScriptQuestions? Questions { get; set; }
+
+    public Task<string?> PromptAsync(string caption, string? defaultValue = null, bool password = false) =>
+        Questions?.TextAsync(caption, defaultValue, password) ?? Task.FromResult<string?>(null);
+
+    public Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple) =>
+        Questions?.PickAsync(caption, items, multiple) ?? Task.FromResult<IReadOnlyList<int>?>(null);
+
+    public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons) =>
+        Questions?.ButtonsAsync(question, buttons) ?? Task.FromResult<int?>(null);
 
     public void WindowText(string window, StyledLine? line)
     {

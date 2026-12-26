@@ -23,7 +23,10 @@ public sealed class MapRenderState
     public IReadOnlyCollection<int> SelectedRoomIds { get; init; } = [];
     public int HoverRoomId { get; init; } = -1;
 
-    /// <summary>Rooms of a speedwalk path to highlight (cMUD ShowPath).</summary>
+    /// <summary>
+    /// Rooms of a speedwalk path to highlight (cMUD ShowPath). A list in the order walked is drawn, in an app theme, as one
+    /// line along the way with a pin where it ends, and dimmed up to the room you are in.
+    /// </summary>
     public IReadOnlyCollection<int> PathRoomIds { get; init; } = [];
 
     public required MapRenderSettings Settings { get; init; }
@@ -49,7 +52,9 @@ public sealed class MapRenderState
 
 /// <summary>
 /// Draws a <see cref="ZoneGeometry"/> level onto an Avalonia <see cref="DrawingContext"/>. Only items intersecting the
-/// viewport are drawn. Used by <see cref="MapView"/> and <see cref="MapImageExporter"/>.
+/// viewport are drawn. Used by <see cref="MapView"/> and <see cref="MapImageExporter"/>. In cMUD's colours it draws as cMUD
+/// does; in an app theme's (<see cref="MapRenderSettings.UsesTheme"/>) it draws rounded, outlined rooms on unbroken links,
+/// small names that keep off the rooms, and the way somewhere as a line with a pin.
 /// </summary>
 public sealed class MapRenderer
 {
@@ -89,11 +94,13 @@ public sealed class MapRenderer
         // Large parts of big levels on screen (zone overview): rooms and links are drawn from cached geometry, one
         // path per colour, under the view transform, instead of one draw call per item.
         var batch = UseBatch(level, visible, s.Scale);
-        var cache = batch ? CacheFor(level) : null;
+        var soft = settings.UsesTheme ? SoftLevel.Of(level) : null;
+        var cache = batch ? CacheFor(level, soft) : null;
 
-        var linePx = Math.Clamp(s.Scale * 10, 1, 2.5);
+        var linePx = soft is null ? Math.Clamp(s.Scale * 10, 1, 2.5) : Math.Clamp(s.Scale * 16, 1, 3);
         var defaultLinePen = new Pen(Brush(settings.LineColor), linePx);
         var pathSet = s.PathRoomIds.Count > 0 ? s.PathRoomIds as ISet<int> ?? s.PathRoomIds.ToHashSet() : null;
+        var route = soft is null ? null : Route.Of(s);
 
         // Links first, rooms on top. Link labels that would overlap an earlier one are skipped (zone edges of
         // continuous maps otherwise print the neighbour zone's name on every room). Arrowheads and door markers are
@@ -101,6 +108,10 @@ public sealed class MapRenderer
         var labelGrid = new LabelGrid();
         var linkLabels = new List<(CachedText Text, Point At)>();
         var linkLabelPx = FontSizePx(settings.FontSize * 0.85, s);
+        // An app theme's names stay a readable size at any zoom, rather than growing over the rooms.
+        if (soft is not null && linkLabelPx >= MinTextPixels) linkLabelPx = Math.Clamp(linkLabelPx, 10.5, 13);
+        var names = new List<(string Text, Rect From, double Dx, double Dy)>();
+        var routeLines = route is null ? null : new List<(Point[] Points, bool Done)>();
         var arrows = new Dictionary<IBrush, (StreamGeometry G, StreamGeometryContext C)>();
         var doors = new Dictionary<(uint Fill, uint Border), (StreamGeometry G, StreamGeometryContext C)>();
         var pens = new Dictionary<(LinkLook, double), (IPen? Outer, IPen? Inner)>();
@@ -131,9 +142,21 @@ public sealed class MapRenderer
                 highlighted = true;
             }
             var pts = link.Points;
+            if (soft is not null)
+            {
+                pts = soft.Line(link);
+                if (highlighted)
+                {
+                    // Drawn with the rest of the way, over the other links; here it is a link like any other.
+                    (pen, innerPen) = PensOf(LinkLook.Of(link), linePx);
+                    highlighted = false;
+                }
+                if (route?.Leg(link.Exit.FromId, link.Exit.ToId) is { } done) routeLines!.Add((pts, done));
+            }
             // cMUD: the links of the selected room are drawn in the selection colour too.
-            if (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)) ||
-                s.SelectedRoomIds.Count > 0 && (s.SelectedRoomIds.Contains(link.Exit.FromId) || !link.IsStub && s.SelectedRoomIds.Contains(link.Exit.ToId)))
+            // (With an app theme that is for editing: a room picked to go to is marked by the way there.)
+            if ((soft is null || s.EditMode) && (s.SelectedExitIds.Count > 0 && (s.SelectedExitIds.Contains(link.Exit.Id) || link.Exit.ReverseId >= 0 && s.SelectedExitIds.Contains(link.Exit.ReverseId)) ||
+                s.SelectedRoomIds.Count > 0 && (s.SelectedRoomIds.Contains(link.Exit.FromId) || !link.IsStub && s.SelectedRoomIds.Contains(link.Exit.ToId))))
             {
                 pen = new Pen(Brush(settings.SelectColor), linePx); // the link's own thickness, in red
                 innerPen = null;
@@ -146,14 +169,20 @@ public sealed class MapRenderer
                     for (var i = 0; i + 1 < pts.Length; i++)
                         ctx.DrawLine(linePen, ToScreen(pts[i], s, viewport), ToScreen(pts[i + 1], s, viewport));
                 }
-            if (link.OneWay && pts.Length >= 2 && pen?.Brush is { } arrowBrush)
-                AddArrow(Batch(arrows, arrowBrush), ToScreen(pts[^2], s, viewport), ToScreen(pts[^1], s, viewport), s.Scale);
+            if (link.OneWay && link.Points.Length >= 2 && pen?.Brush is { } arrowBrush)
+                AddArrow(Batch(arrows, arrowBrush), ToScreen(link.Points[^2], s, viewport), ToScreen(link.Points[^1], s, viewport), s.Scale);
             foreach (var (at, fill, _, border) in link.Doors)
                 AddDoor(Batch(doors, (fill.ToUInt32(), (border ?? settings.LineColor).ToUInt32())), ToScreen(at, s, viewport), s.Scale);
             if (link.Label is { Length: > 0 } label && (link.TargetZoneId is null || settings.ShowZoneLinkLabels) && linkLabelPx >= MinTextPixels)
             {
-                var end = ToScreen(pts[^1], s, viewport);
+                var end = ToScreen(link.Points[^1], s, viewport);
                 if (end.X < -200 || end.Y < -50 || end.X > viewport.Width + 200 || end.Y > viewport.Height + 50) continue;
+                if (soft is not null)
+                {
+                    var (sideX, sideY, _) = link.Exit.Direction.Delta();
+                    names.Add((label, new Rect(end, default(Size)), sideX, sideY));
+                    continue;
+                }
                 var text = Text(label, settings.FontFamily, linkLabelPx, MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
                 var dir = link.Exit.Direction.Delta();
                 var pos = new Point(end.X + (dir.Dx < 0 ? -text.Width - 2 : dir.Dx > 0 ? 2 : -text.Width / 2),
@@ -173,7 +202,17 @@ public sealed class MapRenderer
         }
         foreach (var (text, at) in linkLabels) text.Draw(ctx, at);
 
-        var borderPen = new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 8, 0.75, 2));
+        if (routeLines is not null)
+            foreach (var walked in new[] { true, false })
+            {
+                var way = new Pen(Brush(walked ? Mix(bg, settings.PathColor, 0.5) : settings.PathColor), Math.Clamp(s.Scale * 52, 3, 8), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+                foreach (var (points, done) in routeLines)
+                    if (done == walked)
+                        for (var i = 0; i + 1 < points.Length; i++) ctx.DrawLine(way, ToScreen(points[i], s, viewport), ToScreen(points[i + 1], s, viewport));
+            }
+
+        var borderPen = soft is null ? new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 8, 0.75, 2))
+            : new Pen(Brush(settings.RoomBorderColor), Math.Clamp(s.Scale * 13, 0.75, 2), lineJoin: PenLineJoin.Round);
         // The selection is the room's outline in cMUD's red, as thick as any room's; the room you are in is a dot, not a box.
         var selectPen = new Pen(Brush(settings.SelectColor), borderPen.Thickness);
         var hoverPen = new Pen(Brush(Color.FromArgb(160, settings.SelectColor.R, settings.SelectColor.G, settings.SelectColor.B)), 1);
@@ -185,17 +224,31 @@ public sealed class MapRenderer
         {
             using (ctx.PushTransform(MapToScreen(s, viewport)))
             {
-                var pen = new Pen(Brush(settings.RoomBorderColor), borderPen.Thickness / s.Scale);
+                var pen = new Pen(Brush(settings.RoomBorderColor), borderPen.Thickness / s.Scale, lineJoin: soft is null ? PenLineJoin.Miter : PenLineJoin.Round);
                 foreach (var (fill, geometry) in cache.Rooms) ctx.DrawGeometry(Brush(Color.FromUInt32(fill)), pen, geometry);
             }
         }
+        // Names shown at this zoom keep off the rooms.
+        var naming = soft is not null && linkLabelPx >= MinTextPixels;
         foreach (var room in level.Rooms)
         {
             if (!room.Bounds.Intersects(cull)) continue;
             var r = ToScreen(room.Bounds, s, viewport);
-            if (cache is null) ctx.DrawRectangle(Brush(room.Fill), borderPen, r);
-            if (pathSet is not null && pathSet.Contains(room.Room.Id))
-                ctx.DrawRectangle(null, new Pen(Brush(settings.PathColor), 2), r.Inflate(1));
+            if (soft is not null)
+            {
+                if (naming) labelGrid.Add(r);
+                var onWay = pathSet?.Contains(room.Room.Id) == true;
+                // A place keeps a colour the map gives it; else it is tinted.
+                var place = naming && soft.IsPlace(room.Room.Id);
+                if (cache is null || onWay || place) DrawSoftRoom(ctx, room, r, borderPen, settings, onWay, route?.IsDone(room.Room.Id) == true, place, bg);
+                if (place && room.Room.Id != s.CurrentRoomId) names.Add((room.Room.Name, r, 0, 1));
+            }
+            else
+            {
+                if (cache is null) ctx.DrawRectangle(Brush(room.Fill), borderPen, r);
+                if (pathSet is not null && pathSet.Contains(room.Room.Id))
+                    ctx.DrawRectangle(null, new Pen(Brush(settings.PathColor), 2), r.Inflate(1));
+            }
             DrawMarkers(ctx, room, r, s, settings);
             foreach (var loop in room.Loops) DrawLoop(ctx, defaultLinePen, r, loop);
             if (room.Label is { Length: > 0 } && roomLabelPx >= MinTextPixels) DrawRoomLabel(ctx, room, r, s, settings);
@@ -204,7 +257,11 @@ public sealed class MapRenderer
                 var num = Text(room.Room.Vnum.ToString(CultureInfo.InvariantCulture), settings.FontFamily, Math.Max(6, r.Height * 0.35), MapFontStyle(settings), MapFontWeight(settings), settings.TextColor);
                 num.Draw(ctx, new Point(r.Center.X - num.Width / 2, r.Center.Y - num.Height / 2));
             }
-            if (s.SelectedRoomIds.Contains(room.Room.Id)) ctx.DrawRectangle(null, selectPen, r);
+            if (s.SelectedRoomIds.Contains(room.Room.Id))
+            {
+                if (soft is null) ctx.DrawRectangle(null, selectPen, r);
+                else ctx.DrawRectangle(null, new Pen(Brush(settings.SelectColor), Math.Max(2, borderPen.Thickness)), r, Corner(r), Corner(r));
+            }
             else if (room.Room.Id == s.HoverRoomId) ctx.DrawRectangle(null, hoverPen, r.Inflate(1.5));
             if (room.Room.Id == s.CurrentRoomId) current = room;
             if (markersByRoom is not null && markersByRoom.TryGetValue(room.Room.Id, out var marks)) (markedRooms ??= []).Add((room, marks));
@@ -227,6 +284,14 @@ public sealed class MapRenderer
                 ctx.DrawRectangle(null, selectPen, new Rect(p, new Size(text.Width, text.Height)).Inflate(2));
         }
 
+        // The ways out of the area first, then its places; the same name again only a good way off.
+        var named = new List<(string Text, Point At)>();
+        foreach (var (text, from, dx, dy) in names)
+        {
+            if (named.Any(n => n.Text == text && Math.Abs(n.At.X - from.Center.X) < 320 && Math.Abs(n.At.Y - from.Center.Y) < 320)) continue;
+            if (DrawName(ctx, text, from, dx, dy, linkLabelPx, labelGrid, settings, bg)) named.Add((text, from.Center));
+        }
+
         if (s.EditMode) DrawLinkHandles(ctx, s, viewport, level, cull, settings, bg);
         if (s.Interaction is { } interaction) DrawInteraction(ctx, s, viewport, level, interaction, settings);
 
@@ -234,12 +299,114 @@ public sealed class MapRenderer
         if (markedRooms is not null)
             foreach (var (room, marks) in markedRooms)
                 DrawLocationMarkers(ctx, ToScreen(room.Bounds, s, viewport), marks, room.Room.Id == s.CurrentRoomId);
-        if (current is not null)
+        if (route is not null && level.Rooms.FirstOrDefault(r => r.Room.Id == route.Target) is { } goal && route.Target != s.CurrentRoomId)
+            DrawPin(ctx, ToScreen(goal.Bounds, s, viewport), settings.PathColor, bg);
+        if (current is not null && soft is not null)
+        {
+            // Where you are: a glow, and a dot that stays easy to see when the rooms are small.
+            var r = ToScreen(current.Bounds, s, viewport);
+            var here = settings.CurrentRoomColor;
+            var size = Math.Clamp(Math.Min(r.Width, r.Height) * 0.42, 4, 14);
+            ctx.DrawEllipse(Brush(Color.FromArgb(64, here.R, here.G, here.B)), null, r.Center, size * 2.1, size * 2.1);
+            ctx.DrawEllipse(Brush(here), new Pen(Brushes.White, Math.Clamp(size * 0.32, 1.5, 3)), r.Center, size, size);
+        }
+        else if (current is not null)
         {
             var r = ToScreen(current.Bounds, s, viewport);
             var dot = Math.Max(3, Math.Min(r.Width, r.Height) * 0.28);
-            // In an app theme's colour it gets an outline, to stand out from the room whatever the theme.
-            ctx.DrawEllipse(Brush(settings.CurrentRoomColor), settings.UsesTheme ? new Pen(Brush(settings.Background), 2) : null, r.Center, dot, dot);
+            ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
+        }
+    }
+
+    // ------------------------------------------------------------------ an app theme's drawing
+
+    /// <summary>The way somewhere, when it is given in order: which links it takes, and which are behind you.</summary>
+    private sealed class Route
+    {
+        private readonly Dictionary<(int, int), bool> _legs = [];
+        private readonly HashSet<int> _done = [];
+
+        public int Target { get; private init; }
+
+        public static Route? Of(MapRenderState s)
+        {
+            if (s.PathRoomIds is not IReadOnlyList<int> { Count: > 1 } rooms) return null;
+            var route = new Route { Target = rooms[^1] };
+            var here = -1;
+            for (var i = 0; i < rooms.Count; i++)
+                if (rooms[i] == s.CurrentRoomId) here = i;
+            for (var i = 0; i + 1 < rooms.Count; i++)
+            {
+                route._legs[(rooms[i], rooms[i + 1])] = i < here;
+                if (i < here) route._done.Add(rooms[i]);
+            }
+            return route;
+        }
+
+        /// <summary>Whether the link between two rooms is behind you, or null when the way does not take it.</summary>
+        public bool? Leg(int a, int b) => _legs.TryGetValue((a, b), out var done) || _legs.TryGetValue((b, a), out done) ? done : null;
+
+        public bool IsDone(int room) => _done.Contains(room);
+    }
+
+    private static readonly Color PlaceColor = Color.FromRgb(0x7C, 0xA6, 0x56);
+
+    private static double Corner(Rect r) => Math.Clamp(r.Width * 0.18, 0, 8);
+
+    private static Color Mix(Color a, Color b, double t) => Color.FromRgb(
+        (byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
+
+    private void DrawSoftRoom(DrawingContext ctx, RoomVisual room, Rect r, IPen border, MapRenderSettings settings, bool onWay, bool done, bool place, Color bg)
+    {
+        var fill = room.Fill;
+        if (place && fill == settings.RoomColor)
+        {
+            fill = Mix(fill, PlaceColor, 0.45);
+            border = new Pen(Brush(Mix(settings.RoomBorderColor, PlaceColor, 0.75)), border.Thickness);
+        }
+        if (onWay)
+        {
+            var way = done ? Mix(bg, settings.PathColor, 0.5) : settings.PathColor;
+            fill = Mix(fill, way, 0.35);
+            border = new Pen(Brush(way), Math.Max(1.25, border.Thickness));
+        }
+        ctx.DrawRectangle(Brush(fill), border, r, Corner(r), Corner(r));
+    }
+
+    /// <summary>
+    /// A name beside a room or at the end of a link: on the side it belongs, else on another that is free of rooms and other
+    /// names, else not at all. The map's colour behind it keeps it legible over links.
+    /// </summary>
+    private bool DrawName(DrawingContext ctx, string name, Rect from, double dx, double dy, double px, LabelGrid taken, MapRenderSettings settings, Color bg)
+    {
+        var text = Text(name.Length > 24 ? name[..23].TrimEnd() + "…" : name, settings.FontFamily, px, MapFontStyle(settings), FontWeight.SemiBold, settings.TextColor);
+        const double gap = 3;
+        double w = text.Width, h = text.Height;
+        Point Side(double x, double y) => new(
+            x < 0 ? from.Left - w - gap : x > 0 ? from.Right + gap : from.Center.X - w / 2,
+            y < 0 ? from.Top - h - (x == 0 ? 1 : 0) : y > 0 ? from.Bottom + (x == 0 ? 1 : 0) : from.Center.Y - h / 2);
+        foreach (var at in new[] { Side(dx, dy), Side(0, 1), Side(0, -1), Side(1, 0), Side(-1, 0) })
+        {
+            // The line's own leading may touch a room; the letters do not. Names keep some room between them.
+            var letters = new Rect(at.X, at.Y + h * 0.16, w, h * 0.68);
+            if (!taken.TryAdd(letters, letters.Inflate(new Thickness(8, 5)))) continue;
+            ctx.DrawRectangle(Brush(Color.FromArgb(200, bg.R, bg.G, bg.B)), null, new Rect(at.X - 2, at.Y + h * 0.1, w + 4, h * 0.8), 3, 3);
+            text.Draw(ctx, at);
+            return true;
+        }
+        return false;
+    }
+
+    // The point at 0,0, the head above it.
+    private static readonly Geometry Pin = StreamGeometry.Parse("M0,0 C-5,-9 -13,-14 -13,-23 A13,13 0 0 1 13,-23 C13,-14 5,-9 0,0 Z");
+
+    private void DrawPin(DrawingContext ctx, Rect room, Color color, Color bg)
+    {
+        var size = Math.Clamp(room.Width / 17, 0.7, 1.3);
+        using (ctx.PushTransform(Matrix.CreateScale(size, size) * Matrix.CreateTranslation(room.Center.X, room.Center.Y)))
+        {
+            ctx.DrawGeometry(Brush(color), new Pen(Brush(bg), 2), Pin);
+            ctx.DrawEllipse(Brush(bg), null, new Point(0, -23), 4.5, 4.5);
         }
     }
 
@@ -403,11 +570,11 @@ public sealed class MapRenderer
 
     private void DrawShadow(DrawingContext ctx, MapRenderState s, Size viewport, LevelGeometry level, Rect cull, Rect visible, Color color)
     {
-        var brush = Brush(Color.FromArgb(110, color.R, color.G, color.B));
+        var brush = Brush(Color.FromArgb((byte)(s.Settings.UsesTheme ? 70 : 110), color.R, color.G, color.B));
         if (UseBatch(level, visible, s.Scale))
         {
             using (ctx.PushTransform(MapToScreen(s, viewport)))
-                ctx.DrawGeometry(brush, null, CacheFor(level).AllRooms);
+                ctx.DrawGeometry(brush, null, CacheFor(level, s.Settings.UsesTheme ? SoftLevel.Of(level) : null).AllRooms);
             return;
         }
         foreach (var room in level.Rooms)
@@ -421,7 +588,7 @@ public sealed class MapRenderer
 
     // Per level geometry, shared by every renderer (views of one map showing the same zone share the geometry, see
     // ZoneGeometryCache): the paths are immutable once built, and go with their level when no view shows it any more.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelGeometry, LevelCache> Caches = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelGeometry, LevelCache> Caches = new(), SoftCaches = new();
 
     /// <summary>Rooms and link lines of a level as paths in map units, one per colour (built once per geometry).</summary>
     private sealed class LevelCache
@@ -445,9 +612,10 @@ public sealed class MapRenderer
         return shown.Width * shown.Height >= 0.15 * b.Width * b.Height;
     }
 
-    private static LevelCache CacheFor(LevelGeometry level)
+    private static LevelCache CacheFor(LevelGeometry level, SoftLevel? soft)
     {
-        if (Caches.TryGetValue(level, out var cache)) return cache;
+        var caches = soft is null ? Caches : SoftCaches;
+        if (caches.TryGetValue(level, out var cache)) return cache;
         cache = new LevelCache();
         var links = new Dictionary<LinkLook, StreamGeometryContext>();
         var linkGeometries = new Dictionary<LinkLook, StreamGeometry>();
@@ -460,7 +628,7 @@ public sealed class MapRenderer
                 linkGeometries[key] = g;
                 links[key] = gc = g.Open();
             }
-            var pts = link.Points;
+            var pts = soft?.Line(link) ?? link.Points;
             gc.BeginFigure(pts[0], false);
             for (var i = 1; i < pts.Length; i++) gc.LineTo(pts[i]);
             gc.EndFigure(false);
@@ -491,7 +659,7 @@ public sealed class MapRenderer
             c.Dispose();
             cache.Rooms.Add((fill, g));
         }
-        Caches.AddOrUpdate(level, cache);
+        caches.AddOrUpdate(level, cache);
         return cache;
     }
 
@@ -537,7 +705,7 @@ public sealed class MapRenderer
         var m = room.Markers;
         if (m == RoomMarkers.None) return;
         // The up/down arrows and the "other" dot sit on the map background: link colour.
-        var lineInk = Brush(settings.LineColor);
+        var lineInk = Brush(settings.UsesTheme ? settings.RoomBorderColor : settings.LineColor);
         // cMUD: up and down links are small arrows just left of the room, up by its top and down by its bottom, in the
         // link colour (on the map background); a stub's arrow is an outline.
         var arrow = Math.Max(2, Math.Min(r.Width, r.Height) * 0.11);
@@ -697,21 +865,32 @@ public sealed class MapRenderer
         private const double Cell = 64;
         private readonly Dictionary<(int, int), List<Rect>> _cells = new();
 
-        /// <summary>Adds <paramref name="r"/> unless it overlaps a label already added.</summary>
-        public bool TryAdd(Rect r)
+        /// <summary>
+        /// Adds <paramref name="r"/> unless it overlaps a label already added; <paramref name="keep"/>, when given, is what it
+        /// then keeps later ones out of.
+        /// </summary>
+        public bool TryAdd(Rect r, Rect? keep = null)
         {
             int x0 = (int)Math.Floor(r.Left / Cell), x1 = (int)Math.Floor(r.Right / Cell);
             int y0 = (int)Math.Floor(r.Top / Cell), y1 = (int)Math.Floor(r.Bottom / Cell);
             for (var x = x0; x <= x1; x++)
                 for (var y = y0; y <= y1; y++)
                     if (_cells.TryGetValue((x, y), out var list) && list.Any(o => o.Intersects(r))) return false;
+            Add(keep ?? r);
+            return true;
+        }
+
+        /// <summary>Takes <paramref name="r"/>, whatever is there already (a room).</summary>
+        public void Add(Rect r)
+        {
+            int x0 = (int)Math.Floor(r.Left / Cell), x1 = (int)Math.Floor(r.Right / Cell);
+            int y0 = (int)Math.Floor(r.Top / Cell), y1 = (int)Math.Floor(r.Bottom / Cell);
             for (var x = x0; x <= x1; x++)
                 for (var y = y0; y <= y1; y++)
                 {
                     if (!_cells.TryGetValue((x, y), out var list)) _cells[(x, y)] = list = new List<Rect>();
                     list.Add(r);
                 }
-            return true;
         }
     }
 

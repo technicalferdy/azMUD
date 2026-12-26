@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using AzMud.Mapper.Model;
 using AzMud.Mapper.Services;
+using AzMud.Mapper.UI;
 
 namespace AzMud.Mobile.Maps;
 
@@ -171,12 +172,12 @@ public sealed class WorldMap
         return Service.PathToRoom(to)?.Commands;
     }
 
-    /// <summary>The way from one room to another (shortest) with the rooms on it, or null when the map has none.</summary>
+    /// <summary>The way from one room to another with the rooms on it, as the travel scripts would go, or null when the map has none.</summary>
     public AzMud.Mapper.Pathing.MapPath? PathBetween(int from, int to)
     {
         if (from == to) return null;
         Service.SetCurrentRoom(from);
-        return Service.PathToRoom(to);
+        return Service.Way(from, to);
     }
 
     /// <summary>A room's zone name ("Crystal Fields").</summary>

@@ -52,8 +52,9 @@ foreach ($a in $Arch) {
     # Clean intermediates: incremental ReadyToRun would reuse images from a previous trimmed/untrimmed publish.
     $obj = Join-Path $root "src/AzMud.App/obj/Release/net10.0/$rid"
     if (Test-Path $obj) { Remove-Item -Recurse -Force $obj }
+    # The version is given, so MinVer has no say in it: it only takes three parts (1.2.3), and a hotfix has four.
     Invoke-Native dotnet @('publish', $project, '-c', 'Release', '-r', $rid, '--self-contained', 'true',
-        "-p:Version=$Version", "-p:MinVerVersionOverride=$Version", "-p:PublishReadyToRun=$r2r", "-p:PublishTrimmed=$trim", '-o', $stage, '-nologo')
+        "-p:Version=$Version", '-p:MinVerSkip=true', "-p:PublishReadyToRun=$r2r", "-p:PublishTrimmed=$trim", '-o', $stage, '-nologo')
 
     # The app host is named after the assembly; ship it as azMUD.exe (it finds AzMud.App.dll by its embedded name).
     Move-Item -Force (Join-Path $stage 'AzMud.App.exe') (Join-Path $stage 'azMUD.exe')

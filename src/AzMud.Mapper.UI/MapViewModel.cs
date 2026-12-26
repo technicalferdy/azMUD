@@ -238,6 +238,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
     public int SelectedRoomId => _selected.Count == 1 ? _selected.First() : -1;
 
     /// <summary>Rooms of a path to highlight (e.g. the path of the current walk).</summary>
+    /// <remarks>A list in the order walked is drawn as a way (<see cref="MapRenderState.PathRoomIds"/>).</remarks>
     public IReadOnlyCollection<int> PathRoomIds
     {
         get => _pathRooms;
@@ -248,6 +249,24 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
             Invalidate();
         }
     }
+
+    /// <summary>
+    /// The whole way of a trip under way, drawn instead of <see cref="PathRoomIds"/>: the walks it is made of (to a portal,
+    /// then on from where it lands) come and go in that. Null: no trip.
+    /// </summary>
+    public IReadOnlyList<int>? TripRoomIds
+    {
+        get => _tripRooms;
+        set
+        {
+            if (ReferenceEquals(_tripRooms, value)) return;
+            _tripRooms = value;
+            OnPropertyChanged();
+            Invalidate();
+        }
+    }
+
+    private IReadOnlyList<int>? _tripRooms;
 
     /// <summary>
     /// The location markers to draw (cMUD <c>#LOCATION</c> markers, each in its colour). Markers on rooms of other zones
@@ -465,7 +484,7 @@ public sealed partial class MapViewModel : INotifyPropertyChanged
         return new MapRenderState
         {
             Geometry = g, Level = _level, Scale = _scale, Center = _center, CurrentRoomId = _currentRoomId,
-            SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _pathRooms, Settings = _settings,
+            SelectedRoomIds = _selected, HoverRoomId = _hoverRoomId, PathRoomIds = _tripRooms ?? _pathRooms, Settings = _settings,
             EditMode = _editMode, SelectedExitIds = _selectedExits, SelectedLabelIds = _selectedLabels, Interaction = _interaction,
             HoverExitId = _editMode ? _hoverExitId : -1, SelectedBend = SelectedBend, Locations = _locations,
         };

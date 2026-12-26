@@ -119,8 +119,9 @@ publish() { # arch
   # A clean intermediate folder: the SDK's incremental ReadyToRun step keeps precompiled images that are newer than
   # their inputs, so after a trimmed publish an untrimmed one would reuse the trimmed (smaller) framework images.
   rm -rf "$ROOT/src/AzMud.App/obj/Release/net10.0/$rid"
+  # The version is given, so MinVer has no say in it: it only takes three parts (1.2.3), and a hotfix has four.
   dotnet publish "$PROJECT" -c Release -r "$rid" --self-contained true \
-    -p:Version="$VERSION" -p:MinVerVersionOverride="$VERSION" -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$dir" -nologo
+    -p:Version="$VERSION" -p:MinVerSkip=true -p:PublishReadyToRun="$R2R" -p:PublishTrimmed="$TRIM" -o "$dir" -nologo
 }
 for a in $ARCHS; do publish "$a"; done
 

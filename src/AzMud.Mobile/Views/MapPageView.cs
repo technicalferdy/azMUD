@@ -144,6 +144,8 @@ internal sealed class MapPageView : UserControl
             _pickedRoom = -1;
             _view.PathRoomIds = [];
         }
+        // Still on the way drawn: it stays, the part walked dimmed. Else (a recall, a portal) the way from here.
+        else if (_host.Trip is { } trip && !_view.PathRoomIds.Contains(roomId)) ShowWay(trip.Target);
         ShowSheet();
         ShowTrip();
     }
@@ -204,14 +206,16 @@ internal sealed class MapPageView : UserControl
         var me = Round(Icons.Me, "Show me", ShowMe);
         me.Background = AppTheme.Accent;
         me.Foreground = AppTheme.OnAccent;
+        // The sheet's round shoulders lie over the map's foot.
+        const double round = 18;
         var levels = new StackPanel
         {
-            Spacing = 10, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+            Spacing = 10, Margin = new Thickness(12, 12, 12, 12 + round), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
             Children = { _levelUp, _levelDown },
         };
         var thumb = new StackPanel
         {
-            Spacing = 10, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Spacing = 10, Margin = new Thickness(12, 12, 12, 12 + round), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             Children = { Round(Icons.Plus, "Zoom in", () => Zoom(1.4)), Round(Icons.Minus, "Zoom out", () => Zoom(1 / 1.4)), me },
         };
         var top = new StackPanel
@@ -221,7 +225,8 @@ internal sealed class MapPageView : UserControl
         };
         var sheet = new Border
         {
-            Background = AppTheme.Bar, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 12, 14, 14),
+            Background = AppTheme.Bar, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 14, 14, 14),
+            CornerRadius = new CornerRadius(round, round, 0, 0), Margin = new Thickness(0, -round, 0, 0),
             Child = new StackPanel { Spacing = 10, Children = { new StackPanel { Children = { _title, _where } }, _places, _picked, _game } },
         };
         var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
@@ -419,7 +424,7 @@ internal sealed class MapPageView : UserControl
     {
         if (_view is null || _world is null) return;
         var here = _host.CurrentRoom();
-        _view.PathRoomIds = here > 0 && _world.PathBetween(here, roomId) is { } way ? way.Rooms.ToHashSet() : [];
+        _view.PathRoomIds = here > 0 && _world.PathBetween(here, roomId) is { } way ? way.Rooms : [];
     }
 
     private void GoTo(int roomId)
@@ -430,7 +435,7 @@ internal sealed class MapPageView : UserControl
         if (way is null && !_host.CanTravel()) return;
         _pickedRoom = roomId;
         _host.Trip = new MapTrip(roomId, way?.Steps.Count ?? 0);
-        _view.PathRoomIds = way?.Rooms.ToHashSet() ?? [];
+        _view.PathRoomIds = way?.Rooms ?? [];
         _view.CenterOnRoom(here);
         _host.Go(roomId, way?.Commands);
         ShowSheet();

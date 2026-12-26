@@ -22,7 +22,7 @@ internal static class SettingsFiles
     {
         Patterns = ["*.xml", "*.pkg", "*.txt", "*.json", "*.mud", "*.ini"],
         AppleUniformTypeIdentifiers = ["public.xml", "public.plain-text", "public.json", "public.data"],
-        MimeTypes = ["application/xml", "text/plain", "application/json", "application/octet-stream"],
+        MimeTypes = ["application/xml", "text/xml", "text/plain", "application/json", "application/octet-stream"],
     };
 
     /// <summary>Picks a file and adds its settings to the session. Returns a summary, or null when nothing was picked.</summary>

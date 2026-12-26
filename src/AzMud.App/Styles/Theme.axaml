@@ -60,6 +60,14 @@
       <SolidColorBrush x:Key="MapShadowBrush" Color="#C9C9C4" />
       <SolidColorBrush x:Key="MapPathBrush" Color="#E07A10" />
       <SolidColorBrush x:Key="MapChipBrush" Color="#E6E8EC" />
+      <!-- The room you are in, a selected room, and the simple map toolbar (Views/MapSimpleLayout.cs); named themes: Themes/MapThemes.cs -->
+      <SolidColorBrush x:Key="MapHereBrush" Color="#1F5FD0" />
+      <SolidColorBrush x:Key="MapSelectBrush" Color="#D02020" />
+      <SolidColorBrush x:Key="MapGoBrush" Color="#2C5FB8" />
+      <SolidColorBrush x:Key="MapGoForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MapStopBrush" Color="#B3261E" />
+      <SolidColorBrush x:Key="MapTrackBrush" Color="#DADDE2" />
+      <SolidColorBrush x:Key="MapIconAccentBrush" Color="#2C5FB8" />
 
       <!-- Settings kinds (tree badges) -->
       <SolidColorBrush x:Key="KindClassBrush" Color="#C9A227" />
@@ -192,6 +200,13 @@
       <SolidColorBrush x:Key="MapShadowBrush" Color="#444444" />
       <SolidColorBrush x:Key="MapPathBrush" Color="#FF9A30" />
       <SolidColorBrush x:Key="MapChipBrush" Color="#33373D" />
+      <SolidColorBrush x:Key="MapHereBrush" Color="#4FB7E8" />
+      <SolidColorBrush x:Key="MapSelectBrush" Color="#F0F0F0" />
+      <SolidColorBrush x:Key="MapGoBrush" Color="#3D6FC4" />
+      <SolidColorBrush x:Key="MapGoForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MapStopBrush" Color="#B3261E" />
+      <SolidColorBrush x:Key="MapTrackBrush" Color="#3A3A3A" />
+      <SolidColorBrush x:Key="MapIconAccentBrush" Color="#86ACEE" />
 
       <SolidColorBrush x:Key="KindClassBrush" Color="#D4AF37" />
       <SolidColorBrush x:Key="KindAliasBrush" Color="#4A90E2" />

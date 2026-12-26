@@ -74,10 +74,12 @@
   <ItemGroup>
     <Compile Include="..\AzMud.Mobile\LevelUp\*.cs" Link="Shared\LevelUp\%(Filename)%(Extension)" />
     <Compile Include="..\AzMud.Mobile\Views\LevelUpView.cs" Link="Shared\LevelUp\LevelUpView.cs" />
+    <Compile Include="..\AzMud.Mobile\Views\Icons.cs" Link="Shared\Icons.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\WorldMap.cs" Link="Shared\Maps\WorldMap.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="Shared\Maps\ShatteredMaps.cs" />
     <Compile Include="..\AzMud.Mobile\Affects\*.cs" Link="Shared\Affects\%(Filename)%(Extension)" />
-    <Compile Include="..\AzMud.Mobile\Sessions\PresetTravel.cs" Link="Shared\Sessions\PresetTravel.cs" />
+    <Compile Include="..\AzMud.Mobile\Sessions\Pnp*.cs" Link="Shared\Sessions\%(Filename)%(Extension)" />
+    <Compile Include="..\AzMud.Mobile\Views\PnpUpdateView.cs" Link="Shared\PnpUpdateView.cs" />
   </ItemGroup>
 
   <!--
@@ -88,7 +90,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json" LogicalName="preset/layout.desktop.json" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\layout.desktop.json')" />
-    <EmbeddedResource Include="..\AzMud.Mobile\Presets\DSLMUD\travel.azmud.json" LogicalName="preset/travel.azmud.json" Condition="Exists('..\AzMud.Mobile\Presets\DSLMUD\travel.azmud.json')" />
+    <EmbeddedResource Include="..\AzMud.Mobile\Sessions\pnp-released.txt" LogicalName="preset/pnp-released.txt" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('..\AzMud.Mobile\Presets\Maps\DSLMud.dbm')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\levelup-areas.json" LogicalName="preset/levelup-areas.json" Condition="Exists('..\AzMud.Mobile\Presets\Maps\levelup-areas.json')" />
   </ItemGroup>

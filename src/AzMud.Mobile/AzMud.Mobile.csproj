@@ -33,6 +33,7 @@
     <Compile Include="..\AzMud.App\Controls\StyledTextBlock.cs" Link="Shared\StyledTextBlock.cs" />
     <Compile Include="..\AzMud.App\Docking\LayoutState.cs" Link="Shared\LayoutState.cs" />
     <Compile Include="..\AzMud.App\Themes\NamedThemes.cs" Link="Shared\NamedThemes.cs" />
+    <Compile Include="..\AzMud.App\Themes\MapThemes.cs" Link="Shared\MapThemes.cs" />
   </ItemGroup>
 
   <!--
@@ -58,7 +59,8 @@
   <ItemGroup Label="Preset session">
     <EmbeddedResource Include="Presets\DSLMUD\DSLPNP.xml" LogicalName="preset/DSLPNP.xml" Condition="Exists('Presets\DSLMUD\DSLPNP.xml')" />
     <EmbeddedResource Include="Presets\DSLMUD\layout.json" LogicalName="preset/layout.json" Condition="Exists('Presets\DSLMUD\layout.json')" />
-    <EmbeddedResource Include="Presets\DSLMUD\travel.azmud.json" LogicalName="preset/travel.azmud.json" Condition="Exists('Presets\DSLMUD\travel.azmud.json')" />
+    <!-- Fingerprints (no scripts) of the PNPs in releases before sessions kept their own (Sessions/PnpMerge.cs). -->
+    <EmbeddedResource Include="Sessions\pnp-released.txt" LogicalName="preset/pnp-released.txt" />
     <!-- Shattered Archive's world map (build/mobile.sh map-fetch): copied into place on first launch (Maps/WorldMap.cs). -->
     <EmbeddedResource Include="Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('Presets\Maps\DSLMud.dbm')" />
     <!-- Level Up's mapped areas (the same map-fetch): used until the player updates them (LevelUp/LevelUpCatalog.cs). -->

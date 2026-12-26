@@ -238,7 +238,8 @@ public sealed class MapRenderer
         {
             var r = ToScreen(current.Bounds, s, viewport);
             var dot = Math.Max(3, Math.Min(r.Width, r.Height) * 0.28);
-            ctx.DrawEllipse(Brush(settings.CurrentRoomColor), null, r.Center, dot, dot);
+            // In an app theme's colour it gets an outline, to stand out from the room whatever the theme.
+            ctx.DrawEllipse(Brush(settings.CurrentRoomColor), settings.UsesTheme ? new Pen(Brush(settings.Background), 2) : null, r.Center, dot, dot);
         }
     }
 

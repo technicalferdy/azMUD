@@ -291,6 +291,13 @@ internal sealed class SessionView : UserControl
     /// <summary>Where the character is on the world map (Maps.WorldMap), or -1.</summary>
     private int _mapRoom = -1;
     private MapPageView? _mapView;
+    private MapPageHost? _mapHost;
+
+    // The mini-map over the output (phones; More › Mini-map on a tablet too), in a layer of its own.
+    private readonly Canvas _miniLayer = new();
+    private readonly MapMiniView _mini = new() { IsVisible = false };
+    private const string MiniMapKey = "minimap", MiniMapOption = "phone.minimap", MapSavedOption = "map.saved";
+    private readonly Queue<string> _recentLines = new();
     private FloatingWindow? _mapWindow;
     private const string MapWindowOption = "tablet.map.window";
     private LevelUpView? _levelUpView;
@@ -466,8 +473,15 @@ internal sealed class SessionView : UserControl
         }
         inputRow.Children.Add(_input);
         // Script buttons float over the output; keep them on screen when it gets smaller.
-        outputArea = new Panel { Children = { outputArea, _floatLayer } };
-        _floatLayer.SizeChanged += (_, _) => Dispatcher.UIThread.Post(PlaceFloating);
+        // The mini-map floats under them: a tap opens the map, a drag moves it.
+        _miniLayer.Children.Add(_mini);
+        AttachFloating(_mini, MiniMapKey, OpenMap);
+        outputArea = new Panel { Children = { outputArea, _miniLayer, _floatLayer } };
+        _floatLayer.SizeChanged += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            PlaceFloating();
+            ShowMiniMap();
+        });
 
         // ---- the output pane: output, movement buttons, command line
         var mainColumn = new DockPanel();
@@ -755,6 +769,12 @@ internal sealed class SessionView : UserControl
                 _watch?.OutputLine(line.Text);
                 _levelUp?.OnLine(line.Text);
                 _room.OnLine(line.Text);
+                if (line.Text.Trim().Length > 0)
+                {
+                    _recentLines.Enqueue(line.Text.TrimEnd());
+                    while (_recentLines.Count > 4) _recentLines.Dequeue();
+                    _mapView?.ShowLines();
+                }
             }
         });
         session.PromptUpdated += (_, line) => Ui(() => _output.SetPrompt(line));
@@ -1058,6 +1078,12 @@ internal sealed class SessionView : UserControl
             ToggleQuickRow();
             moves.IsChecked = _movePad?.IsVisible == true;
         };
+        var mini = new MenuItem { Header = "Mini-map", ToggleType = MenuItemToggleType.CheckBox, IsChecked = MiniMapOn, StaysOpenOnClick = true };
+        mini.Click += (_, _) =>
+        {
+            ToggleMiniMap();
+            mini.IsChecked = MiniMapOn;
+        };
         var larger = Item("Larger Text", () => ChangeTextSize(+1));
         var smaller = Item("Smaller Text", () => ChangeTextSize(-1));
         larger.StaysOpenOnClick = smaller.StaysOpenOnClick = true;
@@ -1082,22 +1108,25 @@ internal sealed class SessionView : UserControl
                 larger,
                 smaller,
                 moves,
+                mini,
                 Item("Hide Toolbar", () => SetToolbarVisible(false)),
                 new Separator(),
                 Item("Stop All Scripts", () => Session.AbortScripts()),
                 Item("Close Session", () => _main.Close(this)),
             },
         };
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(Item("Check for PNP Updates…", () => _main.PnpUpdates.Check(asked: true)));
         // Android: a newer test build from GitHub, downloaded and installed from here.
         if (AppUpdates.Platform is not null)
         {
-            flyout.Items.Add(new Separator());
             flyout.Items.Add(Item("Check for Updates…", () => _main.Updates.Check(asked: true)));
         }
         flyout.Opening += (_, _) =>
         {
             MenuSizing.Fit(this);
             moves.IsChecked = _movePad?.IsVisible == true;
+            mini.IsChecked = MiniMapOn;
             logItem.Header = Session is MobileClientSession { IsLogging: true } ? "Stop Log" : "Start Log";
             logItem.IsEnabled = Session is MobileClientSession;
         };
@@ -2065,7 +2094,9 @@ internal sealed class SessionView : UserControl
                         scripts.Teleport(room.ToString(System.Globalization.CultureInfo.InvariantCulture), clearQueue: false);
                 });
             }
-            _mapView?.SetCurrentRoom(_mapRoom);
+            var arrived = _mapHost?.Moved(_mapRoom) == true;
+            _mapView?.SetCurrentRoom(_mapRoom, arrived);
+            ShowMiniMap();
             _watch?.SetZone(world.ZoneOf(_mapRoom) is { Length: > 0 } zone ? zone : null);
         }
         // Where you are changes whether you are at an area's start, and the walk there.
@@ -2175,13 +2206,109 @@ internal sealed class SessionView : UserControl
         foreach (var command in commands) Session.SubmitInput(command);
     }
 
+    /// <summary>The bundled travel scripts are here and on: travel takes a room number, recalls and uses portals.</summary>
+    private bool CanTravel => _scriptMap is not null && Session.Profile.FindAlias("travel") is not null;
+
+    /// <summary>What the map page asks of this session (made once, so a walk outlives the page).</summary>
+    private MapPageHost MapHost() => _mapHost ??= new MapPageHost
+    {
+        CurrentRoom = () => _mapRoom,
+        CanTravel = () => CanTravel,
+        Go = (room, commands) =>
+        {
+            if (CanTravel) Session.SubmitInput("travel " + room.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            else if (commands is not null) Walk(commands);
+        },
+        Recall = () => AskClan(clan =>
+        {
+            if (Session is not MobileClientSession client || clan is null) Session.SubmitInput("recall");
+            else client.Evaluate($"%db(@RecallCmds, {clan})", command => Session.SubmitInput(command is { Length: > 0 } ? command : "recall"));
+        }),
+        Stop = StopWalking,
+        ReadPlaces = ReadMapPlaces,
+        Saved = () => (Session.Profile.Options.GetValueOrDefault(MapSavedOption) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
+            .Select(id => int.TryParse(id, out var room) ? room : 0).Where(room => room > 0).ToList(),
+        SetSaved = rooms =>
+        {
+            Session.Profile.Options[MapSavedOption] = string.Join('|', rooms);
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        },
+        Lines = () => _recentLines.ToList(),
+    };
+
+    /// <summary>The character's affiliation in the travel scripts ("justice"), or null without them.</summary>
+    private void AskClan(Action<string?> then)
+    {
+        if (!CanTravel || Session is not MobileClientSession client) then(null);
+        else client.Evaluate("@travelclan()", clan => then(clan is { Length: > 0 } && clan.All(c => char.IsLetterOrDigit(c) || c == '_') ? clan : null));
+    }
+
+    private void ReadMapPlaces(Action<MapPlaces> then) => AskClan(clan =>
+    {
+        if (clan is null || Session is not MobileClientSession client) return;
+        static int Room(string? value) => int.TryParse(value, out var room) ? room : 0;
+        client.Evaluate($"%db(@HealerRooms, {clan})", healer =>
+            client.Evaluate($"%db(@HomeRooms, {clan})", home =>
+                client.Evaluate($"@PortalRoom_{clan}", portal => then(new MapPlaces(Room(healer), Room(home), Room(portal))))));
+    });
+
+    /// <summary>
+    /// Stops a walk: "~" makes DSL drop the commands it has not carried out yet, and the scripts forget the walk, so nothing
+    /// starts it again (a portal still to enter, a door just opened, a recall about to land).
+    /// </summary>
+    private void StopWalking()
+    {
+        Session.SendKeys("~\r\n", localEcho: false);
+        if (Session is not MobileClientSession client || !CanTravel) return;
+        client.RunScript("#STOP;#NODIR 1;#var TravelEnter \"\";#var TravelLandRoom \"\";#var WalkDest \"\";#var DoorGuard \"\";#var PortalPending \"\"",
+            AzMud.Core.Model.ScriptLanguage.ZScript);
+        client.OnScriptThread(() =>
+        {
+            foreach (var waiting in Session.Profile.All<Trigger>().Where(t => t.Has(TriggerFlags.Temporary) && t.Script.Contains("travelgo", StringComparison.OrdinalIgnoreCase)).ToList())
+                waiting.Parent?.Remove(waiting);
+        });
+        client.NotifySettingsChanged();
+    }
+
+    private bool MiniMapOn => Session.Profile.Options.GetValueOrDefault(MiniMapOption) is { } kept ? kept == "shown" : _phone;
+
+    private void ToggleMiniMap()
+    {
+        Session.Profile.Options[MiniMapOption] = MiniMapOn ? "hidden" : "shown";
+        _saveTimer.Stop();
+        _saveTimer.Start();
+        ShowMiniMap();
+    }
+
+    /// <summary>
+    /// The mini-map: shown once the character is on the map, where it was left (else the top right corner), and put away
+    /// while the output is too low for it (the keyboard is up).
+    /// </summary>
+    private void ShowMiniMap()
+    {
+        var size = _miniLayer.Bounds.Size;
+        if (!MiniMapOn || _mapRoom <= 0 || Maps.WorldMap.Current is not { } world || size.Height < MapMiniView.High * 1.8)
+        {
+            _mini.IsVisible = false;
+            return;
+        }
+        _mini.IsVisible = true;
+        _mini.Show(world, _mapRoom);
+        if (Session.Profile.Options.GetValueOrDefault(FloatOption + MiniMapKey)?.Split(',') is [var xs, var ys]
+            && double.TryParse(xs, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x)
+            && double.TryParse(ys, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y))
+            SetFloating(_mini, x, y);
+        else SetFloating(_mini, size.Width - MapMiniView.Wide - 8, 8);
+    }
+
     /// <summary>More › Map…: the page on a phone, a floating window on a tablet.</summary>
     private void OpenMap()
     {
         if (!_phone)
         {
             if (_mapWindow is not null) _overlay.Children.Remove(_mapWindow);
-            _mapView = new MapPageView(() => _mapRoom, Walk, CloseMap);
+            _mapView = new MapPageView(MapHost(), CloseMap);
             _mapView.SetDoneVisible(false);
             _mapWindow = new FloatingWindow("Map", _mapView, Session.Profile.Options.GetValueOrDefault(MapWindowOption), frame =>
             {
@@ -2193,7 +2320,7 @@ internal sealed class SessionView : UserControl
             LightToolbar();
             return;
         }
-        _mapView = new MapPageView(() => _mapRoom, Walk, CloseMap);
+        _mapView = new MapPageView(MapHost(), CloseMap);
         _shell?.ShowExtra(_mapView);
     }
 

@@ -101,6 +101,8 @@ public partial class App : Application
                 updater.InstallOnExit();
                 updater.Dispose();
             };
+            // The PNP (DSLMUD's scripts) updates apart from the app, in its own window.
+            vm.PnpUpdates = PnpUpdateWindow.CreateFlow(desktop, window, vm, library);
             var args = desktop.Args ?? [];
             if (CrashReporter.Current is { } crashes)
                 crashes.NonFatalError += (message, log) => Dispatcher.UIThread.Post(() => ShowInternalError(vm, message, log));
@@ -118,6 +120,7 @@ public partial class App : Application
                     {
                         // The first check a while after start-up, so it never competes with it; then every 12 hours.
                         updater.Start(TimeSpan.FromSeconds(30), TimeSpan.FromHours(12));
+                        PnpUpdateWindow.CheckNowAndEvery(vm, TimeSpan.FromSeconds(6), TimeSpan.FromHours(12));
                         var splash = SplashWindow.ShowFor(window, vm.Prefs.GetInt(Preferences.PreferenceCatalog.SplashSecondsId, null));
                         // The first launch asks which app icon to use (once; Preferences changes it later), after the splash.
                         if (splash is null) AppIconPickerWindow.ShowIfNotAnswered(window, vm.Prefs);

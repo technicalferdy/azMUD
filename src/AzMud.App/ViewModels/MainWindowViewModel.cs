@@ -897,6 +897,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         await Windows.ShowMessageAsync("Check for Updates", updater.StatusText);
     }
 
+    /// <summary>The PNP updates (set by the app at start-up; null in tests and automated runs).</summary>
+    internal AzMud.Mobile.Views.PnpUpdateFlow? PnpUpdates { get; set; }
+
+    /// <summary>Help › Check for PNP Updates…: a newer PNP for DSLMUD is shown in its own window, else it says what it found.</summary>
+    [RelayCommand]
+    private void CheckForPnpUpdates() => PnpUpdates?.Check(asked: true);
+
     [RelayCommand]
     private Task About() => Windows.ShowMessageAsync("About azMUD",
         $"azMUD {AppInfo.DisplayVersion}\n\nA modern, cross-platform successor to zMUD and cMUD.\n\n"

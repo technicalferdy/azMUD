@@ -155,6 +155,8 @@ public sealed class MapRenderSettings
             AboveColor = palette.Shadow,
             PathColor = palette.Path,
         };
+        if (palette.Here is { } here) s.CurrentRoomColor = here;
+        if (palette.Select is { } select) s.SelectColor = select;
         if (!string.IsNullOrWhiteSpace(p.FontName)) s.FontFamily = p.FontName + ", Arial, Helvetica, sans-serif";
         var defaults = new MapPreferences();
         // cMUD colours: every ini colour. Theme: only the ones the user changed from cMUD's defaults.

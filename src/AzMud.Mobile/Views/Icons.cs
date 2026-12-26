@@ -64,5 +64,20 @@ internal static class Icons
 
     public static readonly Geometry Plus = Parse("M11,4 H13 V11 H20 V13 H13 V20 H11 V13 H4 V11 H11 Z");
 
+    /// <summary>The map page: search, close, me, healer, recall, portal, go, stop, minus, and the mini-map's expand mark.</summary>
+    public static readonly Geometry Search = Parse("F0 M10,3 A7,7 0 1 0 10,17 A7,7 0 1 0 10,3 Z M10,5 A5,5 0 1 1 10,15 A5,5 0 1 1 10,5 Z M14.8,16.2 L16.2,14.8 L21.4,20 L20,21.4 Z");
+    public static readonly Geometry Close = Parse("M5.4,4 L12,10.6 L18.6,4 L20,5.4 L13.4,12 L20,18.6 L18.6,20 L12,13.4 L5.4,20 L4,18.6 L10.6,12 L4,5.4 Z");
+    public static readonly Geometry Me = Parse("F0 M11,1.5 H13 V4.1 A8,8 0 0 1 19.9,11 H22.5 V13 H19.9 A8,8 0 0 1 13,19.9 V22.5 H11 V19.9 A8,8 0 0 1 4.1,13 H1.5 V11 H4.1 A8,8 0 0 1 11,4.1 Z M12,6 A6,6 0 1 1 12,18 A6,6 0 1 1 12,6 Z M12,9 A3,3 0 1 0 12,15 A3,3 0 1 0 12,9 Z");
+    public static readonly Geometry Healer = Parse("M9.5,3 H14.5 V9.5 H21 V14.5 H14.5 V21 H9.5 V14.5 H3 V9.5 H9.5 Z");
+    public static readonly Geometry Recall = Parse("M12,3 L22,11.5 L20.7,13 L19,11.6 V20.5 H14 V14.5 H10 V20.5 H5 V11.6 L3.3,13 L2,11.5 Z");
+    public static readonly Geometry Portal = Parse("F0 M12,2 A7,10 0 1 0 12,22 A7,10 0 1 0 12,2 Z M12,4 A5,8 0 1 1 12,20 A5,8 0 1 1 12,4 Z M12,8 A2.2,4 0 1 0 12,16 A2.2,4 0 1 0 12,8 Z");
+    public static readonly Geometry Go = Parse("M4,11 H16.2 L11.6,6.4 L13,5 L20,12 L13,19 L11.6,17.6 L16.2,13 H4 Z");
+    public static readonly Geometry Stop = Parse("M6,6 H18 V18 H6 Z");
+    public static readonly Geometry Minus = Parse("M4,11 H20 V13 H4 Z");
+    public static readonly Geometry Expand = Parse("M14,3 H21 V10 H19 V6.4 L14.4,11 L13,9.6 L17.6,5 H14 Z M10,21 H3 V14 H5 V17.6 L9.6,13 L11,14.4 L6.4,19 H10 Z");
+
+    /// <summary>The PNP update screen: a scroll.</summary>
+    public static readonly Geometry Scroll = Parse("F0 M6,3 H18 A3,3 0 0 1 21,6 V8 H17 V18 A3,3 0 0 1 14,21 H5 A3,3 0 0 1 2,18 V16 H5 V4 A1,1 0 0 1 6,3 Z M8,7 H14 V8.6 H8 Z M8,10.5 H14 V12.1 H8 Z M8,14 H12 V15.6 H8 Z");
+
     private static Geometry Parse(string data) => StreamGeometry.Parse(data);
 }

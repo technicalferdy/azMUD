@@ -51,6 +51,8 @@ public sealed class LoopbackHarness : IAsyncDisposable
         }
         profile ??= LoopbackMud.CreateProfile(withMap ? map : null);
         if (withMap) profile.MapFile = map;
+        // The mapper tests are of cMUD's toolbars and menus; MapSimpleLayoutTests turns the simple layout on.
+        profile.Options.TryAdd(AzMud.App.Views.MapSimpleLayout.OptionKey, "off");
         configure?.Invoke(profile);
         var factory = new ClientSessionFactory(scripting) { Loopback = mud, DataDirectory = dir.Path };
         windows ??= new FakeWindowService();

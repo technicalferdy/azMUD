@@ -2,6 +2,43 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7 "A Christmas Miracle" (26 December 2026)
+
+**For every platform.** This covers everything since 0.3.5, including the Android-only fixes in 0.3.6 and 0.3.6.1.
+
+### A new map
+- **Phone and tablet:** the map fills the screen. Search for an area or room, tap a room to see the way there, then tap **Go**. While you walk it shows how many steps are left and a big **Stop**.
+- **Quick places:** Healer, Recall, Portal room and your own saved rooms, one tap each.
+- **Mini-map:** a small map floats over the output on phones. Tap it for the full map, or drag it where you like. On a tablet, turn it on with More › Mini-map.
+- **Desktop:** the same search, places, Go and Stop, with the map filling the window. **Edit map** brings back the drawing tools, and ⋯ › **All Toolbars and Menus** brings back the old layout.
+- **Theme colors:** the map, the route and your marker now match your theme. An open desktop map also changes color as soon as you switch themes.
+
+### PNP updates on their own
+- New DSL scripts can now reach you without a new azMUD. When there are some, you'll see "There is a PNP Update available", with a list of what changes. Nothing changes until you choose **Update PNP**.
+- Your own scripts, anything you changed, your data and your window layout are left alone. A copy of your session is saved first.
+- To check yourself: **More › Check for PNP Updates…**, or the **Help** menu on the desktop.
+- Already have DSLMUD? You'll be offered the new scripts below after you update.
+
+### Travel (DSLMUD)
+- **`travelhelp`** walks you through setting up travel for your clan and marks the steps you've done.
+- `travel` compares walking with your clan's portals and takes the shorter way, then works out the rest of the route from where a portal or recall lands you.
+- `addportal <name>`, typed in your clan's portal room, goes through the portal and records where it lands.
+- **Ocean travel:** `oceantravel on`, `off` or `auto` for characters who can cross the ocean. Auto goes by race, so type `score` once.
+- Loners and dragons can use travel too: `setaffiliation loner` or `setaffiliation dragon`.
+- Knighthood and Shalonesti homes, healers and portals are included.
+- `addportal`, `addlanding`, `sethealer` and `setportalroom` no longer save a room when the map and the MUD disagree about where you are.
+- The map marker corrects itself right after you enter a room, without a message each time, and `mapsync` is better at telling apart rooms with the same name.
+
+### Also new in DSLMUD
+- **Questing Investigations:** help with investigation quests. It's off to start with; type `InvestigateOn` to set it up.
+- **Damage tracking:** also off to start with. Type `dam` to turn it on, and `damreport` for the totals.
+- The status bar shows your gold and the room you're in.
+- The `lo` alias is gone.
+
+### Fixed
+- **Android:** the command line sits right above the keyboard, with no empty gap under it, on Android 14 and older too.
+- **Phone and tablet:** window layouts and settings are saved whenever you leave the app, so an update no longer brings an older layout back.
+
 ## v0.3.0.1 (15 December 2026)
 
 ### Install

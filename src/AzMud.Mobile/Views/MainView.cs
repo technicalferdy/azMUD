@@ -29,11 +29,31 @@ public sealed class MainView : UserControl
         _list = new SessionListView(this);
         // The screen shown (the session list or a session), with a layer over it for the update card.
         _screen.Child = _list;
-        base.Content = new Panel { Children = { _screen, _updateLayer } };
+        base.Content = new Panel { Children = { _screen, _pnpLayer, _updateLayer } };
         Updates = new UpdatePrompt(_updateLayer);
+        PnpUpdates = new PnpUpdateFlow(new PnpUpdateHost
+        {
+            Session = () => Preset,
+            Folder = Store.FolderOf,
+            Save = profile => Store.Save(profile),
+            SettingsChanged = profile => _open.FirstOrDefault(v => ReferenceEquals(v.Session.Profile, profile))?.Session.NotifySettingsChanged(),
+            Show = view =>
+            {
+                _pnpLayer.Children.Clear();
+                _pnpLayer.Children.Add(view);
+                _pnpLayer.IsVisible = true;
+            },
+            Close = () =>
+            {
+                _pnpLayer.IsVisible = false;
+                _pnpLayer.Children.Clear();
+            },
+        });
         AppLifecycle.Leaving += SaveOpenSessions;
         // A newer release (Android): offered once the app is up.
         Avalonia.Threading.Dispatcher.UIThread.Post(() => Updates.Check(asked: false), Avalonia.Threading.DispatcherPriority.Background);
+        // A newer PNP (every platform): offered on its own screen, under the app's update card if both are due.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => PnpUpdates.Check(asked: false), Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private readonly Decorator _screen = new();
@@ -41,6 +61,11 @@ public sealed class MainView : UserControl
 
     /// <summary>The update card (Android: More › Check for Updates; also checked at start).</summary>
     internal UpdatePrompt Updates { get; }
+
+    private readonly Panel _pnpLayer = new() { IsVisible = false, ZIndex = 90 };
+
+    /// <summary>The PNP update screen (More › Check for PNP Updates; also checked at start and when DSLMUD is opened hours later).</summary>
+    internal PnpUpdateFlow PnpUpdates { get; }
 
     /// <summary>The screen shown: the session list or a session.</summary>
     private new Control? Content
@@ -79,6 +104,8 @@ public sealed class MainView : UserControl
             view = new SessionView(this, _factory.Create(profile), IsPhone);
             _open.Add(view);
             view.Connect();
+            // The app can stay in memory for days: opening DSLMUD looks again.
+            if (PresetSession.Is(profile) && DateTime.UtcNow - PnpUpdates.LastCheck > TimeSpan.FromHours(6)) PnpUpdates.Check(asked: false);
         }
         Content = view;
     }

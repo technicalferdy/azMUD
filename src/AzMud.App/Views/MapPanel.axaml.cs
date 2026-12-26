@@ -22,7 +22,11 @@ public partial class MapPanel : UserControl
     public MapPanel()
     {
         InitializeComponent();
-        MapCanvas.WalkToRequested += (_, e) => ViewModel?.WalkTo(e.Room.Id);
+        _simple = new MapSimpleLayout(this);
+        MapCanvas.WalkToRequested += (_, e) =>
+        {
+            if (!_simple.GoTo(e.Room.Id)) ViewModel?.WalkTo(e.Room.Id);
+        };
         MapCanvas.RoomEditRequested += (_, e) => _ = ViewModel?.EditRoomAsync(e.Room.Id);
         MapCanvas.RoomClicked += (_, e) => ViewModel?.FinishRelink(e.Room.Id);
         MapCanvas.LabelEditRequested += OnLabelEditRequested;
@@ -35,7 +39,7 @@ public partial class MapPanel : UserControl
         SearchBox.KeyDown += OnSearchKeyDown;
         TrackerMenuButton.Click += (_, _) => OpenMenu(TrackerMenuButton, ViewModel is { } vm ? TrackerItems(vm) : []);
         ZoomMenuButton.Click += (_, _) => OpenMenu(ZoomMenuButton, ViewModel is { } vm ? ZoomItems(vm) : []);
-        MoreButton.Click += (_, _) => OpenMenu(MoreButton, ViewModel is { } vm ? MoreItems(vm) : []);
+        MoreButton.Click += (_, _) => OpenMenu(MoreButton, ViewModel is { } vm ? [.. MoreItems(vm), new Separator(), _simple.LayoutItem()] : []);
         TrackerPicker.DropDownOpened += (_, _) =>
         {
             ViewModel?.RefreshTrackers();
@@ -58,6 +62,9 @@ public partial class MapPanel : UserControl
         KeyDown += OnPanelKeyDown;
     }
 
+    /// <summary>The simple layout (one search, places, Go and Stop over the map), which hides cMUD's rows while it is on.</summary>
+    private readonly MapSimpleLayout _simple;
+
     /// <summary>The side pane's width while it is shown (the splitter changes it).</summary>
     private double _paneWidth = 200;
 
@@ -77,6 +84,7 @@ public partial class MapPanel : UserControl
     /// <summary>Edit › Find Room, the toolbar's Search map for room: focuses the search field over the map.</summary>
     private void OnFindRoomRequested(object? sender, EventArgs e)
     {
+        if (_simple.FocusFind()) return;
         SearchBox.Focus();
         SearchBox.SelectAll();
     }
@@ -286,10 +294,18 @@ public partial class MapPanel : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        AzMud.App.Themes.DesktopThemes.Changed -= ApplyTheme;
+        AzMud.App.Themes.DesktopThemes.Changed += ApplyTheme;
         ApplyTheme();
         // macOS: in a floating window the menus are the menu bar's at the top of the screen (ToolHostWindow.UpdateMenuBar
         // copies them from this one), so the panel's own row hides; it stays in the tree, its bindings and #MENU live.
         MapMenu.IsVisible = !(ToolHostWindow.MapMenuInMenuBar && TopLevel.GetTopLevel(this) is ToolHostWindow);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        AzMud.App.Themes.DesktopThemes.Changed -= ApplyTheme;
     }
 
     /// <summary>Hands the theme's map palette (the <c>Map*Brush</c> resources) to the view model.</summary>

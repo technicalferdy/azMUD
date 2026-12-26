@@ -10,7 +10,7 @@ namespace AzMud.App.Themes;
 /// <summary>
 /// Paints the desktop app in a named theme (<see cref="NamedThemes"/>), live. The app's own colours (Styles/Theme.axaml)
 /// are taken from its Dark dictionary and recoloured by role: greys follow the theme's surfaces, lines and text by their
-/// brightness; the blue accents become the theme's accent; other colours (errors, warnings, the map's) are kept. The new
+/// brightness; the blue accents become the theme's accent; other colours (errors, warnings) are kept; the map's are the theme's own (<see cref="MapThemes"/>). The new
 /// brushes go into the application's resources, ahead of Theme.axaml, and Fluent's control colours get the theme's
 /// palette. Dark, Light and Follow the System remove them again.
 /// </summary>
@@ -18,8 +18,20 @@ public static class DesktopThemes
 {
     private static readonly List<object> Overridden = [];
 
+    /// <summary>
+    /// Raised after <see cref="Apply"/>: what takes colours from the resources once, not through a DynamicResource (an open
+    /// map), reads them again. From one named theme to another the theme variant stays Dark, so that says nothing.
+    /// </summary>
+    public static event Action? Changed;
+
     /// <summary>Applies the theme preference: a named theme's id, or Dark, Light or System.</summary>
     public static void Apply(Application app, string? preference)
+    {
+        Paint(app, preference);
+        Changed?.Invoke();
+    }
+
+    private static void Paint(Application app, string? preference)
     {
         var theme = NamedThemes.Find(preference);
         var palette = DarkPalette(app);
@@ -38,8 +50,10 @@ public static class DesktopThemes
         }
         app.RequestedThemeVariant = ThemeVariant.Dark;
         if (DarkDictionary(app) is { } dark)
-            foreach (var (key, value) in dark)
+            // Looked up by key: the dictionary holds a colour nothing has used yet as something still to be made, not a brush.
+            foreach (var key in dark.Keys.ToList())
             {
+                if (!dark.TryGetResource(key, ThemeVariant.Dark, out var value)) continue;
                 object? painted = value switch
                 {
                     SolidColorBrush brush => new SolidColorBrush(Paint(theme, key as string, brush.Color), brush.Opacity),
@@ -56,6 +70,7 @@ public static class DesktopThemes
     /// <summary>A colour of the Dark dictionary in <paramref name="theme"/>.</summary>
     public static Color Paint(NamedTheme theme, string? key, Color source)
     {
+        if (MapThemes.Resource(theme, key) is { } map) return map;
         if (key is not null && (key.Contains("AccentForeground", StringComparison.Ordinal) || key.Contains("IconForeground", StringComparison.Ordinal)))
             return NamedThemes.WithAlpha(theme.OnAccent, source.A);
         var hsl = source.ToHsl();

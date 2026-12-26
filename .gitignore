@@ -5,6 +5,8 @@ obj/
 *.user
 TestResults/
 .DS_Store
+# Finder folder icons
+Icon?
 references/
 .claude/scheduled_tasks.lock
 artifacts/

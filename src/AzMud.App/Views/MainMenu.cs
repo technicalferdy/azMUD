@@ -45,6 +45,7 @@ public static class MainMenu
     [
         Item("About azMUD", vm.AboutCommand),
         Item("Check for Updates…", vm.CheckForUpdatesCommand),
+        Item("Check for PNP Updates…", vm.CheckForPnpUpdatesCommand),
         new NativeMenuItemSeparator(),
         Item("Preferences…", vm.ShowPreferencesCommand, new KeyGesture(Key.OemComma, Primary)),
     ];
@@ -407,6 +408,7 @@ public static class MainMenu
         // On the Mac too: the azMUD menu has them as well, but macOS can keep Avalonia's default app menu in its place.
         help.Add(Separator());
         help.Add(Item("Check for Updates…", vm.CheckForUpdatesCommand));
+        help.Add(Item("Check for PNP Updates…", vm.CheckForPnpUpdatesCommand));
         help.Add(Item("About azMUD", vm.AboutCommand));
 
         // cMUD's "Macros override menu shortcuts": a shortcut the active session has a macro on leaves the menu item while

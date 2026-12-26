@@ -20,10 +20,17 @@ public sealed record MapTheme(
     Color Shadow,
     Color Path)
 {
+    /// <summary>The room you are in (null: cMUD's blue).</summary>
+    public Color? Here { get; init; }
+
+    /// <summary>The outline of a selected room (null: cMUD's red).</summary>
+    public Color? Select { get; init; }
+
     /// <summary>Resource keys read by <see cref="FromResources"/> (defined per theme variant in the App's Theme.axaml).</summary>
     public const string BackgroundKey = "MapBackgroundBrush", GridKey = "MapGridBrush", TextKey = "MapLabelBrush",
         LineKey = "MapLineBrush", RoomBorderKey = "MapRoomBorderBrush", RoomFillKey = "MapRoomFillBrush",
-        ShadowKey = "MapShadowBrush", PathKey = "MapPathBrush";
+        ShadowKey = "MapShadowBrush", PathKey = "MapPathBrush",
+        HereKey = "MapHereBrush", SelectKey = "MapSelectBrush";
 
     /// <summary>cMUD's own colours (white window, silver grid and rooms, black ink).</summary>
     public static MapTheme Cmud { get; } = new(
@@ -56,9 +63,14 @@ public sealed record MapTheme(
         Color Get(string key, Color def) =>
             control.TryFindResource(key, variant, out var value) && value is ISolidColorBrush brush ? brush.Color
             : value is Color c ? c : def;
+        Color? Own(string key) => control.TryFindResource(key, variant, out var value) && value is ISolidColorBrush brush ? brush.Color : null;
         return new MapTheme(
             Get(BackgroundKey, fallback.Background), Get(GridKey, fallback.Grid), Get(TextKey, fallback.Text),
             Get(LineKey, fallback.Line), Get(RoomBorderKey, fallback.RoomBorder), Get(RoomFillKey, fallback.RoomFill),
-            Get(ShadowKey, fallback.Shadow), Get(PathKey, fallback.Path));
+            Get(ShadowKey, fallback.Shadow), Get(PathKey, fallback.Path))
+        {
+            Here = Own(HereKey),
+            Select = Own(SelectKey),
+        };
     }
 }

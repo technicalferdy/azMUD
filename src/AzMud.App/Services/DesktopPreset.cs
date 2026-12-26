@@ -1,5 +1,4 @@
 using AzMud.Core.Model;
-using AzMud.Import;
 using AzMud.Mobile.Maps;
 
 namespace AzMud.App.Services;
@@ -19,7 +18,6 @@ internal static class DesktopPreset
     public const string Host = "dsl.dsl-mud.org";
     public const int Port = 443;
 
-    private const string SettingsResource = "preset/DSLPNP.xml";
     private const string LayoutResource = "preset/layout.desktop.json";
 
     /// <summary>Written once DSLMUD has been added (~/.azMUD/dslmud-added): it is not added again after the player deletes it.</summary>
@@ -37,9 +35,7 @@ internal static class DesktopPreset
             var dsl = library.Profiles.Where(p => string.Equals(p.Host?.Trim(), Host, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)).ToList();
             if (dsl.Count > 0) AttachMap(library, dsl);
-            // DSLMUD's travel scripts (travel, setaffiliation, portals, continents, door marking), once per bundle.
-            foreach (var preset in library.Profiles.Where(p => string.Equals(p.Name, Name, StringComparison.OrdinalIgnoreCase)).ToList())
-                if (AzMud.Mobile.Sessions.PresetTravel.Apply(preset)) library.Save(preset);
+            // DSLMUD's scripts are the player's to update: a newer PNP is offered in its own window (Views/PnpUpdateWindow.cs).
             // Added once per computer, on a fresh install or the first start after an upgrade (beside any DSL sessions of the
             // player's own); a marker file remembers it, so a DSLMUD the player deletes stays deleted.
             if (File.Exists(MarkerFile)) return;
@@ -76,36 +72,19 @@ internal static class DesktopPreset
     private static Profile Create()
     {
         var profile = new Profile { Name = Name, Host = Host, Port = Port };
-        if (typeof(DesktopPreset).Assembly.GetManifestResourceInfo(SettingsResource) is not null) ImportSettings(profile);
-        AzMud.Mobile.Sessions.PresetTravel.Apply(profile);
+        if (AzMud.Mobile.Sessions.PnpUpdates.Bundled() is { } pnp)
+        {
+            // What the PNP gives is remembered, so later updates change its scripts only (PnpMerge).
+            AzMud.Mobile.Sessions.PnpMerge.Remember(profile, pnp.Root, pnp.Version);
+            CmudImportService.Merge(pnp.Import, profile);
+            // The XML holds no host; the merge only fills blanks, so put the connection back in case it did.
+            profile.Host = Host;
+            profile.Port = Port;
+        }
         // DSL's world map, shipped with the build (Level Up finds its way with it too).
         WorldMap.InstallBundled();
         if (File.Exists(WorldMap.FilePath)) profile.MapFile = WorldMap.FilePath;
         return profile;
-    }
-
-    /// <summary>The bundled DSLPNP settings, imported into the profile (its connection kept).</summary>
-    private static void ImportSettings(Profile profile)
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "azMUD-preset-" + Guid.NewGuid().ToString("N"))).FullName;
-        try
-        {
-            // The importer reads files (and tells the format from the extension): write the bundled XML out first.
-            var path = Path.Combine(folder, "DSLPNP.xml");
-            using (var source = Open(SettingsResource))
-            using (var target = File.Create(path))
-                source.CopyTo(target);
-            CmudImportService.Merge(SettingsImporter.Import(path), profile);
-        }
-        finally
-        {
-            try { Directory.Delete(folder, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-        // The XML holds no host; the merge only fills blanks, so put the connection back in case it did.
-        profile.Host = Host;
-        profile.Port = Port;
     }
 
     /// <summary>The bundled desktop layout as the session's starting layout (sessions/DSLMUD/layout.json).</summary>

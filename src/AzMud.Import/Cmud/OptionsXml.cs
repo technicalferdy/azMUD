@@ -92,7 +92,8 @@ internal sealed class OptionsXml
                {
                    OmitXmlDeclaration = true, ConformanceLevel = ConformanceLevel.Fragment, CheckCharacters = false,
                }))
-            element.Save(writer);
+            // Not Save: it starts a document, which a fragment-level writer refuses (exporting a .pkg failed on Android).
+            element.WriteTo(writer);
         return sb.ToString();
     }
 

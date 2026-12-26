@@ -293,7 +293,7 @@ internal sealed class SessionView : UserControl
     private MapPageView? _mapView;
     private MapPageHost? _mapHost;
 
-    // The mini-map over the output (phones; More › Mini-map on a tablet too), in a layer of its own.
+    // The mini-map over the output (off until More › Mini-map turns it on), in a layer of its own.
     private readonly Canvas _miniLayer = new();
     private readonly MapMiniView _mini = new() { IsVisible = false };
     private const string MiniMapKey = "minimap", MiniMapOption = "phone.minimap", MapSavedOption = "map.saved";
@@ -2271,7 +2271,7 @@ internal sealed class SessionView : UserControl
         client.NotifySettingsChanged();
     }
 
-    private bool MiniMapOn => Session.Profile.Options.GetValueOrDefault(MiniMapOption) is { } kept ? kept == "shown" : _phone;
+    private bool MiniMapOn => Session.Profile.Options.GetValueOrDefault(MiniMapOption) == "shown";
 
     private void ToggleMiniMap()
     {

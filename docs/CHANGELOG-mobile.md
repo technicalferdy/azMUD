@@ -2,6 +2,26 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7.1 "Dangit, Bobby" (26 December 2026)
+
+**Android phones and tablets only.** The desktop, iPhone/iPad and Galaxy Watch apps stay on 0.3.7.
+
+### Fixed
+- **Import Settings…** lets you pick `.xml` files. They could be grayed out before.
+- Exporting your settings as a `.pkg` now works instead of failing.
+
+### Changed
+- The mini-map is off until you turn it on with **More › Mini-map**. If you've already turned it on yourself, it stays on.
+
+### New for DSLMUD
+Already have DSLMUD? You'll be offered the new scripts as a PNP Update.
+
+- **Clan highlighter:** `clanscan` reads `whoc`, then colors clan members' names wherever they appear. `clanforget <name>` removes someone.
+- **`findroom`:** when the map marker is lost, lists the map rooms with the same name as yours. `findroom <part of a name>` finds any room.
+- **Portals that lead back:** `travel` and `healer` can take a portal back to your clan's portal room. Save one with `addreturn <name>`. Shalonesti's is already set.
+- The map marker is better at telling apart rooms with the same name.
+- **Map:** The Eldritch Circle, A Sambe an Strategime, and more doors around the Shalonesti Clan Hall and the Circle of Heavens.
+
 ## v0.3.7 "A Christmas Miracle" (26 December 2026)
 
 **For every platform.** This covers everything since 0.3.5, including the Android-only fixes in 0.3.6 and 0.3.6.1.

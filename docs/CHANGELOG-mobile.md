@@ -2,6 +2,34 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7.2 "It was ALMOST a White Christmas!" (26 December 2026)
+
+**For every platform.** This also brings the Android fixes from 0.3.7.1 to everyone they apply to.
+
+### The map, redrawn
+- **A cleaner map** on phone, tablet and desktop: outlined rooms, unbroken lines, small names that stay off the rooms, and a glowing dot where you are. Shops, banks, temples and gates are green.
+- **See your route:** pick a room and the whole way there lights up, with a pin at the end. As you walk, the part behind you dims.
+- The route and step count now follow the way `travel` would walk, instead of counting on a recall that saves only a few steps.
+
+### Mini-map (phone and tablet)
+- Off until you turn it on. **Press and hold the map button** to show or hide it. A tap still opens the full map.
+- Drag its corner to resize it. It remembers its size and place.
+- It shows your route while you walk.
+
+### Fixed
+- **Phone and tablet:** scripts can now ask you questions, so `InvestigateOn` works. Pick lists and yes/no questions work too.
+- **Phone and tablet:** exporting your settings as a `.pkg` now works instead of failing.
+- **Android:** **Import Settings…** lets you pick `.xml` files. They could be grayed out before.
+
+### New for DSLMUD
+Already have DSLMUD? You'll be offered the new scripts as a PNP Update.
+
+- **Clan highlighter:** `clanscan` reads `whoc`, then colors clan members' names wherever they appear. `clanforget <name>` removes someone.
+- **`findroom`:** when the map marker is lost, lists the map rooms with the same name as yours. `findroom <part of a name>` finds any room.
+- **Portals that lead back:** `travel` and `healer` can take a portal back to your clan's portal room. Save one with `addreturn <name>`. Shalonesti's is already set.
+- The map marker is better at telling apart rooms with the same name.
+- **Map:** The Eldritch Circle, A Sambe an Strategime, and more doors around the Shalonesti Clan Hall and the Circle of Heavens.
+
 ## v0.3.7.1 "Dangit, Bobby" (26 December 2026)
 
 **Android phones and tablets only.** The desktop, iPhone/iPad and Galaxy Watch apps stay on 0.3.7.

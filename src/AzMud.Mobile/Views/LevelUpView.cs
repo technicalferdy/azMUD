@@ -24,6 +24,7 @@ internal sealed class LevelUpView : UserControl
     private readonly Profile _profile;
     private readonly Action _save;
     private readonly LevelUpSettings _settings;
+    private readonly Avalonia.Threading.DispatcherTimer _apply = new() { Interval = TimeSpan.FromSeconds(1) };
     private List<LevelUpArea> _areas;
     private LevelUpArea? _selected;
     private bool _loading;
@@ -43,7 +44,7 @@ internal sealed class LevelUpView : UserControl
     private readonly StackPanel _areaDetail = new() { Spacing = 10 };
     private readonly Button _start, _pause, _stop, _done;
     private readonly NumericUpDown _restHp, _restMana, _restUntil, _fleeHp, _laps, _lapWait;
-    private readonly TextBox _restCommand, _wakeCommand, _fleeCommand, _buffs, _betweenLaps;
+    private readonly TextBox _restCommand, _wakeCommand, _fleeCommand, _buffs, _classes, _betweenLaps;
     private readonly DispatcherTimerHolder _clock = new();
     private readonly Button _download;
     private readonly TextBlock _downloadStatus = new() { FontSize = 13, Foreground = AppTheme.Muted, TextWrapping = TextWrapping.Wrap, IsVisible = false };
@@ -57,6 +58,7 @@ internal sealed class LevelUpView : UserControl
         _mapPath = mapPath;
         _profile = profile;
         _save = save;
+        _apply.Tick += (_, _) => Apply();
         _settings = LevelUpSettings.Load(profile);
         _areas = _settings.Areas(profile);
         _selected = _areas.FirstOrDefault(a => a.Id == _settings.AreaId) ?? _areas.FirstOrDefault();
@@ -72,6 +74,8 @@ internal sealed class LevelUpView : UserControl
         _fleeCommand = Field();
         _buffs = Field(multiline: true);
         _buffs.PlaceholderText = "sanctuary = q sanc\nhaste = q yello";
+        _classes = Field(multiline: true);
+        _classes.PlaceholderText = "e.g. AutoSanc";
         _betweenLaps = Field();
         _betweenLaps.PlaceholderText = "e.g. recall";
 
@@ -126,7 +130,10 @@ internal sealed class LevelUpView : UserControl
             Note("0: never. Level Up also stops when you are transferred or the connection closes.")));
         page.Children.Add(Section("BUFFS",
             Row("Cast again as soon as one wears off (one per line: spell = command)", _buffs),
-            Note("The spell's name as the game reports it (sanctuary, haste…). While resting, they are cast on waking.")));
+            Note("The spell's name as the game reports it (sanctuary, haste…). While resting, they are cast on waking. Changes on this page count right away, also for a run that is going.")));
+        page.Children.Add(Section("CLASS FOLDERS",
+            Row("Turn on while Level Up runs (one per line)", _classes),
+            Note("Each folder goes on when you press Start and off when the run finishes, stops or flees. If a folder already requaffs a spell, leave that spell out of Buffs, or it is done twice.")));
         page.Children.Add(Section("LAPS",
             Row("Times round the route (0: until stopped)", _laps),
             Row("Wait between laps (seconds)", _lapWait),
@@ -149,7 +156,8 @@ internal sealed class LevelUpView : UserControl
         grid.Children.Add(bottom);
         Content = new Panel { Background = AppTheme.Background, Children = { grid } };
 
-        foreach (var box in new[] { _restCommand, _wakeCommand, _fleeCommand, _buffs, _betweenLaps }) box.TextChanged += (_, _) => Changed();
+        foreach (var box in new[] { _restCommand, _wakeCommand, _fleeCommand, _buffs, _classes, _betweenLaps }) box.TextChanged += (_, _) => Changed();
+        _classes.LostFocus += (_, _) => _engine.UseClasses(_settings);
         foreach (var number in new[] { _restHp, _restMana, _restUntil, _fleeHp, _laps, _lapWait }) number.ValueChanged += (_, _) => Changed();
 
         Load();
@@ -167,6 +175,9 @@ internal sealed class LevelUpView : UserControl
             _engine.Changed -= ShowStatus;
             _room.Changed -= ShowStatus;
             _clock.Stop();
+            if ((_classes.Text ?? "") != _settings.ClassesText || (_buffs.Text ?? "") != _settings.BuffsText) Changed(); // typed just now
+            if (_apply.IsEnabled) Apply();
+            _engine.UseClasses(_settings);
         };
     }
 
@@ -586,6 +597,7 @@ internal sealed class LevelUpView : UserControl
         _fleeHp.Value = _settings.FleeBelowHp;
         _fleeCommand.Text = _settings.FleeCommand;
         _buffs.Text = _settings.BuffsText;
+        _classes.Text = _settings.ClassesText;
         _laps.Value = _settings.Laps;
         _lapWait.Value = _settings.LapWait;
         _betweenLaps.Text = _settings.BetweenLaps;
@@ -603,6 +615,7 @@ internal sealed class LevelUpView : UserControl
         _settings.FleeBelowHp = (int)(_fleeHp.Value ?? 0);
         _settings.FleeCommand = _fleeCommand.Text?.Trim() is { Length: > 0 } flee ? flee : "flee";
         _settings.BuffsText = _buffs.Text ?? "";
+        _settings.ClassesText = _classes.Text ?? "";
         _settings.Laps = (int)(_laps.Value ?? 1);
         _settings.LapWait = (int)(_lapWait.Value ?? 0);
         _settings.BetweenLaps = _betweenLaps.Text ?? "";
@@ -613,6 +626,18 @@ internal sealed class LevelUpView : UserControl
     {
         _settings.Save(_profile);
         _save();
+        // A run that is going uses it too, once the typing pauses (not half a command).
+        _apply.Stop();
+        if (_engine.IsActive) _apply.Start();
+    }
+
+    private void Apply()
+    {
+        _apply.Stop();
+        _engine.Use(_settings, _areas.FirstOrDefault(a => a.Id == _engine.Area?.Id));
+        // A folder's name is used once it is all there: when the box is left, or the page is put away.
+        if (_classes.IsFocused && IsEffectivelyVisible) _apply.Start();
+        else _engine.UseClasses(_settings);
     }
 
     // ------------------------------------------------------------------ building blocks

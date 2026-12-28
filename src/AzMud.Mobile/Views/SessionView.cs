@@ -916,6 +916,8 @@ internal sealed class SessionView : UserControl
                 }
                 else if (package == "remove_affect" && levelling.Gmcp.GetText("remove_affect.n") is { Length: > 0 } spell)
                     Dispatcher.UIThread.Post(() => engine.OnSpellDropped(spell));
+                else if (package == "add_affect" && levelling.Gmcp.GetText("add_affect.n") is { Length: > 0 } added)
+                    Dispatcher.UIThread.Post(() => engine.OnSpellAdded(added));
             };
         }
         UpdateConnection();

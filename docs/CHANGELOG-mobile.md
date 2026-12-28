@@ -2,6 +2,24 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7.3 (28 December 2026)
+
+**For every platform.**
+
+### Level Up
+- **Changes count right away.** Buffs, resting, fleeing, laps, attacks and monster choices now apply to a run that's already going. Before, you had to stop and start again.
+- **Class folders:** name folders for Level Up to turn on when a run starts and off when it ends, such as one that requaffs your potions.
+- **One potion per drop.** When frenzy wore off, Level Up could recast it three times or more. It now does it once.
+
+### New for DSLMUD
+Already have DSLMUD? You'll be offered the new scripts as a PNP Update.
+
+- **Fixed:** `whoc` and `group` could stop showing anything after using `InvestigateOn`.
+- **`travel` goes to more places,** such as Old Thalos, whenever the map has a walking route there.
+- **Damage tracker:** condition lines like "has some small wounds and bruises" no longer count as hits.
+- **Clan highlighter:** clans marked with a `*` in `whoc` now get the right color.
+- **Questing Investigations:** walks to the Communal Room in Gaarenborg. Set up your Icewall trip first.
+
 ## v0.3.7.2 "It was ALMOST a White Christmas!" (26 December 2026)
 
 **For every platform.** This also brings the Android fixes from 0.3.7.1 to everyone they apply to.

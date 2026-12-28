@@ -101,6 +101,8 @@ public sealed partial class SessionViewModel
         }
         else if (package == "remove_affect" && gmcp.GetText("remove_affect.n") is { Length: > 0 } spell)
             Dispatcher.UIThread.Post(() => engine.OnSpellDropped(spell));
+        else if (package == "add_affect" && gmcp.GetText("add_affect.n") is { Length: > 0 } added)
+            Dispatcher.UIThread.Post(() => engine.OnSpellAdded(added));
     }
 
     /// <summary>A zScript expression's value ("@asylum"), worked out on the script thread and handed back on the UI thread.</summary>

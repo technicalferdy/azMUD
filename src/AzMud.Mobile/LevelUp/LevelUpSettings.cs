@@ -34,6 +34,15 @@ public sealed class LevelUpSettings
     /// <summary>One per line: "sanctuary = q sanc".</summary>
     public string BuffsText { get; set; } = "";
 
+    /// <summary>Class folders of the session turned on when a run starts and off when it ends, one per line: "AutoSanc".</summary>
+    public string ClassesText { get; set; } = "";
+
+    public IReadOnlyList<string> Classes => ClassesText.Replace("\r", "").Split('\n', ',')
+        .Select(c => c.Trim().Trim('"', '{', '}').Trim())
+        .Where(c => c.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
     /// <summary>How many times round the route; 0: until stopped.</summary>
     public int Laps { get; set; } = 1;
     /// <summary>Seconds to wait between laps (for the area to fill again).</summary>
@@ -67,6 +76,9 @@ public sealed class LevelUpSettings
         .Select(p => new LevelUpBuff(p[0].Trim(), p[1].Trim()))
         .ToList();
 
+    /// <summary>These settings as they are now: what is typed after does not change it (the run's own copy).</summary>
+    public LevelUpSettings Copy() => (LevelUpSettings)MemberwiseClone();
+
     public static LevelUpSettings Load(Profile profile)
     {
         var settings = new LevelUpSettings();
@@ -84,6 +96,7 @@ public sealed class LevelUpSettings
             settings.FleeBelowHp = (int?)o["fleeHp"] ?? 0;
             settings.FleeCommand = (string?)o["flee"] ?? settings.FleeCommand;
             settings.BuffsText = (string?)o["buffs"] ?? "";
+            settings.ClassesText = (string?)o["classes"] ?? "";
             settings.Laps = (int?)o["laps"] ?? 1;
             settings.LapWait = (int?)o["lapWait"] ?? 0;
             settings.BetweenLaps = (string?)o["betweenLaps"] ?? "";
@@ -114,7 +127,7 @@ public sealed class LevelUpSettings
         {
             ["area"] = AreaId, ["myLevel"] = MyLevel, ["restHp"] = RestBelowHp, ["restMana"] = RestBelowMana, ["restUntil"] = RestUntil,
             ["rest"] = RestCommand, ["wake"] = WakeCommand, ["fleeHp"] = FleeBelowHp, ["flee"] = FleeCommand,
-            ["buffs"] = BuffsText, ["laps"] = Laps, ["lapWait"] = LapWait, ["betweenLaps"] = BetweenLaps,
+            ["buffs"] = BuffsText, ["classes"] = ClassesText, ["laps"] = Laps, ["lapWait"] = LapWait, ["betweenLaps"] = BetweenLaps,
             ["routes"] = new JsonArray(Routes.Select(r => (JsonNode?)r.ToJson()).ToArray()),
             ["names"] = names,
             ["catalog"] = Catalog(),

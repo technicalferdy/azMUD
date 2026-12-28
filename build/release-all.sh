@@ -36,6 +36,9 @@ android() {
 }
 wear() { ANDROID_VERSION="$version" ANDROID_BUILD="$android" build/mobile.sh wear-publish; }
 ios() {
+    # The App Store takes three numbers at most: a hotfix (0.3.7.2) goes up as its full version (0.3.7), with a new build number.
+    local full="$version"
+    local version; version="$(echo "$full" | cut -d. -f1-3)"
     CODESIGN_KEY="${CODESIGN_KEY:-Apple Distribution}" CODESIGN_PROVISION="${CODESIGN_PROVISION:-Azmud}" \
         IOS_VERSION="$version" IOS_BUILD="$ios" build/mobile.sh ios-publish || return 1
     local ipa
@@ -51,7 +54,7 @@ fi
 for name in mac windows linux android wear ios; do step "$name" "$name"; done
 
 printf '\n======== azMUD %s ========\n' "$version"
-find artifacts artifacts/macos artifacts/windows artifacts/linux -maxdepth 1 -type f -name "azMUD*$version*" -mmin -240 -exec ls -lh {} + | awk '{print $5, $NF}' | sort -u -k2
+find artifacts artifacts/macos artifacts/windows artifacts/linux -maxdepth 1 -type f \( -name "azMUD*$version*" -o -name "azMUD*-ios-build$ios.ipa" \) -mmin -240 -exec ls -lh {} + | awk '{print $5, $NF}' | sort -u -k2
 if [[ ${#failed[@]} -gt 0 ]]; then
     echo; echo "FAILED: ${failed[*]}"; exit 1
 fi

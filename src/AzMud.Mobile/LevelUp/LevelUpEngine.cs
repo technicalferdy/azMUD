@@ -42,6 +42,22 @@ public sealed class LevelUpEngine
     private LevelUpSettings _settings = new();
     private readonly Queue<string> _targets = new();
     private readonly List<string> _buffsWhileResting = new();
+    /// <summary>
+    /// How long after casting a buff its "dropped" messages are ignored. DSL sends one for each thing the spell changed
+    /// (frenzy: hit roll, damage roll and dexterity), and again when a new one replaces it.
+    /// </summary>
+    private static readonly TimeSpan BuffSettles = TimeSpan.FromSeconds(15);
+
+    /// <summary>A buff cast in this run: when, whether it is on now, and whether that cast ever took.</summary>
+    private sealed class BuffCast
+    {
+        public DateTime At;
+        public bool On, Took;
+    }
+
+    private readonly Dictionary<string, BuffCast> _cast = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The class folders this run turned on, to turn off when it ends.</summary>
+    private IReadOnlyList<string> _classesOn = [];
     private int _attackNumber = 1;
     /// <summary>A Shattered Archive area: just arrived in a room, reading which of the targets are in it.</summary>
     private bool _looking;
@@ -97,7 +113,8 @@ public sealed class LevelUpEngine
     {
         if (IsActive) Stop("");
         _walkFirst = walkFirst;
-        _settings = settings;
+        _settings = settings.Copy();
+        _cast.Clear();
         Area = area;
         Lap = 1;
         Kills = 0;
@@ -108,7 +125,33 @@ public sealed class LevelUpEngine
         _host.Note($"Level Up: {area.Name}, {area.Rooms.Count} rooms{(settings.Laps == 1 ? "" : settings.Laps == 0 ? ", until stopped" : $", {settings.Laps} laps")}.");
         State = LevelUpState.Running;
         _timer.Start();
+        _classesOn = settings.Classes;
+        foreach (var name in _classesOn) _host.Run($"#T+ {{{name}}}");
         BeginLap();
+    }
+
+    /// <summary>
+    /// The settings were changed while a run is going (Level Up's page, whether or not it started the run): used from now
+    /// on. The class folders are apart (<see cref="UseClasses"/>).
+    /// </summary>
+    public void Use(LevelUpSettings settings, LevelUpArea? area)
+    {
+        if (!IsActive || Area is null) return;
+        _settings = settings.Copy();
+        if (area is null || area.Id != Area.Id || ReferenceEquals(area, Area)) return;
+        Area.Attack = area.Attack;
+        Area.TargetsOff.Clear();
+        Area.TargetsOff.UnionWith(area.TargetsOff);
+    }
+
+    /// <summary>The class folders were changed while a run is going: the new ones go on, the ones taken out go off.</summary>
+    public void UseClasses(LevelUpSettings settings)
+    {
+        if (!IsActive) return;
+        var now = settings.Classes;
+        foreach (var name in _classesOn.Except(now, StringComparer.OrdinalIgnoreCase)) _host.Run($"#T- {{{name}}}");
+        foreach (var name in now.Except(_classesOn, StringComparer.OrdinalIgnoreCase)) _host.Run($"#T+ {{{name}}}");
+        _classesOn = now;
     }
 
     public void Pause()
@@ -131,6 +174,7 @@ public sealed class LevelUpEngine
     {
         if (!IsActive && State != LevelUpState.Done) return;
         Halt();
+        ClassesOff();
         _timer.Stop();
         if (why.Length > 0)
         {
@@ -230,13 +274,40 @@ public sealed class LevelUpEngine
     /// <summary>A spell wore off (GMCP remove_affect): cast it again if it is one of the buffs.</summary>
     public void OnSpellDropped(string spell)
     {
-        if (!IsActive) return;
-        var buff = _settings.Buffs.FirstOrDefault(b => spell.Contains(b.Spell, StringComparison.OrdinalIgnoreCase)
-                                                       || b.Spell.Contains(spell, StringComparison.OrdinalIgnoreCase));
-        if (buff is null) return;
+        if (!IsActive || BuffFor(spell) is not { } buff) return;
+        if (_cast.TryGetValue(buff.Spell, out var cast))
+        {
+            cast.On = false;
+            if (DateTime.UtcNow - cast.At < BuffSettles) return; // the same drop again, or the old one replaced: see RecastBuffs
+        }
+        Cast(buff);
+    }
+
+    /// <summary>A spell took hold (GMCP add_affect).</summary>
+    public void OnSpellAdded(string spell)
+    {
+        if (!IsActive || BuffFor(spell) is not { } buff || !_cast.TryGetValue(buff.Spell, out var cast)) return;
+        cast.On = cast.Took = true;
+    }
+
+    private LevelUpBuff? BuffFor(string spell) =>
+        _settings.Buffs.FirstOrDefault(b => spell.Contains(b.Spell, StringComparison.OrdinalIgnoreCase)
+                                            || b.Spell.Contains(spell, StringComparison.OrdinalIgnoreCase));
+
+    private void Cast(LevelUpBuff buff)
+    {
+        _cast[buff.Spell] = new BuffCast { At = DateTime.UtcNow };
         // Asleep, a spell can't be cast: after waking.
-        if (State == LevelUpState.Resting) _buffsWhileResting.Add(buff.Command);
-        else _host.Send(buff.Command);
+        if (State != LevelUpState.Resting) _host.Send(buff.Command);
+        else if (!_buffsWhileResting.Contains(buff.Spell, StringComparer.OrdinalIgnoreCase)) _buffsWhileResting.Add(buff.Spell);
+    }
+
+    /// <summary>Every second: a buff that took hold and dropped again while its messages were being ignored (dispelled) is cast again.</summary>
+    private void RecastBuffs()
+    {
+        foreach (var buff in _settings.Buffs)
+            if (_cast.TryGetValue(buff.Spell, out var cast) && cast is { Took: true, On: false } && DateTime.UtcNow - cast.At >= BuffSettles)
+                Cast(buff);
     }
 
     public void OnDisconnected()
@@ -325,6 +396,7 @@ public sealed class LevelUpEngine
         if (_settings.Laps != 0 && Lap >= _settings.Laps)
         {
             _timer.Stop();
+            ClassesOff();
             State = LevelUpState.Done;
             Detail = $"{Kills} kills, {Experience:N0} xp";
             _host.Note($"Level Up: {area.Name} done: {Detail}.");
@@ -347,6 +419,7 @@ public sealed class LevelUpEngine
     /// <summary>Every second: where a scripts' area has got to, and the wait between laps.</summary>
     private void Tick()
     {
+        RecastBuffs();
         if (State == LevelUpState.Waiting)
         {
             if (DateTime.UtcNow < _waitUntil)
@@ -395,9 +468,10 @@ public sealed class LevelUpEngine
     private void Wake()
     {
         _host.Send(_settings.WakeCommand);
-        foreach (var command in _buffsWhileResting) _host.Send(command);
-        _buffsWhileResting.Clear();
         State = LevelUpState.Running;
+        foreach (var spell in _buffsWhileResting)
+            if (_settings.Buffs.FirstOrDefault(b => string.Equals(b.Spell, spell, StringComparison.OrdinalIgnoreCase)) is { } buff) Cast(buff);
+        _buffsWhileResting.Clear();
         Continue();
         Raise();
     }
@@ -409,6 +483,13 @@ public sealed class LevelUpEngine
         _later = null;
         _looking = false;
         if (Area is { Kind: LevelUpKind.Scripts } area) _host.Run($"#T- {{{area.ClassPath}}}");
+    }
+
+    /// <summary>The run is over (done, stopped or fled): the class folders it turned on go off, once.</summary>
+    private void ClassesOff()
+    {
+        foreach (var name in _classesOn) _host.Run($"#T- {{{name}}}");
+        _classesOn = [];
     }
 
     /// <summary>After a pause or a rest: fight on in the same room (without walking there again).</summary>

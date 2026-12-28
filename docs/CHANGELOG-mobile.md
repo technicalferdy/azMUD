@@ -2,7 +2,7 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
-## v0.3.7.3 (28 December 2026)
+## v0.3.7.3 "But Tien... the doctor said if your shoulders get any bigger. .... That's why we don't see him anymore." (28 December 2026)
 
 **For every platform.**
 

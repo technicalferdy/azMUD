@@ -222,27 +222,28 @@ internal sealed class SettingsEditorView : UserControl, ISettingsEditor
         _items.Clear();
         if (_grouped)
         {
-            // By class: each class as a header (in the tree's order) with its settings under it; classes with nothing to
+            // By class: each class as a header with its settings under it, both A to Z; classes with nothing to
             // show are left out while a kind or a search narrows the list, except when Classes is the kind.
             var narrowed = kind is not null && kind != SettingKind.Class || query.Length > 0;
-            foreach (var item in settings.Where(i => i.Parent is null || i.Parent.IsRoot)) _items.Add(item);
-            foreach (var folder in Root.Descendants().OfType<ClassFolder>().Where(InScope))
+            foreach (var folder in ClassesByName(Root).Where(InScope))
             {
-                var own = settings.Where(i => ReferenceEquals(i.Parent, folder)).ToList();
+                var own = ByName(settings.Where(i => ReferenceEquals(i.Parent, folder))).ToList();
                 var showFolder = kind == SettingKind.Class
                     ? query.Length == 0 || folder.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                     : !narrowed || own.Count > 0;
                 if (showFolder) _items.Add(folder);
                 foreach (var item in own) _items.Add(item);
             }
+            // What is in no class comes after the classes, as on the desktop and the phone.
+            foreach (var item in ByName(settings.Where(i => i.Parent is null || i.Parent.IsRoot))) _items.Add(item);
         }
         else
         {
             if (kind == SettingKind.Class)
                 settings = Root.Descendants().OfType<ClassFolder>().Where(f => InScope(f) && Matches(f)).Cast<SettingItem>().ToList();
             var sorted = order == 1
-                ? settings.OrderBy(Title, StringComparer.OrdinalIgnoreCase)
-                : settings.OrderBy(i => KindName(i.Kind)).ThenBy(Title, StringComparer.OrdinalIgnoreCase);
+                ? settings.OrderBy(SortName, StringComparer.CurrentCultureIgnoreCase)
+                : settings.OrderBy(i => KindName(i.Kind)).ThenBy(SortName, StringComparer.CurrentCultureIgnoreCase);
             foreach (var item in sorted) _items.Add(item);
         }
         if (selected is not null && _items.Contains(selected)) _list.SelectedItem = selected;
@@ -255,7 +256,7 @@ internal sealed class SettingsEditorView : UserControl, ISettingsEditor
     {
         var current = _classFilter.SelectedItem as string ?? AllClasses;
         var choices = new List<string> { AllClasses, TopLevel };
-        choices.AddRange(Root.Descendants().OfType<ClassFolder>().Select(f => f.FullPath).Where(p => p.Length > 0));
+        choices.AddRange(ClassesByName(Root).Select(f => f.FullPath).Where(p => p.Length > 0));
         _refreshingClasses = true;
         _classFilter.ItemsSource = choices;
         _classFilter.SelectedItem = choices.Contains(current) ? current : AllClasses;
@@ -446,6 +447,23 @@ internal sealed class SettingsEditorView : UserControl, ISettingsEditor
         SettingKind.Location => "Location",
         _ => kind.ToString(),
     };
+
+    /// <summary><paramref name="items"/> A to Z by the name they are listed under, as the desktop's package editor sorts them (the settings keep their order).</summary>
+    internal static IEnumerable<T> ByName<T>(IEnumerable<T> items) where T : SettingItem =>
+        items.OrderBy(i => SortName(i), StringComparer.CurrentCultureIgnoreCase);
+
+    /// <summary>Every class inside <paramref name="parent"/>, each followed by the classes in it, A to Z at every level.</summary>
+    internal static IEnumerable<ClassFolder> ClassesByName(ClassFolder parent)
+    {
+        foreach (var folder in ByName(parent.Children.OfType<ClassFolder>()))
+        {
+            yield return folder;
+            foreach (var inner in ClassesByName(folder)) yield return inner;
+        }
+    }
+
+    /// <summary>What a setting is sorted by: its title without the value a variable's or path's shows.</summary>
+    private static string SortName(SettingItem item) => item is Variable or PathSetting ? item.Name : Title(item);
 
     internal static string Title(SettingItem item) => item switch
     {

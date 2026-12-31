@@ -41,6 +41,22 @@ public class PathEditingTests
     public void The_trashcan_takes_one_step_off_before_the_caret(string path, int caret, string expected, int expectedCaret) =>
         Assert.Equal((expected, expectedCaret), Stock.DeleteStepBefore(path, caret));
 
+    [Theory]
+    [InlineData("se;s;open gate;down", "up;open gate;n;nw")]
+    [InlineData("n;give 10 gold troll;e;", "w;give 10 gold troll;s")]
+    [InlineData("3n;open door;2e", "2w(open door)3s")]
+    [InlineData("n;open east;e;open d;d;s", "n;open u;u;open west;w;s")]
+    [InlineData("2s(open door;n)w", "e(open door;n)2n")]
+    public void Reverse_keeps_the_commands_of_a_path_whole(string path, string expected) => Assert.Equal(expected, Stock.Reverse(path));
+
+    [Fact]
+    public void A_command_list_walks_as_written()
+    {
+        Assert.Equal(["se", "s", "open gate"], Stock.ExpandPath("se;s;open gate"));
+        Assert.Equal(["n", "n", "open door", "e"], Stock.ExpandPath("2n;open door;e"));
+        Assert.Equal(["s", "e"], Stock.ExpandPath("se"));
+    }
+
     [Fact]
     public void The_direction_buttons_use_the_profiles_characters()
     {

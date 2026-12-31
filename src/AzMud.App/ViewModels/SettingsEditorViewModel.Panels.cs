@@ -614,6 +614,14 @@ public sealed partial class SettingsEditorViewModel
     public void ApplyFilter()
     {
         var filtering = IsFiltering;
+        // A new filter opens the classes that hold what it finds. The same filter applied again (a live change of the
+        // settings, an edit) leaves the classes as they are: one collapsed meanwhile stays collapsed.
+        var filter = filtering
+            ? (string.Join(',', KindFilters.Where(f => f.IsChecked).Select(f => f.Kind)) + "\n" + SearchNamesOnly + "\n" + SearchText.Trim(),
+                (object?)SelectedPackage?.Node, (object?)CurrentClass)
+            : default;
+        _revealMatches = filtering && filter != _appliedFilter;
+        _appliedFilter = filter;
         foreach (var top in Nodes)
         {
             var inTab = (SelectedPackage?.Contains(top) ?? true) && !IsHiddenDefault(top);
@@ -628,6 +636,12 @@ public sealed partial class SettingsEditorViewModel
         UpdateSearchMatches();
     }
 
+    /// <summary>The filter last applied (the kinds and the search, the package tab's class, the class selector's); default: none.</summary>
+    private (string? Filter, object? Package, object? Class) _appliedFilter;
+
+    /// <summary><see cref="ApplyFilter"/> is applying a filter that was not there before: the classes with matches open.</summary>
+    private bool _revealMatches;
+
     private bool Filter(SettingNodeViewModel node, bool filtering, bool forceHidden)
     {
         if (node is ClassNodeViewModel c)
@@ -635,7 +649,7 @@ public sealed partial class SettingsEditorViewModel
             var any = false;
             foreach (var child in c.Children) any |= Filter(child, filtering, forceHidden);
             var visible = !forceHidden && (!filtering || any || Matches(node));
-            if (visible && filtering && any) c.IsExpanded = true;
+            if (visible && _revealMatches && any) c.IsExpanded = true;
             c.IsFilteredIn = visible;
             return visible && (any || Matches(node) || !filtering);
         }
@@ -680,8 +694,8 @@ public sealed partial class SettingsEditorViewModel
             {
                 _packageRoot.Clear();
                 _packageRoot.Add(n);
+                n.IsExpanded = true; // as the tab is chosen; collapsed after that, it stays so
             }
-            n.IsExpanded = true;
             return _packageRoot;
         }
         return Nodes;
@@ -744,7 +758,7 @@ public sealed partial class SettingsEditorViewModel
         ClassChoices.Add(new ClassChoice("(root)", null));
         void Add(IEnumerable<SettingNodeViewModel> nodes, int depth)
         {
-            foreach (var c in nodes.OfType<ClassNodeViewModel>())
+            foreach (var c in Sorted(nodes).OfType<ClassNodeViewModel>())
             {
                 ClassChoices.Add(new ClassChoice(new string(' ', depth * 3) + c.Label, c));
                 Add(c.Children, depth + 1);

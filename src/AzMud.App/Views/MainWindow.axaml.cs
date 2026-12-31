@@ -438,6 +438,28 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         // A docked map (or the debugger) has keyboard focus: let it handle its keys (levels, zoom, panning).
         if (IsToolWithKeysFocused(source)) return;
 
+        // Ctrl+Z (cMUD's Freeze) on every system, the Control key on a Mac too: ends the split, or else holds the output
+        // still. It is not Undo in the command line, on Windows and Linux either (as in cMUD).
+        if (e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control)
+        {
+            if (view.Output.IsScrolledBack)
+            {
+                session.SetFrozen(false);
+                view.Output.ScrollToEnd();
+            }
+            else session.SetFrozen(true);
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+S (cMUD): the fast walk dialog, with the Control key on a Mac too (⌘S is the menu's).
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
+        {
+            if (vm.SpeedwalkToPathCommand.CanExecute(null)) vm.SpeedwalkToPathCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         switch (e.Key)
         {
             case Key.PageUp when e.KeyModifiers == KeyModifiers.None:

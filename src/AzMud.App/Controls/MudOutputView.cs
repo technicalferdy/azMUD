@@ -247,6 +247,10 @@ public sealed class MudOutputView : UserControl
         Add(_screen.Host, 0, 0, 2, rowSpan: 5); // over everything
         Content = _grid;
 
+        // One selection over the split: from the live pane up into the scrollback.
+        Main.SelectionPeer = Live;
+        Live.SelectionPeer = Main;
+
         Main.ScrollStateChanged += (_, _) => SyncScrollBar();
         Main.PropertyChanged += (_, e) =>
         {
@@ -324,6 +328,9 @@ public sealed class MudOutputView : UserControl
 
     /// <summary>Raised after a mouse selection gesture, so the host can return focus to the command line.</summary>
     public event EventHandler? SelectionCompleted;
+
+    /// <summary>True while the output shows older text (scrolled back, or held by #FREEZE).</summary>
+    public bool IsScrolledBack => Main.IsScrolledBack || Frozen;
 
     public void ScrollToEnd() => Main.ScrollToEnd();
     public void PageUp() => Main.PageUp();
@@ -554,7 +561,7 @@ public sealed class MudOutputView : UserControl
         }
         _splitter.IsVisible = show;
         Live.IsVisible = show;
-        if (!show) Live.ClearSelection();
+        // (The selection is both panes' own: closing the split leaves it in the scrollback.)
     }
 
     private ContextMenu BuildContextMenu()

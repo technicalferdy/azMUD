@@ -306,8 +306,69 @@ public sealed class DirectionTable
         return sb.ToString();
     }
 
-    /// <summary>Reverses a speedwalk: order reversed and each direction replaced by its reverse (<c>2s2wn</c> → <c>s2e2n</c>).</summary>
+    /// <summary>
+    /// True for a path written as commands with <c>;</c> between them (<c>se;s;give 10 gold troll;e</c>): every part is a
+    /// movement command or text that is no speedwalk. <c>se</c> is then southeast, not south and east; one counted part
+    /// (<c>3n;open door;2e</c>) makes the path a speedwalk with commands in it.
+    /// </summary>
+    public bool IsCommandList(string path)
+    {
+        var parts = SplitTopLevel(path).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+        return parts.Count > 1 && parts.All(p => IsMovement(p) || !IsSpeedwalk(p) && p[0] != '.');
+    }
+
+    /// <summary>The commands of a path to walk: a command list as it is written, anything else as <see cref="Expand"/> does.</summary>
+    public List<string> ExpandPath(string path) =>
+        IsCommandList(path) ? SplitTopLevel(path).Select(p => p.Trim()).Where(p => p.Length > 0).ToList() : Expand(path);
+
+    /// <summary>The opposite of a movement command (<c>down</c> → <c>up</c>, <c>se</c> → <c>nw</c>); any other command as it is.</summary>
+    private string ReverseCommand(string command)
+    {
+        if (FindByCommand(command) is not { Reverse: { } back } d || Get(back) is not { Commands.Count: > 0 } opposite) return command;
+        var form = d.Commands.ToList().FindIndex(c => string.Equals(c, command, StringComparison.OrdinalIgnoreCase));
+        return opposite.Commands[Math.Clamp(form, 0, opposite.Commands.Count - 1)];
+    }
+
+    /// <summary>
+    /// Reverses a path: order reversed and each direction replaced by its reverse (<c>2s2wn</c> → <c>s2e2n</c>). A command
+    /// list stays one (<c>se;s;open gate;down</c> → <c>up;open gate;n;nw</c>), and a command between speedwalks goes in
+    /// parentheses (<c>3n;open door;2e</c> → <c>2w(open door)3s</c>).
+    /// </summary>
     public string Reverse(string path)
+    {
+        if (!path.Contains(';')) return ReverseSpeedwalk(path);
+        if (IsCommandList(path)) return string.Join(';', ReverseCommands(ExpandPath(path)));
+        var parts = new List<string>();
+        foreach (var part in SplitTopLevel(path).Select(p => p.Trim()).Where(p => p.Length > 0))
+        {
+            var walk = part.Length > 1 && part[0] == '.' ? part[1..] : part;
+            parts.Add(IsSpeedwalk(walk) ? ReverseSpeedwalk(walk) : "(" + part + ")");
+        }
+        parts.Reverse();
+        return string.Concat(parts);
+    }
+
+    /// <summary>
+    /// A command list backwards. A door opened just before going through it is opened from the other side, again just
+    /// before: <c>open east;e</c> → <c>open west;w</c>.
+    /// </summary>
+    private List<string> ReverseCommands(List<string> commands)
+    {
+        const string open = "open ";
+        var result = new List<string>();
+        for (var i = commands.Count - 1; i >= 0; i--)
+        {
+            result.Add(ReverseCommand(commands[i]));
+            if (i == 0 || !commands[i - 1].StartsWith(open, StringComparison.OrdinalIgnoreCase)) continue;
+            var side = commands[i - 1][open.Length..].Trim();
+            if (FindByCommand(side) is not { } door || FindByCommand(commands[i])?.Char != door.Char) continue;
+            result.Insert(result.Count - 1, open + ReverseCommand(side));
+            i--;
+        }
+        return result;
+    }
+
+    private string ReverseSpeedwalk(string path)
     {
         var steps = new List<string>();
         var i = 0;

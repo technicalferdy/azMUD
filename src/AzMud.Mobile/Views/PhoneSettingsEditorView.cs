@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using AzMud.App.Session;
 using AzMud.Core.Model;
 using AzMud.ZScript.Patterns;
+using AzMud.ZScript.Runtime;
 using Button = Avalonia.Controls.Button;
 using MenuItem = Avalonia.Controls.MenuItem;
 
@@ -191,9 +192,9 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             CornerRadius = new CornerRadius(10), Background = AppTheme.Key, BorderBrush = AppTheme.Border, BorderThickness = new Thickness(1),
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        _classButton.Click += (_, _) => PickClass(_target, folder => { _target = folder; ShowTarget(); Changed(); }, _item as ClassFolder, "Class");
+        _classButton.Click += (_, _) => PickClass(_target, folder => { _target = folder; ShowTarget(); Changed(); RunTest(); }, _item as ClassFolder, "Class");
 
-        _enabledSwitch = Switch(false, () => { _enabled = !_enabled; SetSwitch(_enabledSwitch, _enabled); Changed(); });
+        _enabledSwitch = Switch(false, () => { _enabled = !_enabled; SetSwitch(_enabledSwitch, _enabled); Changed(); RunTest(); });
         var enabledRow = new DockPanel { MinHeight = 44 };
         DockPanel.SetDock(_enabledSwitch, Avalonia.Controls.Dock.Right);
         enabledRow.Children.Add(_enabledSwitch);
@@ -295,24 +296,25 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         if (_kind == SettingKind.Class)
         {
             // Classes: every class in this one (and inside those), each with its place and its switch.
-            foreach (var folder in here.Descendants().OfType<ClassFolder>()
+            foreach (var folder in SettingsEditorView.ClassesByName(here)
                          .Where(f => query.Length == 0 || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
                 _rows.Children.Add(FolderRow(folder, showPath: true));
         }
         else if (query.Length > 0)
         {
             // A search looks through this class and everything inside it, saying where each one is.
-            foreach (var folder in here.Descendants().OfType<ClassFolder>().Where(f => _kind is null && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            foreach (var folder in SettingsEditorView.ByName(here.Descendants().OfType<ClassFolder>().Where(f => _kind is null && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase))))
                 _rows.Children.Add(FolderRow(folder, showPath: true));
-            foreach (var item in here.Descendants().Where(i => i is not ClassFolder && OfKind(i) && Matches(i, query)))
+            foreach (var item in SettingsEditorView.ByName(here.Descendants().Where(i => i is not ClassFolder && OfKind(i) && Matches(i, query))))
                 _rows.Children.Add(SettingRow(item, showPath: true));
         }
         else
         {
-            // The classes first (with a kind chosen, only those that have some of that kind), then this class's own settings.
-            foreach (var folder in here.Children.OfType<ClassFolder>().Where(f => _kind is null || Count(f) > 0))
+            // The classes first (with a kind chosen, only those that have some of that kind), then this class's own settings,
+            // each A to Z.
+            foreach (var folder in SettingsEditorView.ByName(here.Children.OfType<ClassFolder>().Where(f => _kind is null || Count(f) > 0)))
                 _rows.Children.Add(FolderRow(folder, showPath: false));
-            foreach (var item in here.Children.Where(i => i is not ClassFolder && OfKind(i)))
+            foreach (var item in SettingsEditorView.ByName(here.Children.Where(i => i is not ClassFolder && OfKind(i))))
                 _rows.Children.Add(SettingRow(item, showPath: false));
         }
         if (_rows.Children.Count == 0)
@@ -794,7 +796,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         try
         {
             var caseSensitive = _item is Trigger t && t.Has(TriggerFlags.CaseSensitive);
-            regex = new PatternCompiler().Compile(pattern, _regex, caseSensitive);
+            regex = new PatternCompiler(new TestVariables(_session)).Compile(pattern, _regex, caseSensitive);
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
         {
@@ -822,7 +824,33 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
             var group = match.Groups[i];
             if (int.TryParse(group.Name, out _)) captures.Add($"%{captures.Count + 1} = {group.Value}");
         }
-        ShowTest(true, "✓  Matches: the trigger would fire.", string.Join("\n", captures));
+        var off = _target;
+        while (off is { Enabled: true }) off = off.Parent;
+        if (!_enabled) ShowTest(null, "✓  Matches, but this trigger is off.", string.Join("\n", captures));
+        else if (off is not null) ShowTest(null, $"✓  Matches, but it won't fire: the class {off.Name} is off.", string.Join("\n", captures));
+        else ShowTest(true, "✓  Matches: the trigger would fire.", string.Join("\n", captures));
+    }
+
+    /// <summary>
+    /// What <c>@variables</c> in a tested pattern stand for (a list's items, a record's keys, or the value), found whether
+    /// or not their class is on: that a class is off is said beside the result.
+    /// </summary>
+    private sealed class TestVariables(IMudSession session) : IPatternEnvironment
+    {
+        public IReadOnlyList<string>? GetVariableItems(string name)
+        {
+            if (session.Profile.FindVariable(name[(name.LastIndexOf('/') + 1)..]) is not { } variable) return null;
+            var text = variable.Value ?? "";
+            var value = ZValue.FromString(text);
+            if (variable.Type == VariableType.Record || value.LooksLikeRecord) return value.AsRecord().Keys.ToList();
+            if (variable.Type is VariableType.StringList or VariableType.Array || value.LooksLikeList) return value.AsList().Strings.ToList();
+            return text.Length == 0 ? [] : [text];
+        }
+
+        public string CallFunction(string call) => "";
+
+        public IEnumerable<string> DirectionCommands => ["n", "s", "e", "w", "ne", "nw", "se", "sw", "u", "d", "north", "south", "east", "west",
+            "northeast", "northwest", "southeast", "southwest", "up", "down"];
     }
 
     private void ShowTest(bool? matched, string text, string captures)
@@ -950,7 +978,7 @@ internal sealed class PhoneSettingsEditorView : UserControl, ISettingsEditor
         Option(null, 0);
         void Walk(ClassFolder parent, int depth)
         {
-            foreach (var folder in parent.Children.OfType<ClassFolder>())
+            foreach (var folder in SettingsEditorView.ByName(parent.Children.OfType<ClassFolder>()))
             {
                 Option(folder, depth);
                 Walk(folder, depth + 1);

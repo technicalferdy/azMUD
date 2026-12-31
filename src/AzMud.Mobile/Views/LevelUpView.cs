@@ -20,10 +20,11 @@ internal sealed class LevelUpView : UserControl
     private readonly LevelUpEngine _engine;
     private readonly RoomTracker _room;
     /// <summary>The map's way from where the character is to an area's start (null: no map, or no way).</summary>
-    private readonly Func<LevelUpArea, IReadOnlyList<string>?> _mapPath;
+    private readonly Func<LevelUpArea, LevelUpWalk?> _mapPath;
     private readonly Profile _profile;
     private readonly Action _save;
     private readonly LevelUpSettings _settings;
+    private readonly WrapPanel _speeds = new();
     private readonly Avalonia.Threading.DispatcherTimer _apply = new() { Interval = TimeSpan.FromSeconds(1) };
     private List<LevelUpArea> _areas;
     private LevelUpArea? _selected;
@@ -51,7 +52,7 @@ internal sealed class LevelUpView : UserControl
 
     /// <param name="save">Settings changed: save the session (a moment later).</param>
     /// <param name="close">Done.</param>
-    public LevelUpView(LevelUpEngine engine, RoomTracker room, Func<LevelUpArea, IReadOnlyList<string>?> mapPath, Profile profile, Action save, Action close)
+    public LevelUpView(LevelUpEngine engine, RoomTracker room, Func<LevelUpArea, LevelUpWalk?> mapPath, Profile profile, Action save, Action close)
     {
         _engine = engine;
         _room = room;
@@ -117,6 +118,16 @@ internal sealed class LevelUpView : UserControl
             _download,
             _downloadStatus,
             _areaDetail));
+        foreach (var speed in LevelUpSettings.Speeds)
+        {
+            var button = Spaced(SmallButton(LevelUpSettings.SpeedText(speed), () => SetSpeed(speed)));
+            Avalonia.Automation.AutomationProperties.SetName(button, $"Speed {LevelUpSettings.SpeedText(speed)}");
+            _speeds.Children.Add(button);
+        }
+        ShowSpeed();
+        page.Children.Add(Section("SPEED",
+            _speeds,
+            Note("How soon it takes the next step or fights the next monster. It never walks on before the room has arrived. Too fast for your connection, or for the game's own rounds: go down one.")));
         page.Children.Add(Section("REST",
             Row("Rest when HP is below (%)", _restHp),
             Row("…or mana below (%)", _restMana),
@@ -184,20 +195,46 @@ internal sealed class LevelUpView : UserControl
     /// <summary>Done is hidden in a floating window (it has its own close button).</summary>
     public void SetDoneVisible(bool visible) => _done.IsVisible = visible;
 
+    private void SetSpeed(double speed)
+    {
+        _settings.Speed = speed;
+        if (_engine.IsActive) _engine.SetSpeed(speed);
+        Save();
+        ShowSpeed();
+    }
+
+    private void ShowSpeed()
+    {
+        for (var i = 0; i < _speeds.Children.Count; i++)
+        {
+            if (_speeds.Children[i] is not Button button) continue;
+            var on = Math.Abs(LevelUpSettings.Speeds[i] - _settings.Speed) < 0.01;
+            button.Background = on ? AppTheme.Accent : AppTheme.Key;
+            button.Foreground = on ? AppTheme.OnAccent : AppTheme.Text;
+        }
+    }
+
     // ------------------------------------------------------------------ status
 
     private void ShowStatus()
     {
+        // Changed on the bar over the output.
+        if (_engine.IsActive && Math.Abs(_engine.Speed - _settings.Speed) > 0.01)
+        {
+            _settings.Speed = _engine.Speed;
+            ShowSpeed();
+        }
         _state.Text = _engine.State switch
         {
             LevelUpState.Running => _engine.Fighting ? "Fighting" : "Running",
             LevelUpState.Resting => "Resting",
+            LevelUpState.Walking => "Walking to the start",
             LevelUpState.Paused => "Paused",
             LevelUpState.Waiting => "Waiting for the next lap",
             LevelUpState.Done => "Done",
             _ => "Ready",
         };
-        _state.Foreground = _engine.State is LevelUpState.Running ? AppTheme.AccentText : AppTheme.Text;
+        _state.Foreground = _engine.State is LevelUpState.Running or LevelUpState.Walking ? AppTheme.AccentText : AppTheme.Text;
         _summary.Text = _engine.State == LevelUpState.Idle
             ? _selected is null ? "No area yet: add a route, or levelling scripts to the session." : $"{_selected.Name}: {_selected.Rooms.Count} rooms. Press Start."
             : _engine.Summary;
@@ -212,7 +249,7 @@ internal sealed class LevelUpView : UserControl
         var active = _engine.IsActive;
         _start.Content = _engine.State == LevelUpState.Paused ? "Resume" : "Start";
         _start.IsEnabled = _engine.State == LevelUpState.Paused || !active && _selected is { Rooms.Count: > 0 };
-        _pause.IsEnabled = _engine.State is LevelUpState.Running or LevelUpState.Resting;
+        _pause.IsEnabled = _engine.State is LevelUpState.Running or LevelUpState.Resting or LevelUpState.Walking;
         _stop.IsEnabled = active || _engine.State == LevelUpState.Done;
         _stop.Content = _engine.State == LevelUpState.Done ? "Clear" : "Stop";
     }
@@ -224,7 +261,7 @@ internal sealed class LevelUpView : UserControl
     {
         var here = _room.Room;
         var area = _selected;
-        var start = area?.StartRoom is { Length: > 0 } s ? s : null;
+        var start = StartName(area);
         var lines = new List<string> { here is null ? "Where you are: not seen yet (type look)." : $"You are in: {here}" };
         if (area is not null && !_engine.IsActive)
         {
@@ -241,13 +278,25 @@ internal sealed class LevelUpView : UserControl
         if (_engine.IsActive) _confirm.IsVisible = false;
     }
 
+    /// <summary>The room an area starts in: the list's own, else what the map makes of the route.</summary>
+    private static string? StartName(LevelUpArea? area)
+    {
+        if (area is null) return null;
+        if (area.StartRoom.Length > 0) return area.StartRoom;
+        return area.Kind == LevelUpKind.Catalog && Maps.WorldMap.Current is { } world && LevelUpStarts.Find(world, area) is { } room
+            ? world.Database.GetRoom(room)?.Name : null;
+    }
+
     /// <summary>Start, if the character is where the area starts (or say where that is, and ask).</summary>
     private void TryStart()
     {
         if (_selected is not { } area) return;
         var here = _room.Room;
-        var start = area.StartRoom.Length > 0 ? area.StartRoom : null;
-        if (start is not null && here is not null && RoomTracker.Same(here, start) || start is null && area.Kind != LevelUpKind.Catalog && here is not null)
+        var start = StartName(area);
+        var walk = area.Kind == LevelUpKind.Catalog ? _mapPath(area) : null;
+        // The map knows better than the name: a town has many a "City street".
+        var there = walk is not null ? walk.Steps == 0 || !area.WalkToStart && RoomTracker.Same(here, start) : start is not null && here is not null && RoomTracker.Same(here, start);
+        if (there || start is null && area.Kind != LevelUpKind.Catalog && here is not null)
         {
             // At the start (or the first run of an area: this room becomes its start).
             if (start is null)
@@ -259,37 +308,48 @@ internal sealed class LevelUpView : UserControl
             Begin(area, null);
             return;
         }
-        if (start is null && area.Kind == LevelUpKind.Catalog)
+        if (area.Kind == LevelUpKind.Catalog && area.WalkToStart && walk is not null)
         {
-            Begin(area, null);
+            Begin(area, walk);
             return;
         }
-        // "Walk to the start first" ticked: the map's way when it has one, else Shattered Archive's path.
-        if (area.Kind == LevelUpKind.Catalog && area.WalkToStart && here is not null)
+        if (start is null && area.Kind == LevelUpKind.Catalog && !area.WalkToStart)
         {
-            Begin(area, _mapPath(area) ?? SplitCommands(area.StartPath));
+            Begin(area, null);
             return;
         }
         _confirm.Children.Clear();
         _confirm.Children.Add(new TextBlock
         {
-            Text = here is null
+            Text = start is null ? $"The map can't tell where {area.Name} starts, so it can't walk you there. Go to its first room yourself, then start."
+                : here is null
                 ? "Level Up hasn't seen which room you are in. Type look first, or start anyway."
                 : $"You are in {here}, but {area.Name} starts in {start}.",
             FontSize = 14, Foreground = AppTheme.Warning, TextWrapping = TextWrapping.Wrap,
         });
         var buttons = new WrapPanel();
-        if (start is not null && here is not null && _mapPath(area) is { Count: > 0 } path)
-            buttons.Children.Add(Spaced(SmallButton($"Walk there with the map ({path.Count} steps), then start", () => Begin(area, path))));
+        if (walk is not null)
+            buttons.Children.Add(Spaced(SmallButton($"Walk there with the map{(walk.Steps is { } steps ? $" ({steps} steps)" : "")}, then start", () => Begin(area, walk))));
         else if (area.Kind == LevelUpKind.Catalog && area.StartPath.Length > 0)
-            buttons.Children.Add(Spaced(SmallButton("Walk the area's path, then start", () => Begin(area, SplitCommands(area.StartPath)))));
+            buttons.Children.Add(Spaced(SmallButton("Walk the area list's own path, then start", () => Begin(area, OwnPath(area)))));
         buttons.Children.Add(Spaced(SmallButton("Start anyway", () => Begin(area, null))));
         buttons.Children.Add(Spaced(SmallButton("Cancel", () => _confirm.IsVisible = false)));
         _confirm.Children.Add(buttons);
         _confirm.IsVisible = true;
     }
 
-    private void Begin(LevelUpArea area, IReadOnlyList<string>? walk)
+    /// <summary>The area list's path to the start, where the map has none: it only works from where the list's makers set out.</summary>
+    private LevelUpWalk OwnPath(LevelUpArea area)
+    {
+        var commands = SplitCommands(area.StartPath);
+        return new LevelUpWalk
+        {
+            Steps = commands.Count, To = StartName(area) ?? "", Rooms = commands.Count(c => LevelUpStarts.Way(c) is not null),
+            Go = () => _engine.Send(commands), Halt = () => _engine.Send(["~"]),
+        };
+    }
+
+    private void Begin(LevelUpArea area, LevelUpWalk? walk)
     {
         _confirm.IsVisible = false;
         _engine.Start(area, _settings, walk);
@@ -410,8 +470,8 @@ internal sealed class LevelUpView : UserControl
         };
         var card = new StackPanel { Spacing = 12 };
         card.Children.Add(head);
-        if (area.StartRoom.Length > 0)
-            card.Children.Add(new TextBlock { Text = $"📍 Starts in {area.StartRoom}", FontSize = 14, TextWrapping = TextWrapping.Wrap });
+        if (StartName(area) is { } starts)
+            card.Children.Add(new TextBlock { Text = $"📍 Starts in {starts}", FontSize = 14, TextWrapping = TextWrapping.Wrap });
         card.Children.Add(Divider());
 
         // ---- its options
@@ -424,7 +484,7 @@ internal sealed class LevelUpView : UserControl
                 PhoneSettingsEditorView.SetSwitch(walk!, area.WalkToStart);
                 Remember(area);
             });
-            card.Children.Add(Option("Walk to the start first", "With the map, or the area's own path", walk));
+            card.Children.Add(Option("Walk to the start first", "With the map. The run begins once you are there.", walk));
         }
         var attack = Field();
         attack.Text = area.Attack;

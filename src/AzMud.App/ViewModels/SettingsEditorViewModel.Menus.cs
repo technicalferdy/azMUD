@@ -301,7 +301,11 @@ public sealed partial class SettingsEditorViewModel
     }
 
     [RelayCommand]
-    private void SortBy(TreeSortOrder order) => SortOrder = SortOrder == order ? TreeSortOrder.None : order;
+    private void SortBy(TreeSortOrder order)
+    {
+        SortOrder = SortOrder == order ? TreeSortOrder.None : order;
+        Options.SaveSortOrder?.Invoke(SortOrder);
+    }
 
     /// <summary>
     /// <paramref name="nodes"/> in the order the tree lists them: as they are, or with View › Sort by Name (classes first,

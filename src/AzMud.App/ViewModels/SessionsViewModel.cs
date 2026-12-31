@@ -190,19 +190,47 @@ public sealed partial class SessionsViewModel : ViewModelBase
     {
         if (PickFile is null) return;
         var path = await PickFile("Import cMUD sessions (sessions.db)", [new FileFilter("cMUD session list", "sessions.db", "*.db"), new FileFilter("All files", "*")]);
-        if (path is not null) ImportSessionsFrom(path);
+        if (path is null || ReadSessions(path) is not { } entries) return;
+        // A MUD directory (cMUD's muds.db, or a session list with it in) would fill the list with hundreds of MUDs: ask first.
+        var own = entries.Where(e => e.IsOwn).ToList();
+        var others = entries.Count - own.Count;
+        if (others > MostUnusedSessions)
+        {
+            if (Ask is null) return;
+            var answer = own.Count > 0
+                ? await Ask($"{Path.GetFileName(path)} has {own.Count} session{(own.Count == 1 ? "" : "s")} you have used and {others} MUDs you have never connected to "
+                            + "(probably cMUD's list of MUDs). Import only yours?", ["Only Mine", "Import All", "Cancel"])
+                : await Ask($"{Path.GetFileName(path)} looks like cMUD's list of MUDs, not your sessions: none of its {others} entries has a character or has been connected. "
+                            + "Your sessions are in sessions.db. Import the whole list anyway?", ["Don't Import", "Import All"]);
+            if (answer == 0 && own.Count > 0) entries = own;
+            else if (answer != 1)
+            {
+                StatusText = "Nothing was imported.";
+                return;
+            }
+        }
+        AddSessions(entries, path);
     }
 
+    /// <summary>More sessions than this without a character that were never connected: the file holds a MUD directory.</summary>
+    private const int MostUnusedSessions = 20;
+
     /// <summary>Imports the sessions of a cMUD <c>sessions.db</c>; returns how many were added.</summary>
-    public int ImportSessionsFrom(string path)
+    public int ImportSessionsFrom(string path) => ReadSessions(path) is { } entries ? AddSessions(entries, path) : 0;
+
+    /// <summary>The file's sessions, or null (and why in the status) when it can't be read.</summary>
+    private IReadOnlyList<CmudSessionEntry>? ReadSessions(string path)
     {
-        IReadOnlyList<CmudSessionEntry> entries;
-        try { entries = CmudSessionList.Read(path); }
+        try { return CmudSessionList.Read(path); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
             StatusText = $"Import failed: {ex.Message}";
-            return 0;
+            return null;
         }
+    }
+
+    private int AddSessions(IReadOnlyList<CmudSessionEntry> entries, string path)
+    {
         var added = CmudSessionList.Import(entries, _library);
         foreach (var profile in added) Profiles.Add(new ProfileItemViewModel(profile, _library.Credentials, this));
         if (added.Count > 0) SelectedProfile = Profiles.First(p => ReferenceEquals(p.Profile, added[0]));

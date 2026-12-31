@@ -76,14 +76,20 @@ public sealed class MobileProfileStore(string dataRoot)
         return profiles;
     }
 
+    private readonly object _saving = new();
+
     /// <summary>Writes the profile (through a temporary file, so a failed write never leaves half a file).</summary>
     public void Save(Profile profile)
     {
         var folder = Directory.CreateDirectory(FolderOf(profile)).FullName;
         var path = Path.Combine(folder, ProfileFileName);
         var temp = path + ".tmp";
-        File.WriteAllText(temp, NativeProfileSerializer.Serialize(profile));
-        File.Move(temp, path, overwrite: true);
+        // One at a time: the screen and the script thread both save.
+        lock (_saving)
+        {
+            File.WriteAllText(temp, NativeProfileSerializer.Serialize(profile));
+            File.Move(temp, path, overwrite: true);
+        }
     }
 
     /// <summary>Removes the saved profile; the session folder's scripts, data and logs stay.</summary>

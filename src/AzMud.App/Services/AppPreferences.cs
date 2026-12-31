@@ -12,7 +12,7 @@ namespace AzMud.App.Services;
 public sealed class AppPreferences
 {
     /// <summary>Preferences file format version; <see cref="JsonPreferencesStore"/> migrates older files.</summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     private Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
@@ -35,8 +35,11 @@ public sealed class AppPreferences
     /// <summary>Show the live bottom of the output in a pane while scrolled back.</summary>
     public bool SplitScrollback { get; set; } = true;
 
-    /// <summary>Jump to the bottom of the output when a command is sent.</summary>
-    public bool ScrollToEndOnInput { get; set; } = true;
+    /// <summary>
+    /// Jump to the bottom of the output (ending the split) when a command is sent. Off, as in cMUD: the split stays until
+    /// Ctrl+Z, or until the output is scrolled back down.
+    /// </summary>
+    public bool ScrollToEndOnInput { get; set; }
 
     /// <summary>
     /// No longer used (October 2026): the hint for typed text expanding an undefined <c>@variable</c>. Text sent to the
@@ -46,6 +49,9 @@ public sealed class AppPreferences
 
     /// <summary>The package editor's "Hide wizard by default": the Script Text tab comes first, not the Pattern Wizard.</summary>
     public bool HideScriptWizard { get; set; }
+
+    /// <summary>How the package editor's tree is sorted: "Name" (the default), "Priority", or "None" (the settings' own order).</summary>
+    public string PackageEditorSort { get; set; } = "Name";
 
     /// <summary>Numeric keypad walks (KEY_PAD8 = north...) unless a macro overrides the key.</summary>
     public bool KeypadNavigation { get; set; } = true;
@@ -144,6 +150,8 @@ public sealed class JsonPreferencesStore(string path) : IPreferencesStore
         // v4: the user asked for cMUD's behaviour, the command kept and selected after Enter, as the default. Files wrote
         // every value, so the old default (cleared) is in them: switch it once.
         if (preferences.Version < 4) preferences.KeepInputSelected = true;
+        // v5: sending a command no longer ends the split (cMUD's behaviour, Ctrl+Z does); the old default is in every file too.
+        if (preferences.Version < 5) preferences.ScrollToEndOnInput = false;
         preferences.Version = AppPreferences.CurrentVersion;
         return preferences;
     }

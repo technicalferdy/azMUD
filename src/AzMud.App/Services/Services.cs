@@ -114,6 +114,12 @@ public interface IScriptDialogService
     Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple);
 
     Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons);
+
+    /// <summary>
+    /// Actions › Speedwalk to Path (Ctrl+S): a saved path or typed directions, with a Reverse switch
+    /// (<paramref name="reverse"/> turns a path into the way back). Returns the directions to walk.
+    /// </summary>
+    Task<string?> WalkAsync(IReadOnlyList<WalkPath> paths, Func<string, string> reverse);
 }
 
 /// <summary>

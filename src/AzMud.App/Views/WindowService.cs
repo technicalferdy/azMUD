@@ -245,6 +245,9 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons) =>
         ScriptDialog<int?>(ScriptDialogs.CreateYesNo(question, buttons));
 
+    public Task<string?> WalkAsync(IReadOnlyList<WalkPath> paths, Func<string, string> reverse) =>
+        ScriptDialog<string?>(ScriptDialogs.CreateWalk(paths, reverse));
+
     /// <summary>Shows a script dialog, modal to the main window; the script awaits the answer.</summary>
     private Task<T> ScriptDialog<T>(Window dialog) => dialog.ShowDialog<T>(Owner);
 

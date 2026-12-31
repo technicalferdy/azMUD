@@ -184,6 +184,21 @@ public sealed class MudTextView : Control
 
     private OutputPosition? _selAnchor, _selActive;
     private bool _selecting;
+
+    /// <summary>
+    /// The other pane of a split output, showing the same buffer: the two have one selection, so a drag that starts in the
+    /// live pane goes on up into the scrollback and takes everything between, shown or not.
+    /// </summary>
+    internal MudTextView? SelectionPeer { get; set; }
+
+    /// <summary>Gives the peer this view's selection and draws both.</summary>
+    private void SelectionChanged()
+    {
+        InvalidateVisual();
+        if (SelectionPeer is not { } peer) return;
+        (peer._selAnchor, peer._selActive) = (_selAnchor, _selActive);
+        peer.InvalidateVisual();
+    }
     private string? _pendingLink;
     private Point _pressPoint;
 
@@ -413,7 +428,7 @@ public sealed class MudTextView : Control
     public void ClearSelection()
     {
         _selAnchor = _selActive = null;
-        InvalidateVisual();
+        SelectionChanged();
     }
 
     public void SelectAll()
@@ -422,7 +437,7 @@ public sealed class MudTextView : Control
         var last = LastItemIndex(b);
         _selAnchor = new OutputPosition(b.FirstIndex, 0);
         _selActive = new OutputPosition(last, GetItem(last)?.Length ?? 0);
-        InvalidateVisual();
+        SelectionChanged();
     }
 
     /// <summary>Freezes (#FREEZE) or unfreezes the view; unfreezing jumps to the end.</summary>
@@ -1261,7 +1276,7 @@ public sealed class MudTextView : Control
             _selecting = true;
             e.Pointer.Capture(this);
         }
-        InvalidateVisual();
+        SelectionChanged();
         e.Handled = true;
         // A double or triple click selects at once: the selection is finished (a drag finishes on release).
         if (!_selecting && HasSelection) SelectionCompleted?.Invoke(this, EventArgs.Empty);
@@ -1285,11 +1300,18 @@ public sealed class MudTextView : Control
         }
 
         if (_pendingLink is not null && Math.Abs(p.X - _pressPoint.X) + Math.Abs(p.Y - _pressPoint.Y) > 4) _pendingLink = null;
-        if (p.Y < 0) ScrollRows(1);
-        else if (p.Y > Bounds.Height) ScrollRows(-1);
-        var clamped = new Point(p.X, Math.Clamp(p.Y, 0, Math.Max(0, Bounds.Height - 1)));
-        if (HitTest(clamped, out _) is { } pos) _selActive = pos;
-        InvalidateVisual();
+        // Dragged up out of the live pane: the selection's end is where the mouse is in the scrollback above it.
+        var over = this;
+        if (IsLive && p.Y < 0 && SelectionPeer is { IsVisible: true } above && this.TranslatePoint(p, above) is { } there)
+        {
+            over = above;
+            p = there;
+        }
+        if (p.Y < 0) over.ScrollRows(1);
+        else if (p.Y > over.Bounds.Height && ReferenceEquals(over, this)) ScrollRows(-1); // (over the splitter: no scrolling)
+        var clamped = new Point(p.X, Math.Clamp(p.Y, 0, Math.Max(0, over.Bounds.Height - 1)));
+        if (over.HitTest(clamped, out _) is { } pos) _selActive = pos;
+        SelectionChanged();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -1304,7 +1326,7 @@ public sealed class MudTextView : Control
             if (_pendingLink is { } link) RaiseEvent(new LinkClickedEventArgs(LinkClickedEvent, link));
         }
         _pendingLink = null;
-        InvalidateVisual();
+        SelectionChanged();
         SelectionCompleted?.Invoke(this, EventArgs.Empty);
     }
 

@@ -1,3 +1,4 @@
+using AzMud.App.Services;
 using AzMud.Core.Scripting;
 using Avalonia;
 using Avalonia.Controls;
@@ -65,6 +66,131 @@ public static class ScriptDialogs
             if (list.ContainerFromIndex(Math.Max(0, list.SelectedIndex)) is { } item) item.Focus();
         };
         window.Content = Layout(caption is { Length: > 0 } ? new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap } : null, list, Buttons(ok, cancel));
+        return window;
+    }
+
+    /// <summary>
+    /// The fast walk dialog (Actions › Speedwalk to Path, Ctrl+S): the saved paths and the shipped directions with a search
+    /// box over them (the keyboard starts there: ↑ and ↓ go through the list), the directions to walk (the picked path's, or
+    /// typed), and Reverse, which turns them into the way back (Ctrl+R or ⌘R too). Enter walks, Escape cancels.
+    /// </summary>
+    public static Window CreateWalk(IReadOnlyList<WalkPath> paths, Func<string, string> reverse)
+    {
+        var window = Dialog("Fast Walk", out var walk, out var cancel);
+        window.Width = 520;
+        walk.Content = "Walk";
+        walk.IsEnabled = false;
+        var list = new ListBox
+        {
+            Name = "List",
+            SelectionMode = SelectionMode.Single,
+            Height = 260,
+            IsVisible = paths.Count > 0,
+        };
+        var search = new TextBox { Name = "Search", PlaceholderText = "Search", IsVisible = paths.Count > 0 };
+        var start = new TextBlock { Name = "Start", TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        IReadOnlyList<WalkPath> shown = [];
+        WalkPath? picked = null;
+        var directions = new TextBox { Name = "Directions", TextWrapping = TextWrapping.Wrap, MaxHeight = 140 };
+        var back = new CheckBox { Name = "Reverse", Content = "Reverse: walk it back the other way" };
+
+        // The directions before and after the last turn: turning them again gives exactly what was there.
+        string? before = null, after = null;
+        void Show(string path)
+        {
+            before = path;
+            after = back.IsChecked == true ? reverse(path) : null;
+            directions.Text = after ?? path;
+        }
+        void Turn()
+        {
+            var now = directions.Text ?? "";
+            var turned = now == after && before is not null ? before : reverse(now);
+            (before, after) = (now, turned);
+            directions.Text = turned;
+        }
+
+        directions.TextChanged += (_, _) => walk.IsEnabled = !string.IsNullOrWhiteSpace(directions.Text);
+        back.IsCheckedChanged += (_, _) =>
+        {
+            Turn();
+            ShowStart();
+        };
+        list.SelectionChanged += (_, _) =>
+        {
+            if (list.SelectedIndex < 0 || list.SelectedIndex >= shown.Count) return;
+            var path = shown[list.SelectedIndex];
+            Show(path.Directions);
+            picked = path;
+            ShowStart();
+        };
+        void ShowStart()
+        {
+            start.IsVisible = picked?.From is not null;
+            if (picked is { From: { } from }) start.Text = FastWalkDirections.StartText(picked, from, back.IsChecked == true);
+        }
+        void Filter()
+        {
+            shown = FastWalkDirections.Search(paths, search.Text);
+            list.ItemsSource = shown.Select(p => p.From is null ? p.Name : $"{p.Name}   (from {p.From})").ToList();
+            list.SelectedIndex = shown.Count > 0 ? 0 : -1;
+            if (shown.Count > 0) return;
+            directions.Text = ""; // nothing found: Enter must not walk the path picked before
+            picked = null;
+            ShowStart();
+        }
+        search.TextChanged += (_, _) => Filter();
+
+        void Accept()
+        {
+            if (!string.IsNullOrWhiteSpace(directions.Text)) window.Close(directions.Text);
+        }
+        walk.Click += (_, _) => Accept();
+        cancel.Click += (_, _) => window.Close(null);
+        list.DoubleTapped += (_, _) => Accept();
+        window.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.R && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+            {
+                back.IsChecked = back.IsChecked != true;
+                e.Handled = true;
+            }
+            else if (e.Key is Key.Enter or Key.Return && e.KeyModifiers == KeyModifiers.None && !cancel.IsFocused)
+            {
+                Accept();
+                e.Handled = true;
+            }
+            else if (e.Key is Key.Up or Key.Down && search.IsFocused && shown.Count > 0)
+            {
+                list.SelectedIndex = Math.Clamp(list.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, shown.Count - 1);
+                list.ScrollIntoView(list.SelectedIndex);
+                e.Handled = true;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        window.Opened += (_, _) =>
+        {
+            if (paths.Count == 0)
+            {
+                directions.Focus();
+                return;
+            }
+            Filter();
+            search.Focus();
+        };
+
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(search);
+        body.Children.Add(list);
+        body.Children.Add(start);
+        body.Children.Add(new TextBlock { Text = "Directions (3n2e, or n;n;open door;e):" });
+        body.Children.Add(directions);
+        body.Children.Add(back);
+        window.Content = Layout(new TextBlock
+        {
+            Text = paths.Count > 0 ? "Pick a path, or type directions." : "No saved paths yet. Type directions, or save a path with Actions › Record Path.",
+            TextWrapping = TextWrapping.Wrap,
+        }, body, Buttons(walk, cancel));
         return window;
     }
 

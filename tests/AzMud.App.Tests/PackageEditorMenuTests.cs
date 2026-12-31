@@ -429,6 +429,35 @@ public class PackageEditorMenuTests
     }
 
     [AvaloniaFact]
+    public void The_sort_order_is_the_one_kept_and_a_new_choice_is_saved()
+    {
+        TreeSortOrder? saved = null;
+        var rig = new Rig(new SettingsEditorOptions { SortOrder = TreeSortOrder.Name, SaveSortOrder = o => saved = o },
+            new Alias { Name = "zeta" }, new Alias { Name = "alpha" });
+        Assert.Equal(["alpha", "zeta"], rig.Editor.TreeRoots.Select(n => n.Label));
+        Assert.Null(saved);
+        rig.Editor.SortByCommand.Execute(TreeSortOrder.Name);
+        Assert.Equal(TreeSortOrder.None, saved);
+        Assert.Equal(["zeta", "alpha"], rig.Editor.TreeRoots.Select(n => n.Label));
+    }
+
+    [AvaloniaFact]
+    public void A_class_collapsed_while_filtering_stays_collapsed_when_the_settings_change()
+    {
+        var rig = new Rig(null, Folder("Food", 0, new Alias { Name = "eb" }), new Alias { Name = "dr" });
+        var food = rig.Editor.AllNodes().Single(n => n.Label == "Food");
+        food.IsExpanded = false;
+        rig.Editor.SearchText = "eb";
+        Assert.True(food.IsExpanded); // a new search shows what it finds
+        food.IsExpanded = false;
+        rig.Editor.Sync();
+        rig.Editor.ApplyFilter();
+        Assert.False(food.IsExpanded);
+        rig.Editor.SearchText = "e";
+        Assert.True(food.IsExpanded);
+    }
+
+    [AvaloniaFact]
     public void Use_script_wizard_and_Show_advanced_tabs_switch_the_editor_panel()
     {
         var hide = false;

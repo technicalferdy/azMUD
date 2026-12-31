@@ -887,6 +887,12 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
             Shell.Preferences.HideScriptWizard = hide;
             Shell.SavePreferences();
         },
+        SortOrder = Enum.TryParse<TreeSortOrder>(Shell.Preferences.PackageEditorSort, ignoreCase: true, out var sort) ? sort : TreeSortOrder.Name,
+        SaveSortOrder = order =>
+        {
+            Shell.Preferences.PackageEditorSort = order.ToString();
+            Shell.SavePreferences();
+        },
         ShowHelp = topic => Shell.ShowHelp(topic),
         ShowOnlineHelp = topic => Shell.Windows.OpenUri(HelpLibrary.OnlineUri(topic)),
         RunScript = RunScript,

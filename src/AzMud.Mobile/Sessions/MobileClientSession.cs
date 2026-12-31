@@ -38,7 +38,11 @@ internal sealed class MobileClientSession : IMudSession
         // MXP <DEST> text and named windows: shown in the main output until the touch UI has windows.
         _session.WindowLineAdded += (_, e) => LineAdded?.Invoke(this, e.Line);
         _session.Cleared += (_, _) => OutputCleared?.Invoke(this, EventArgs.Empty);
-        _session.SettingsChanged += (_, _) => SettingsChanged?.Invoke();
+        _session.SettingsChanged += (_, item) =>
+        {
+            SettingsChanged?.Invoke();
+            if (item is null or ClassFolder) ClassChanged?.Invoke(); // #T+ and #T- of a class tell of no item
+        };
         _session.Connected += (_, _) => Connected?.Invoke(this, EventArgs.Empty);
         _session.Disconnected += (_, e) => Disconnected?.Invoke(this, e.Error?.Message ?? e.Reason.ToString());
         _session.EchoModeChanged += (_, password) => EchoModeChanged?.Invoke(this, password);
@@ -78,6 +82,9 @@ internal sealed class MobileClientSession : IMudSession
 
     /// <summary>The settings changed (an edit, or a script's #T+/#T- or #VAR), on the connection's thread.</summary>
     public event Action? SettingsChanged;
+
+    /// <summary>A class was turned on or off (#T+/#T-, by a script or typed) or edited, on the connection's thread.</summary>
+    public event Action? ClassChanged;
     public event EventHandler? Connected;
     public event EventHandler<string?>? Disconnected;
     public event EventHandler<bool>? EchoModeChanged;

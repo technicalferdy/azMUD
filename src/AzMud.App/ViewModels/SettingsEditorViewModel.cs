@@ -24,6 +24,12 @@ public sealed class SettingsEditorOptions
 
     public Action<bool>? SetHideWizard { get; init; }
 
+    /// <summary>How the tree is sorted when the editor opens (the application's default: by name).</summary>
+    public TreeSortOrder SortOrder { get; init; }
+
+    /// <summary>Keeps the order chosen with View › Sort by Name, Sort by Priority.</summary>
+    public Action<TreeSortOrder>? SaveSortOrder { get; init; }
+
     /// <summary>The shared package library folder (default <see cref="AppPaths.PackagesDirectory"/>).</summary>
     public string? PackageLibraryDirectory { get; init; }
 
@@ -104,6 +110,7 @@ public sealed partial class SettingsEditorViewModel : ViewModelBase
         InitTreeRows();
         BuildTree();
         foreach (var n in Nodes.OfType<ClassNodeViewModel>()) n.IsExpanded = true;
+        SortOrder = Options.SortOrder; // before the packages: the class selector lists its classes in this order
         RefreshPackages();
         SelectedPackage = Packages[0];
         Selected = FirstVisible();

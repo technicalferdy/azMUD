@@ -132,7 +132,7 @@ internal sealed class Speedwalker
     {
         var walk = Resolve(path);
         if (reverse) walk = _engine.Directions.Reverse(walk);
-        return _engine.Directions.Expand(walk).ToList();
+        return _engine.Directions.ExpandPath(walk);
     }
 
     // ------------------------------------------------------------------ recording
@@ -187,7 +187,7 @@ internal sealed class Speedwalker
     /// <summary>The walk is driven by the mapper (<c>#WALK</c> in slow mode): the mapper raises onWalkEnd.</summary>
     private bool _mapperWalk;
 
-    public void StartSlow(string path, ExecutionFrame? f) => StartSlow(_engine.Directions.Expand(Resolve(path)), f);
+    public void StartSlow(string path, ExecutionFrame? f) => StartSlow(_engine.Directions.ExpandPath(Resolve(path)), f);
 
     /// <summary>Starts a slow walk over the given commands (#SLOW, or <c>#WALK</c> in slow walk mode).</summary>
     public void StartSlow(IEnumerable<string> commands, ExecutionFrame? f, bool mapperWalk = false)
@@ -333,7 +333,7 @@ internal sealed class Speedwalker
         if (!string.IsNullOrWhiteSpace(path))
         {
             _slowQueue.Clear();
-            _slowQueue.AddRange(_engine.Directions.Expand(Resolve(path)));
+            _slowQueue.AddRange(_engine.Directions.ExpandPath(Resolve(path)));
             PendingStep = null;
             _mapperWalk = false;
         }

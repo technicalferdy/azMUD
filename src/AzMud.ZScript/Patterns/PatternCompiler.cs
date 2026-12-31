@@ -211,9 +211,10 @@ public sealed class PatternCompiler
                     var j = i + 1;
                     while (j < end && (char.IsLetterOrDigit(p[j]) || p[j] is '_' or '/' or '.')) j++;
                     while (j > i + 1 && p[j - 1] is '.' or '/') j--;
+                    // Noted as a dependency even when there is no such variable (yet): it may be created, or its class turned on.
+                    if (j > i + 1 && _env is not null) st.Variables.Add(p[(i + 1)..j]);
                     if (j > i + 1 && _env?.GetVariableItems(p[(i + 1)..j]) is { } items)
                     {
-                        st.Variables.Add(p[(i + 1)..j]);
                         sb.Append(Alternation(items));
                         i = j;
                         continue;
@@ -378,9 +379,9 @@ public sealed class PatternCompiler
         var items = new List<string>();
         foreach (var part in SplitAlternatives(content))
         {
+            if (part.Length > 1 && part[0] == '@' && _env is not null) st.Variables.Add(part[1..]); // also when missing: see '@' above
             if (part.StartsWith('@') && _env?.GetVariableItems(part[1..]) is { } list)
             {
-                st.Variables.Add(part[1..]);
                 items.AddRange(list);
                 continue;
             }
@@ -637,9 +638,9 @@ public sealed class PatternCompiler
                 {
                     var j = i + 1;
                     while (j < p.Length && (char.IsLetterOrDigit(p[j]) || p[j] is '_' or '/')) j++;
+                    if (j > i + 1 && _env is not null) st.Variables.Add(p[(i + 1)..j]);
                     if (j > i + 1 && _env?.GetVariableItems(p[(i + 1)..j]) is { } items)
                     {
-                        st.Variables.Add(p[(i + 1)..j]);
                         sb.Append("(?:").Append(string.Join('|', items)).Append(')');
                         i = j;
                         continue;

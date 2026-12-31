@@ -239,6 +239,12 @@ public sealed class FakeWindowService : IWindowService, IScriptDialogService, IM
         return Task.FromResult(DialogAnswers.Count > 0 ? DialogAnswers.Dequeue() as IReadOnlyList<int> : null);
     }
 
+    public Task<string?> WalkAsync(IReadOnlyList<WalkPath> paths, Func<string, string> reverse)
+    {
+        Dialogs.Add(("walk", null, string.Join("|", paths.Select(p => p.Name + "=" + p.Directions + "/" + reverse(p.Directions)))));
+        return Task.FromResult(DialogAnswers.Count > 0 ? DialogAnswers.Dequeue() as string : null);
+    }
+
     public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons)
     {
         Dialogs.Add(("yesno", question, string.Join("|", buttons.Select(b => b.Caption))));

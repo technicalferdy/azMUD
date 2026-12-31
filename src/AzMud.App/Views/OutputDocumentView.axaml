@@ -141,6 +141,9 @@
       <!-- cMUD's free-floating buttons (Toolbar 0) over the text; between them the output takes the mouse. Always there
            (without a background), so an unlocked button can be dropped over the text. -->
       <v:ButtonBarView DataContext="{Binding FloatingButtons}" />
+      <!-- Level Up's play/pause, stop and speed while a run is going (LevelUpBar), dragged anywhere over the text; the rest
+           of the canvas has no background, so the output takes the mouse there. -->
+      <Canvas x:Name="LevelUpLayer" ClipToBounds="True" />
       <!-- #MESSAGE popup -->
       <Border Classes="scriptMessage" IsVisible="{Binding IsMessageVisible}"
               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0">

@@ -303,11 +303,16 @@ public class SessionMenuTests
         var tab = await h.ConnectAsync("Paths");
         tab.Session!.Profile.Root.Add(new PathSetting { Name = "bank", Speedwalk = "2ne" });
         tab.Session.NotifySettingsChanged();
-        h.Windows.DialogAnswers.Enqueue(new[] { 0 });
+        h.Windows.DialogAnswers.Enqueue("2ne");
         await tab.SpeedwalkToPath();
-        Assert.Contains(h.Windows.Dialogs, d => d.Kind == "pick" && d.Details.Contains("bank", StringComparison.Ordinal));
+        Assert.Contains(h.Windows.Dialogs, d => d.Kind == "walk" && d.Details == "bank=2ne/w2s");
         await h.WaitSent(tab, "e\r\n");
         Assert.Contains("n\r\nn\r\ne\r\n", h.Sent(tab), StringComparison.Ordinal);
+
+        h.Windows.DialogAnswers.Enqueue("se;open gate;up");
+        await tab.SpeedwalkToPath();
+        await h.WaitSent(tab, "u\r\n");
+        Assert.Contains("se\r\nopen gate\r\nu\r\n", h.Sent(tab), StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

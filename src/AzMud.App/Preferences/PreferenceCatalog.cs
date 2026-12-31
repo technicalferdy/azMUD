@@ -887,11 +887,12 @@ public sealed partial class PreferenceCatalog
             AppStorage = AppBool(p => p.KeepInputSelected, (p, v) => p.KeepInputSelected = v, true),
             Target = PreferenceTarget.CommandLine,
         });
-        l.Add(new("ScrollOnInput", "User Interface", "Command line", "Scroll to the end when sending a command", PreferenceKind.Bool, "1")
+        l.Add(new("ScrollOnInput", "User Interface", "Command line", "Scroll to the end when sending a command", PreferenceKind.Bool, "0")
         {
             Aliases = ["ScrollOnEnter", "ScrollToEndOnInput"],
-            AppStorage = AppBool(p => p.ScrollToEndOnInput, (p, v) => p.ScrollToEndOnInput = v, true),
+            AppStorage = AppBool(p => p.ScrollToEndOnInput, (p, v) => p.ScrollToEndOnInput = v, false),
             Target = PreferenceTarget.CommandLine,
+            Help = "On: sending a command jumps to the newest output and ends the split. Off (cMUD's behaviour): the split stays until Ctrl+Z, or until you scroll back down.",
         });
         l.Add(new("HistoryPrefix", "User Interface", "Command line", "Up recalls the last command starting with the typed text", PreferenceKind.Bool, "1")
         {

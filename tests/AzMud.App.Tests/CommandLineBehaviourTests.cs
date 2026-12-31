@@ -194,6 +194,23 @@ public class CommandLineBehaviourTests
     }
 
     [Fact]
+    public void Preferences_FromBeforeVersion5_NoLongerEndTheSplitOnACommand()
+    {
+        Assert.False(new AppPreferences().ScrollToEndOnInput); // cMUD: Ctrl+Z ends the split, a command does not
+        using var dir = new TempDir();
+        var path = dir.File("preferences.json");
+        File.WriteAllText(path, """{ "Version": 4, "KeepInputSelected": false, "ScrollToEndOnInput": true }""");
+        var loaded = new JsonPreferencesStore(path).Load();
+        Assert.False(loaded.ScrollToEndOnInput);
+        Assert.False(loaded.KeepInputSelected); // chosen in version 4: kept
+
+        // Turned back on, it stays on.
+        loaded.ScrollToEndOnInput = true;
+        new JsonPreferencesStore(path).Save(loaded);
+        Assert.True(new JsonPreferencesStore(path).Load().ScrollToEndOnInput);
+    }
+
+    [Fact]
     public void Preferences_FromBeforeVersion4_KeepTheCommandSelected()
     {
         using var dir = new TempDir();

@@ -47,6 +47,7 @@ internal sealed class SessionView : UserControl
     /// ("phone.float.&lt;name&gt;" = "x,y").
     /// </summary>
     private readonly Canvas _floatLayer = new();
+    private readonly Canvas _levelUpLayer = new();
     private readonly List<(Border View, string Key)> _floating = [];
     private string? _scriptButtonsShown;
     private const string FloatOption = "phone.float.";
@@ -88,7 +89,7 @@ internal sealed class SessionView : UserControl
     }
     private readonly DockPanel _root;
     private readonly Border _toolbar;
-    private ToolButton? _mapButton, _levelUpButton;
+    private ToolButton? _mapButton, _walkButton, _levelUpButton;
 
     // ---- a tablet's vitals strip, under the toolbar: each gauge's number, a thin bar, and the tick at the end
     private readonly Grid _vitalsCells = new() { Margin = new Thickness(4) };
@@ -253,6 +254,7 @@ internal sealed class SessionView : UserControl
     private void LightToolbar()
     {
         if (_mapButton is not null) _mapButton.Lit = _mapWindow is not null;
+        if (_walkButton is not null) _walkButton.Lit = _walkWindow is not null;
         if (_levelUpButton is not null) _levelUpButton.Lit = _levelUpWindow is not null || _levelUp?.IsActive == true;
     }
     private readonly Button _toolbarPill;
@@ -304,6 +306,9 @@ internal sealed class SessionView : UserControl
     private LevelUpView? _levelUpView;
     private FloatingWindow? _levelUpWindow;
     private const string LevelUpWindowOption = "tablet.levelup.window";
+    private FloatingWindow? _walkWindow;
+    private FastWalkView? _walkView;
+    private const string WalkWindowOption = "tablet.fastwalk.window";
     private int _columns, _rows;
     private IInputPane? _inputPane;
     private readonly bool _phone;
@@ -360,6 +365,7 @@ internal sealed class SessionView : UserControl
             left.Children.Add(Divider());
             left.Children.Add(_mapButton = new ToolButton(Icons.Map, "Map", ToggleMap));
             OnHold(_mapButton, HoldMap);
+            left.Children.Add(_walkButton = new ToolButton(Icons.FastWalk, "Fast Walk", ToggleFastWalk));
             left.Children.Add(_levelUpButton = new ToolButton(Icons.LevelUp, "Level Up", ToggleLevelUp));
             // The desktop's look: grey icons ("abc" and "@A" in italics), lit in the accent colour.
             foreach (var button in left.Children.OfType<ToolButton>()) button.UseDesktopLook();
@@ -406,6 +412,13 @@ internal sealed class SessionView : UserControl
         // flicker. Android keeps its Send key, which leaves the keyboard up.
         TextInputOptions.SetReturnKeyType(_input, OperatingSystem.IsIOS() ? TextInputReturnKeyType.Return : TextInputReturnKeyType.Send);
         _input.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
+        // A keyboard's Ctrl+S (or ⌘S): Fast Walk, as on the desktop.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.S || e.KeyModifiers is not (KeyModifiers.Control or KeyModifiers.Meta)) return;
+            OpenFastWalk();
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         // Tapping the command line while the keyboard is down brings it back (the line may still have focus, and
         // tapping a focused box does not ask the system for the keyboard again).
         _input.AddHandler(PointerReleasedEvent, (_, _) => Dispatcher.UIThread.Post(EnsureKeyboard, DispatcherPriority.Background),
@@ -485,7 +498,7 @@ internal sealed class SessionView : UserControl
             _saveTimer.Stop();
             _saveTimer.Start();
         };
-        outputArea = new Panel { Children = { outputArea, _miniLayer, _floatLayer } };
+        outputArea = new Panel { Children = { outputArea, _miniLayer, _floatLayer, _levelUpLayer } };
         _floatLayer.SizeChanged += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             PlaceFloating();
@@ -759,6 +772,7 @@ internal sealed class SessionView : UserControl
         if (Session is MobileClientSession buttons)
         {
             buttons.SettingsChanged += () => Dispatcher.UIThread.Post(ShowScriptButtons);
+            buttons.ClassChanged += () => Dispatcher.UIThread.Post(SaveClassesSoon);
             // The bolt follows #IGNORE (#IG) as well as its own taps.
             buttons.TriggersChanged += () => Dispatcher.UIThread.Post(ShowTriggersBolt);
             ShowTriggersBolt();
@@ -875,15 +889,23 @@ internal sealed class SessionView : UserControl
                 code => levelling.RunScript(code, AzMud.Core.Model.ScriptLanguage.ZScript),
                 (variable, value) => levelling.Evaluate("@" + variable, value),
                 Note));
-            // The phone's header, next to the shield: 💪 opens and closes Level Up (lit while it runs), 🗺️ the map.
+            // Over the output while a run is going: play or pause, stop and the speed, dragged anywhere.
+            _levelUpLayer.Children.Add(new LevelUpBar(engine, Session.Profile, () =>
+            {
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }, FloatOption + "levelup", touch: true));
+            // The phone's header, next to the shield: 💪 opens and closes Level Up (lit while it runs), 🏃 Fast Walk, 🗺️ the map.
+            // (Each one added goes to the left of the last.)
             var levelUpButton = _shell?.AddHeaderButton("💪", "Level Up", ToggleLevelUp);
+            _shell?.AddHeaderButton("🏃", "Fast Walk", ToggleFastWalk);
             if (_shell?.AddHeaderButton("🗺️", "Map", ToggleMap) is { } mapButton) OnHold(mapButton, HoldMap);
             engine.Changed += () =>
             {
                 if (levelUpButton is not null) PhoneShell.LightHeaderButton(levelUpButton, engine.IsActive);
                 LightToolbar();
                 SetStatusItem("levelup", engine.Summary.Length > 0 ? "Level Up: " + engine.Summary : "");
-                _watch?.SetLevelUp(engine.Summary, engine.State is LevelUp.LevelUpState.Running or LevelUp.LevelUpState.Resting);
+                _watch?.SetLevelUp(engine.Summary, engine.State is LevelUp.LevelUpState.Running or LevelUp.LevelUpState.Resting or LevelUp.LevelUpState.Walking);
                 _affects.SetLevelUp(engine.IsActive);
                 UpdateWatchLevelUp();
             };
@@ -938,6 +960,28 @@ internal sealed class SessionView : UserControl
     {
         ShowStatus($"Connecting to {Session.Profile.Host}:{Session.Profile.Port}…");
         Session.Connect(Session.Profile.Host, Session.Profile.Port);
+    }
+
+    private DispatcherTimer? _classTimer;
+
+    /// <summary>
+    /// A script or a typed command turned a class on or off (InvestigateOn): saved a few seconds later, so that it is still
+    /// so when the app ends without leaving the screen first. Scripts switch classes all the time, so what comes while a
+    /// save is due waits for that one. Written on the script thread, where scripts change the settings.
+    /// </summary>
+    private void SaveClassesSoon()
+    {
+        if (_classTimer is null)
+        {
+            _classTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _classTimer.Tick += (_, _) =>
+            {
+                _classTimer.Stop();
+                if (!_main.OpenSessions.Contains(this) || Session is not MobileClientSession client) return;
+                client.OnScriptThread(() => _main.Save(client.Profile));
+            };
+        }
+        if (!_classTimer.IsEnabled) _classTimer.Start();
     }
 
     /// <summary>Shows or hides the toolbar (the pill, More › Hide Toolbar); remembered with the session.</summary>
@@ -1105,6 +1149,7 @@ internal sealed class SessionView : UserControl
             {
                 Item("Level Up…", OpenLevelUp),
                 Item("Map…", OpenMap),
+                Item("Fast Walk…", OpenFastWalk),
                 new Separator(),
                 Item("Events…", () => OpenEditor(SettingKind.Event)),
                 Item("Functions…", () => OpenEditor(SettingKind.Function)),
@@ -2068,6 +2113,54 @@ internal sealed class SessionView : UserControl
         LightToolbar();
     }
 
+    // ------------------------------------------------------------------ fast walk
+
+    /// <summary>More › Fast Walk…: a page on a phone, a floating window on a tablet (like Level Up).</summary>
+    private void OpenFastWalk()
+    {
+        HideKeyboard();
+        // A new page each time: the paths may have been edited.
+        var view = _walkView = new FastWalkView(Session.Profile, directions =>
+        {
+            CloseFastWalk();
+            if (AzMud.App.Services.FastWalkDirections.Command(Session.Profile, directions) is { } command) Session.SubmitInput(command);
+        }, CloseFastWalk);
+        if (_phone)
+        {
+            _shell?.ShowExtra(view);
+            return;
+        }
+        if (_walkWindow is not null) _overlay.Children.Remove(_walkWindow);
+        view.SetDoneVisible(false);
+        _walkWindow = new FloatingWindow("Fast Walk", view, Session.Profile.Options.GetValueOrDefault(WalkWindowOption), frame =>
+        {
+            Session.Profile.Options[WalkWindowOption] = frame;
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }, CloseFastWalk, new Size(520, 680));
+        _overlay.Children.Insert(_overlay.Children.Count(c => c is FloatingWindow), _walkWindow);
+        LightToolbar();
+    }
+
+    /// <summary>The header's 🏃 and the tablet toolbar's Fast Walk: opens it, or closes it when it is on screen.</summary>
+    private void ToggleFastWalk()
+    {
+        if (_walkWindow is not null || _walkView is not null && _shell?.IsShowing(_walkView) == true) CloseFastWalk();
+        else OpenFastWalk();
+    }
+
+    private void CloseFastWalk()
+    {
+        if (_walkWindow is not null)
+        {
+            _overlay.Children.Remove(_walkWindow);
+            _walkWindow = null;
+        }
+        else _shell?.Select(PhoneShell.Tab.Output);
+        _walkView = null;
+        LightToolbar();
+    }
+
     // ------------------------------------------------------------------ map
 
     /// <summary>The map DSL sessions' scripts use (travel, #WALK, %roomname…), on the world map's rooms; null until it loads.</summary>
@@ -2134,6 +2227,7 @@ internal sealed class SessionView : UserControl
                 LevelUp.LevelUpState.Resting => "Resting",
                 LevelUp.LevelUpState.Paused => "Paused",
                 LevelUp.LevelUpState.Waiting => "Waiting for the next lap",
+                LevelUp.LevelUpState.Walking => "Walking to the start",
                 LevelUp.LevelUpState.Done => "Done",
                 _ => "",
             },
@@ -2167,13 +2261,14 @@ internal sealed class SessionView : UserControl
         var json = new System.Text.Json.Nodes.JsonArray();
         foreach (var (area, index) in list.Select((a, i) => (a, i)))
         {
-            var here = area.StartRoom.Length > 0 && LevelUp.RoomTracker.Same(_room.Room, area.StartRoom);
             // The map's walk, for the first few only (each is a search of the whole map).
-            int? walk = !here && index < 3 && MapPathToStart(area) is { } path ? path.Count : null;
+            var way = index < 3 ? MapPathToStart(area) : null;
+            var here = way is not null ? way.Steps == 0 : area.StartRoom.Length > 0 && LevelUp.RoomTracker.Same(_room.Room, area.StartRoom);
+            var walk = here ? null : way?.Steps;
             json.Add((System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
             {
                 ["id"] = area.Id, ["name"] = area.Name, ["levels"] = area.Levels, ["steps"] = area.Rooms.Count,
-                ["start"] = area.StartRoom, ["here"] = here, ["walk"] = walk, ["chosen"] = ReferenceEquals(area, chosen),
+                ["start"] = area.StartRoom.Length > 0 ? area.StartRoom : way?.To ?? "", ["here"] = here, ["walk"] = walk, ["chosen"] = ReferenceEquals(area, chosen),
             });
         }
         feed.SetLevelUpAreas(json);
@@ -2195,21 +2290,36 @@ internal sealed class SessionView : UserControl
         settings.Save(Session.Profile);
         _saveTimer.Stop();
         _saveTimer.Start();
-        IReadOnlyList<string>? path = action == "start" ? null
-            : MapPathToStart(area) ?? area.StartPath.Replace("\r", "").Split('\n', ';').Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+        var path = action == "start" ? null : MapPathToStart(area);
+        if (path is null && action != "start")
+        {
+            Note($"Level Up: the map has no way to where {area.Name} starts. Go there yourself, then start.");
+            return;
+        }
         if (action == "walk")
         {
-            if (path is { Count: > 0 }) Walk(path);
+            if (path is not { Steps: 0 }) path?.Go();
         }
-        else engine.Start(area, settings, path is { Count: > 0 } ? path : null);
+        else engine.Start(area, settings, path);
         UpdateWatchAreas();
     }
 
-    /// <summary>Level Up: the map's way from here to an area's start room (null when the map can't tell).</summary>
-    private IReadOnlyList<string>? MapPathToStart(LevelUp.LevelUpArea area)
+    /// <summary>
+    /// Level Up: the way from here to an area's start room (null when the map can't tell): with the travel scripts, which
+    /// also recall and take portals, else the map's own steps.
+    /// </summary>
+    private LevelUp.LevelUpWalk? MapPathToStart(LevelUp.LevelUpArea area)
     {
-        if (Maps.WorldMap.Current is not { } world || _mapRoom <= 0 || area.StartRoom.Length == 0) return null;
-        return world.FindRoom(area.StartRoom, area.Name) is { } start ? world.PathCommands(_mapRoom, start) : null;
+        if (Maps.WorldMap.Current is not { } world || _mapRoom <= 0 || LevelUp.LevelUpStarts.Find(world, area) is not { } start) return null;
+        bool There() => LevelUp.LevelUpStarts.Standing(world, start, _mapRoom, _room);
+        var commands = There() ? [] : world.PathCommands(_mapRoom, start);
+        if (commands is null && !CanTravel) return null;
+        var name = world.Database.GetRoom(start)?.Name ?? "";
+        return new LevelUp.LevelUpWalk
+        {
+            Steps = commands?.Count, To = name, Go = () => MapHost().Go(start, commands), Halt = StopWalking,
+            Arrived = There, Alike = () => LevelUp.RoomTracker.Same(_room.Room, name),
+        };
     }
 
     /// <summary>Sends a walk, a command at a time.</summary>

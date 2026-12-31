@@ -19,7 +19,8 @@ public interface ILevelUpHost
     void Note(string text);
 }
 
-public enum LevelUpState { Idle, Running, Resting, Paused, Waiting, Done }
+/// <summary><c>Walking</c>: on the way to the area's start, before the first lap.</summary>
+public enum LevelUpState { Idle, Running, Resting, Paused, Waiting, Done, Walking }
 
 /// <summary>
 /// Level Up: walks an area's route, fights what is in each room, rests when HP or mana run low, recasts buffs as they
@@ -61,7 +62,17 @@ public sealed class LevelUpEngine
     private int _attackNumber = 1;
     /// <summary>A Shattered Archive area: just arrived in a room, reading which of the targets are in it.</summary>
     private bool _looking;
-    private IReadOnlyList<string>? _walkFirst;
+    private DateTime _lookingSince;
+    private DateTime? _roomShown;
+    /// <summary>This look waits for a room (the step went somewhere), and the game shows its rooms' exits (seen in this run).</summary>
+    private bool _awaitRoom, _exitsShown;
+    private static readonly Regex ExitsLine = new(@"^\s*\[\s*Exits:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex GoesSomewhere = new(@"^(n|s|e|w|u|d|ne|nw|se|sw|north(east|west)?|south(east|west)?|east|west|up|down|look|l|enter .+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>The walk to the start, until the character is there.</summary>
+    private LevelUpWalk? _walk;
+    private int _walkRooms;
+    private DateTime _walkMoved;
     private DispatcherTimer? _later;
     private DateTime _waitUntil;
 
@@ -94,12 +105,14 @@ public sealed class LevelUpEngine
     /// </summary>
     public event Action<string, string>? Alert;
 
-    public bool IsActive => State is LevelUpState.Running or LevelUpState.Resting or LevelUpState.Paused or LevelUpState.Waiting;
+    public bool IsActive => State is LevelUpState.Running or LevelUpState.Resting or LevelUpState.Paused or LevelUpState.Waiting or LevelUpState.Walking;
 
     /// <summary>"Asylum · room 4/39 · elf", for the status line and the watch.</summary>
     public string Summary => Area is null || State == LevelUpState.Idle ? "" : State switch
     {
         LevelUpState.Done => $"{Area.Name} · done{(Detail.Length > 0 ? " · " + Detail : "")}",
+        LevelUpState.Walking => $"{Area.Name} · walking to the start",
+        LevelUpState.Paused when _walk is not null => $"{Area.Name} · paused on the way to the start",
         LevelUpState.Paused => $"{Area.Name} · paused · room {Room}/{Area.Rooms.Count}",
         LevelUpState.Resting => $"{Area.Name} · resting · room {Room}/{Area.Rooms.Count}",
         LevelUpState.Waiting => $"{Area.Name} · lap {Lap} in {Math.Max(0, (int)(_waitUntil - DateTime.UtcNow).TotalSeconds)}s",
@@ -108,13 +121,14 @@ public sealed class LevelUpEngine
 
     // ------------------------------------------------------------------ controls
 
-    /// <param name="walkFirst">Commands that walk to the area's start, sent before the first lap (null: start where you are).</param>
-    public void Start(LevelUpArea area, LevelUpSettings settings, IReadOnlyList<string>? walkFirst = null)
+    /// <param name="walk">The way to the area's start, walked before the first lap (null: start where you are).</param>
+    public void Start(LevelUpArea area, LevelUpSettings settings, LevelUpWalk? walk = null)
     {
         if (IsActive) Stop("");
-        _walkFirst = walkFirst;
+        _walk = walk is { Steps: 0 } ? null : walk;
         _settings = settings.Copy();
         _cast.Clear();
+        _exitsShown = false;
         Area = area;
         Lap = 1;
         Kills = 0;
@@ -127,7 +141,40 @@ public sealed class LevelUpEngine
         _timer.Start();
         _classesOn = settings.Classes;
         foreach (var name in _classesOn) _host.Run($"#T+ {{{name}}}");
-        BeginLap();
+        if (_walk is null) BeginLap();
+        else SetOff();
+    }
+
+    private void SetOff()
+    {
+        State = LevelUpState.Walking;
+        Room = 1;
+        _walkRooms = 0;
+        _roomShown = null;
+        _walkMoved = DateTime.UtcNow;
+        _host.Note($"Level Up: walking to the start{(_walk!.To.Length > 0 ? ", " + _walk.To : "")}{(_walk.Steps is { } steps ? $" ({steps} steps)" : "")}.");
+        _walk.Go();
+        Raise();
+    }
+
+    /// <summary>Every second on the way: there, and the last room has been still for a moment; or stuck.</summary>
+    private void OnTheWay()
+    {
+        var walk = _walk!;
+        var now = DateTime.UtcNow;
+        if (Fighting) _walkMoved = now;
+        var still = now - (_roomShown ?? _walkMoved);
+        if (_roomShown is not null && !Fighting
+            && (walk.Arrived is { } arrived ? arrived() && still.TotalSeconds >= 1 || walk.Alike?.Invoke() == true && still.TotalSeconds >= 6
+                : _walkRooms >= walk.Rooms && still.TotalSeconds >= 1))
+        {
+            _walk = null;
+            State = LevelUpState.Running;
+            BeginLap();
+            return;
+        }
+        if (now - _walkMoved > TimeSpan.FromSeconds(25))
+            Stop($"it couldn't get to the start{(walk.To.Length > 0 ? ", " + walk.To : "")}.");
     }
 
     /// <summary>
@@ -144,6 +191,21 @@ public sealed class LevelUpEngine
         Area.TargetsOff.UnionWith(area.TargetsOff);
     }
 
+    public double Speed => _settings.Speed;
+
+    /// <summary>The speed, from the next step on.</summary>
+    public void SetSpeed(double speed)
+    {
+        _settings.Speed = speed;
+        Raise();
+    }
+
+    /// <summary>Commands as if typed (a walk's).</summary>
+    internal void Send(IEnumerable<string> commands)
+    {
+        foreach (var command in commands) _host.Send(command);
+    }
+
     /// <summary>The class folders were changed while a run is going: the new ones go on, the ones taken out go off.</summary>
     public void UseClasses(LevelUpSettings settings)
     {
@@ -156,7 +218,8 @@ public sealed class LevelUpEngine
 
     public void Pause()
     {
-        if (State is not (LevelUpState.Running or LevelUpState.Resting)) return;
+        if (State is not (LevelUpState.Running or LevelUpState.Resting or LevelUpState.Walking)) return;
+        if (State == LevelUpState.Walking) _walk?.Halt();
         Halt();
         State = LevelUpState.Paused;
         Raise();
@@ -165,6 +228,11 @@ public sealed class LevelUpEngine
     public void Resume()
     {
         if (State != LevelUpState.Paused) return;
+        if (_walk is not null)
+        {
+            SetOff();
+            return;
+        }
         State = LevelUpState.Running;
         Continue();
         Raise();
@@ -173,6 +241,8 @@ public sealed class LevelUpEngine
     public void Stop(string why)
     {
         if (!IsActive && State != LevelUpState.Done) return;
+        if (State == LevelUpState.Walking) _walk?.Halt();
+        _walk = null;
         Halt();
         ClassesOff();
         _timer.Stop();
@@ -196,6 +266,16 @@ public sealed class LevelUpEngine
     {
         if (!IsActive || Area is null) return;
         text = text.Trim();
+        if (ExitsLine.IsMatch(text))
+        {
+            _exitsShown = true;
+            _roomShown = DateTime.UtcNow;
+            if (State == LevelUpState.Walking)
+            {
+                _walkRooms++;
+                _walkMoved = DateTime.UtcNow;
+            }
+        }
         if (_looking && Area.Kind == LevelUpKind.Catalog)
         {
             // Each target seen in the room is fought (twice if there are two).
@@ -221,7 +301,7 @@ public sealed class LevelUpEngine
             if (State == LevelUpState.Running && Area.Kind != LevelUpKind.Scripts)
             {
                 _attackNumber = 1;
-                After(TimeSpan.FromSeconds(1.5), AttackNext);
+                After(Pace(1.5), AttackNext);
             }
             return;
         }
@@ -321,8 +401,6 @@ public sealed class LevelUpEngine
     {
         var area = Area!;
         Room = 1;
-        if (Lap == 1 && _walkFirst is { Count: > 0 } walk)
-            foreach (var command in walk) _host.Send(command);
         if (area.Kind == LevelUpKind.Scripts)
         {
             _host.Run($"#T+ {{{area.ClassPath}}}");
@@ -355,18 +433,38 @@ public sealed class LevelUpEngine
         {
             // Read the room as it comes, then fight what was seen (or walk on).
             Detail = "looking";
-            _looking = true;
+            Look(room.Moves.Any(m => GoesSomewhere.IsMatch(m.Trim())));
             Raise();
-            After(TimeSpan.FromSeconds(1.5), () =>
-            {
-                _looking = false;
-                AttackNext();
-            });
             return;
         }
         foreach (var target in room.Attacks) _targets.Enqueue(target);
         AttackNext();
     }
+
+    /// <summary>Reads the room for a while, as long as the speed says, but never on before it has arrived (a slow connection).</summary>
+    private void Look(bool room)
+    {
+        _looking = true;
+        _lookingSince = DateTime.UtcNow;
+        _roomShown = null;
+        _awaitRoom = room && _exitsShown;
+        After(Pace(1.5), Looked);
+    }
+
+    private void Looked()
+    {
+        var now = DateTime.UtcNow;
+        // What is in the room comes right after its exits. No room after four seconds: the way was shut, or it is dark.
+        if (_awaitRoom && (_roomShown is { } shown ? now - shown < TimeSpan.FromSeconds(0.3) : now - _lookingSince < TimeSpan.FromSeconds(4)))
+        {
+            After(TimeSpan.FromSeconds(0.2), Looked);
+            return;
+        }
+        _looking = false;
+        AttackNext();
+    }
+
+    private TimeSpan Pace(double seconds) => TimeSpan.FromSeconds(seconds / Math.Clamp(_settings.Speed, 0.25, 5));
 
     private void AttackNext()
     {
@@ -420,6 +518,11 @@ public sealed class LevelUpEngine
     private void Tick()
     {
         RecastBuffs();
+        if (State == LevelUpState.Walking)
+        {
+            OnTheWay();
+            return;
+        }
         if (State == LevelUpState.Waiting)
         {
             if (DateTime.UtcNow < _waitUntil)
@@ -507,13 +610,8 @@ public sealed class LevelUpEngine
             // Look again: what is in the room may have changed.
             _targets.Clear();
             _attackNumber = 1;
-            _looking = true;
             _host.Send("look");
-            After(TimeSpan.FromSeconds(1.5), () =>
-            {
-                _looking = false;
-                AttackNext();
-            });
+            Look(true);
         }
         else
         {

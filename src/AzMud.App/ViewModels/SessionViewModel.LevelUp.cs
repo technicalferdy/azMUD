@@ -29,6 +29,15 @@ public sealed partial class SessionViewModel
     [ObservableProperty]
     public partial bool IsLevelUpLit { get; set; }
 
+    /// <summary>Level Up's buttons for over the output (play or pause, stop, speed), or null without a session. A new one for each view.</summary>
+    internal AzMud.Mobile.Views.LevelUpBar? NewLevelUpBar() =>
+        _levelUp is { } engine && _levelUpClient?.Profile is { } profile
+            ? new AzMud.Mobile.Views.LevelUpBar(engine, profile, () => Shell.Library.MarkDirty(profile), "levelup.bar", touch: false)
+            : null;
+
+    /// <summary>The session got its Level Up, or lost it: the output's view asks for new buttons.</summary>
+    internal event Action? LevelUpBarChanged;
+
     private void UpdateLevelUpLit() => IsLevelUpLit = _levelUpWindowOpen || _levelUp?.IsActive == true;
 
     private void AttachLevelUp(ClientMudSession client)
@@ -50,6 +59,7 @@ public sealed partial class SessionViewModel
         _room.Changed += LocateOnWorldMap;
         WorldMap.Loaded += OnWorldMapLoaded;
         _ = WorldMap.LoadAsync();
+        LevelUpBarChanged?.Invoke();
     }
 
     private void DetachLevelUp()
@@ -67,6 +77,7 @@ public sealed partial class SessionViewModel
         _levelUpClient = null;
         _mapRoom = -1;
         UpdateLevelUpLit();
+        LevelUpBarChanged?.Invoke();
     }
 
     /// <summary>A line from the game (not one of azMUD's own): Level Up and the room tracker read it.</summary>
@@ -147,11 +158,51 @@ public sealed partial class SessionViewModel
         mapper.Teleport(found.RoomId);
     }
 
-    /// <summary>Level Up: the map's way from here to an area's start room (null when the map can't tell).</summary>
-    private IReadOnlyList<string>? MapPathToStart(LevelUpArea area)
+    /// <summary>
+    /// Level Up: the way from here to an area's start room (null when the map can't tell): with the travel scripts, which
+    /// also recall and take portals, when the session's own map has that room, else the world map's steps.
+    /// </summary>
+    private LevelUpWalk? MapPathToStart(LevelUpArea area)
     {
-        if (WorldMap.Current is not { } world || _mapRoom <= 0 || area.StartRoom.Length == 0) return null;
-        return world.FindRoom(area.StartRoom, area.Name) is { } start ? world.PathCommands(_mapRoom, start) : null;
+        if (WorldMap.Current is not { } world || _mapRoom <= 0 || LevelUpStarts.Find(world, area) is not { } start) return null;
+        var name = world.Database.GetRoom(start)?.Name ?? "";
+        var travel = _levelUpClient?.Profile.FindAlias("travel") is not null
+                     && SessionMapper?.Map?.Database.GetRoom(start)?.Name is { } own && RoomTracker.Same(own, name);
+        bool There() => LevelUpStarts.Standing(world, start, _mapRoom, _room);
+        var commands = There() ? [] : world.PathCommands(_mapRoom, start);
+        if (commands is null && !travel) return null;
+        return new LevelUpWalk
+        {
+            Steps = commands?.Count,
+            To = name,
+            Go = () =>
+            {
+                if (travel) _session?.SubmitInput("travel " + start.ToString(CultureInfo.InvariantCulture));
+                else foreach (var command in commands ?? []) _session?.SubmitInput(command);
+            },
+            Halt = StopLevelUpWalk,
+            Arrived = There,
+            Alike = () => RoomTracker.Same(_room.Room, name),
+        };
+    }
+
+    /// <summary>
+    /// "~" makes DSL drop the commands it has not carried out yet, and the travel scripts forget the walk (a portal still to
+    /// enter, a door just opened), as the map's Stop does.
+    /// </summary>
+    private void StopLevelUpWalk()
+    {
+        _session?.SendKeys("~\r\n", localEcho: false);
+        if (_levelUpClient is not { Profile: { } profile } client || profile.FindAlias("travel") is null) return;
+        _session?.RunScript("#STOP;#NODIR 1;#var TravelEnter \"\";#var TravelLandRoom \"\";#var WalkDest \"\";#var DoorGuard \"\";#var PortalPending \"\"",
+            ScriptLanguage.ZScript);
+        client.Client.Post(() =>
+        {
+            foreach (var waiting in profile.All<Trigger>()
+                         .Where(t => t.Has(TriggerFlags.Temporary) && t.Script.Contains("travelgo", StringComparison.OrdinalIgnoreCase)).ToList())
+                waiting.Parent?.Remove(waiting);
+            client.Client.NotifySettingsChanged(null);
+        });
     }
 
     /// <summary>How much smaller than on a phone the desktop draws Level Up's window.</summary>

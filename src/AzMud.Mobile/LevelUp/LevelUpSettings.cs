@@ -43,6 +43,14 @@ public sealed class LevelUpSettings
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToList();
 
+    /// <summary>The speeds offered: 1 waits a second and a half after each step and each kill, 2 half that.</summary>
+    public static readonly double[] Speeds = [0.5, 1, 1.5, 2, 3];
+
+    public double Speed { get; set; } = 1;
+
+    /// <summary>"1.5×".</summary>
+    public static string SpeedText(double speed) => speed.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + "×";
+
     /// <summary>How many times round the route; 0: until stopped.</summary>
     public int Laps { get; set; } = 1;
     /// <summary>Seconds to wait between laps (for the area to fill again).</summary>
@@ -97,6 +105,7 @@ public sealed class LevelUpSettings
             settings.FleeCommand = (string?)o["flee"] ?? settings.FleeCommand;
             settings.BuffsText = (string?)o["buffs"] ?? "";
             settings.ClassesText = (string?)o["classes"] ?? "";
+            settings.Speed = Math.Clamp((double?)o["speed"] ?? 1, Speeds[0], Speeds[^1]);
             settings.Laps = (int?)o["laps"] ?? 1;
             settings.LapWait = (int?)o["lapWait"] ?? 0;
             settings.BetweenLaps = (string?)o["betweenLaps"] ?? "";
@@ -127,7 +136,7 @@ public sealed class LevelUpSettings
         {
             ["area"] = AreaId, ["myLevel"] = MyLevel, ["restHp"] = RestBelowHp, ["restMana"] = RestBelowMana, ["restUntil"] = RestUntil,
             ["rest"] = RestCommand, ["wake"] = WakeCommand, ["fleeHp"] = FleeBelowHp, ["flee"] = FleeCommand,
-            ["buffs"] = BuffsText, ["classes"] = ClassesText, ["laps"] = Laps, ["lapWait"] = LapWait, ["betweenLaps"] = BetweenLaps,
+            ["buffs"] = BuffsText, ["classes"] = ClassesText, ["speed"] = Speed, ["laps"] = Laps, ["lapWait"] = LapWait, ["betweenLaps"] = BetweenLaps,
             ["routes"] = new JsonArray(Routes.Select(r => (JsonNode?)r.ToJson()).ToArray()),
             ["names"] = names,
             ["catalog"] = Catalog(),
@@ -155,6 +164,8 @@ public sealed class LevelUpSettings
                 if (prefs["off"] is JsonArray off)
                     foreach (var look in off) if ((string?)look is { Length: > 0 } l) area.TargetsOff.Add(l);
             }
+            // Set on the page, for an area whose start the list doesn't name.
+            if (area.StartRoom.Length == 0 && StartRooms.TryGetValue(area.Id, out var start)) area.StartRoom = start;
             areas.Add(area);
         }
         return areas;

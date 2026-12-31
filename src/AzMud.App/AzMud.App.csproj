@@ -74,6 +74,7 @@
   <ItemGroup>
     <Compile Include="..\AzMud.Mobile\LevelUp\*.cs" Link="Shared\LevelUp\%(Filename)%(Extension)" />
     <Compile Include="..\AzMud.Mobile\Views\LevelUpView.cs" Link="Shared\LevelUp\LevelUpView.cs" />
+    <Compile Include="..\AzMud.Mobile\Views\LevelUpBar.cs" Link="Shared\LevelUp\LevelUpBar.cs" />
     <Compile Include="..\AzMud.Mobile\Views\Icons.cs" Link="Shared\Icons.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\WorldMap.cs" Link="Shared\Maps\WorldMap.cs" />
     <Compile Include="..\AzMud.Mobile\Maps\ShatteredMaps.cs" Link="Shared\Maps\ShatteredMaps.cs" />
@@ -93,6 +94,8 @@
     <EmbeddedResource Include="..\AzMud.Mobile\Sessions\pnp-released.txt" LogicalName="preset/pnp-released.txt" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\DSLMud.dbm" LogicalName="preset/DSLMud.dbm" Condition="Exists('..\AzMud.Mobile\Presets\Maps\DSLMud.dbm')" />
     <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\levelup-areas.json" LogicalName="preset/levelup-areas.json" Condition="Exists('..\AzMud.Mobile\Presets\Maps\levelup-areas.json')" />
+    <!-- The fast walk dialog's directions (Services/FastWalkDirections.cs). -->
+    <EmbeddedResource Include="..\AzMud.Mobile\Presets\Maps\directions.json" LogicalName="preset/directions.json" Condition="Exists('..\AzMud.Mobile\Presets\Maps\directions.json')" />
   </ItemGroup>
 
   <ItemGroup>

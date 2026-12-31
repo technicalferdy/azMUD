@@ -8,7 +8,14 @@ namespace AzMud.App.Services;
 /// <param name="TotalSeconds">How long cMUD has had it connected (Total Time).</param>
 /// <param name="PromptPassword">cMUD's "Prompt for password" (see <see cref="SessionProtection"/>).</param>
 public sealed record CmudSessionEntry(string Name, string Host, int Port, string? Character, string? Password, string? Folder,
-    DateTime? LastConnected = null, long TotalSeconds = 0, bool PromptPassword = false);
+    DateTime? LastConnected = null, long TotalSeconds = 0, bool PromptPassword = false)
+{
+    /// <summary>
+    /// The player's own: it has a character or a password, or has been connected. The rest are what cMUD's MUD directory
+    /// is made of (<c>muds.db</c>, or a list it was added to): hundreds of MUDs nobody here has played.
+    /// </summary>
+    public bool IsOwn => Character is { Length: > 0 } || Password is { Length: > 0 } || LastConnected is not null || TotalSeconds > 0 || PromptPassword;
+}
 
 /// <summary>
 /// Reads cMUD's global session list (<c>sessions.db</c>, in cMUD's data folder) so the sessions dialog can bring the

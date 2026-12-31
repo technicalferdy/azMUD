@@ -212,6 +212,7 @@ public partial class OutputDocumentView : UserControl
         if (_subscribed is { } old)
         {
             old.PropertyChanged -= OnViewModelPropertyChanged;
+            old.LevelUpBarChanged -= ShowLevelUpBar;
             old.Find.RevealRequested -= OnRevealRequested;
             old.Find.FocusRequested -= OnFindFocusRequested;
             // Only this view's: a view built since (the session's view moved to another window) has set its own.
@@ -220,8 +221,10 @@ public partial class OutputDocumentView : UserControl
             if (old.PrintLinesProvider == _printLines) old.PrintLinesProvider = null;
         }
         _subscribed = ViewModel;
+        ShowLevelUpBar();
         if (ViewModel is not { } vm) return;
         vm.PropertyChanged += OnViewModelPropertyChanged;
+        vm.LevelUpBarChanged += ShowLevelUpBar;
         vm.Find.RevealRequested += OnRevealRequested;
         vm.Find.FocusRequested += OnFindFocusRequested;
         vm.SelectedTextProvider = _selectedText ??= () => !string.IsNullOrEmpty(CommandLine.SelectedText) ? CommandLine.SelectedText : OutputView.SelectedText;
@@ -229,6 +232,13 @@ public partial class OutputDocumentView : UserControl
         vm.PrintLinesProvider = _printLines ??= scope => scope == AzMud.App.Output.PrintScope.Selection ? OutputView.GetSelectedLines() : OutputView.GetScreenLines();
         ApplyStyles();
         ApplyCharMode();
+    }
+
+    /// <summary>Level Up's buttons over the text (they show themselves while a run is going).</summary>
+    private void ShowLevelUpBar()
+    {
+        LevelUpLayer.Children.Clear();
+        if (ViewModel?.NewLevelUpBar() is { } bar) LevelUpLayer.Children.Add(bar);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

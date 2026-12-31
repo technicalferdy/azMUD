@@ -151,15 +151,23 @@ public sealed class MainView : UserControl
     /// <summary>Saves the session's profile and settings; a failure is shown in the session rather than thrown.</summary>
     internal bool Save(Profile profile)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            Store.Save(profile);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Trace.WriteLine($"azMUD: could not save {profile.Name}: {ex.Message}");
-            return false;
+            try
+            {
+                Store.Save(profile);
+                return true;
+            }
+            // A script (or the screen) changed the settings while they were being written: once more.
+            catch (Exception ex) when (attempt < 5 && ex is InvalidOperationException or ArgumentException or NullReferenceException)
+            {
+                System.Threading.Thread.Sleep(20);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                System.Diagnostics.Trace.WriteLine($"azMUD: could not save {profile.Name}: {ex.Message}");
+                return false;
+            }
         }
     }
 
@@ -171,15 +179,16 @@ public sealed class MainView : UserControl
     {
         foreach (var view in _open)
         {
-            try
-            {
-                view.SaveLayout();
-                Save(view.Session.Profile);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                System.Diagnostics.Trace.WriteLine($"azMUD: could not save {view.Session.Profile.Name} on leaving: {ex.Message}");
-            }
+            // Apart: a layout that can't be saved does not keep the settings from being saved.
+            foreach (var save in new Action[] { () => Save(view.Session.Profile), () => view.SaveLayout() })
+                try
+                {
+                    save();
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    System.Diagnostics.Trace.WriteLine($"azMUD: could not save {view.Session.Profile.Name} on leaving: {ex.Message}");
+                }
         }
     }
 

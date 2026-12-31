@@ -2,6 +2,46 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7.4 "If you build it, they will comme.." (30 December 2026)
+
+**For every platform.** iPhone and iPad stay on 0.3.7 (build 27).
+
+### Level Up
+- **Speed:** 0.5×, 1×, 1.5×, 2× or 3×, on the Level Up page or by tapping the speed during a run. It still waits for each room to appear.
+- **Floating buttons:** play/pause, stop and speed appear while a run is going, on phones, tablets and desktop. Drag them anywhere; they remember where you put them.
+- **Walks to the start first.** With that switch on, some areas (Ghost Lake, Sinkhole and others) still began right where you stood. Level Up now walks to the start and begins once you're there. Pause and stop work on the way, and it stops and tells you if it can't get there.
+- The map can't place the start of Bloodshackle Fortress, Dwarven Kingdom, Yaenni Refuge or Blazing Aurora yet. Walk there yourself, then start.
+
+### Sessions (desktop)
+- **Import cMUD Sessions… no longer fills your list with MUDs you've never played.** If the file holds cMUD's list of MUDs, azMUD says so and lets you bring over only the sessions you've used.
+
+### Split scrollback (desktop)
+- **The split stays open when you send a command,** as in cMUD. **Ctrl+Z** closes it (the Control key on a Mac too). With no split open, Ctrl+Z freezes the output, and pressing it again lets it go. On Windows and Linux, Ctrl+Z no longer undoes typing in the command line.
+- **Select across the split:** start in the bottom pane and drag up into the top one. Everything between the two points is selected, including lines that aren't on screen.
+- Want the old way back? Turn on Preferences › User Interface › Command line › **Scroll to the end when sending a command**.
+
+### Fast walk
+- **Fast Walk window:** the runner button between Map and Level Up, on every platform, or Ctrl+S on desktop (the Control key on a Mac too, or ⌘S). Pick a path or type directions, then walk.
+- **Reverse:** tick it to walk the way back (Ctrl+R on desktop). You see the directions before you go and can change them.
+- **Directions were added.**
+- **Paths written with semicolons** (`se;s;give 10 gold troll;e`) now walk and reverse correctly. Before, `se` was sent as south and then east, and reversing split commands into letters.
+
+### Package editor
+- **Alphabetical on every platform:** folders and the settings inside them are listed A to Z. Anything that isn't in a folder comes after the folders. Only the list changes, not the order your scripts run in. On desktop, View › Sort by Name turns it off, and your choice is now remembered.
+- **Folders stay collapsed.** Before, with a search or a kind filter on, or a package selected, a folder you closed opened again as soon as a script changed anything.
+
+### Triggers
+- **Testing a trigger on the phone or tablet:** patterns that use a list, like `{@Q_Master}`, always said "No match". The tester now looks up the names, and it tells you when the trigger or its class is off.
+- **Lists in patterns:** a trigger that uses a list from a class that was off could stay broken after the class was turned on. It now picks the list up right away.
+- **Quest scripts stay on (phone and tablet).** Turning a class on or off with a command, like `InvestigateOn`, is now saved within seconds. Before, it was only saved when you left the app, so a crash could turn it back off.
+
+### New for DSLMUD
+Already have DSLMUD? You'll be offered the new scripts as a PNP Update.
+
+- **`InvestigateOn` picks the right character.** It now turns on the folder for the character you're playing and turns off the others. Before, that only happened at login, so another character's hand-in script could run instead of yours.
+
+Thank you to **Trollolol** for his input!
+
 ## v0.3.7.3 "But Tien... the doctor said if your shoulders get any bigger. .... That's why we don't see him anymore." (28 December 2026)
 
 **For every platform.**

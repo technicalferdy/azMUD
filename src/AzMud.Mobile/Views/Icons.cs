@@ -42,8 +42,16 @@ internal static class Icons
     /// <summary>Map: a folded map (the desktop toolbar's).</summary>
     public static readonly Geometry Map = Parse("F0 M1.5,5 L8,3 L16,5 L22.5,3 V19 L16,21 L8,19 L1.5,21 Z M7.4,3.9 L8.6,3.7 V18.2 L7.4,18.4 Z M15.4,5.8 L16.6,5.6 V20.1 L15.4,20.3 Z");
 
+    /// <summary>Fast Walk: a runner (the desktop toolbar's).</summary>
+    public static readonly Geometry FastWalk = Parse("F1 M12.9,3.9 A2.3,2.3 0 1 1 17.5,3.9 A2.3,2.3 0 1 1 12.9,3.9 Z M10.85,8.06 A1.9,1.9 0 0 1 14.35,9.54 L12.15,14.74 A1.9,1.9 0 0 1 8.65,13.26 Z M12.21,9.07 A1.1,1.1 0 0 1 13.79,7.53 L16.99,10.83 A1.1,1.1 0 0 1 15.41,12.37 Z M16.49,12.66 A1.1,1.1 0 0 1 15.91,10.54 L19.51,9.54 A1.1,1.1 0 0 1 20.09,11.66 Z M12.18,6.8 A1.1,1.1 0 0 1 12.22,9 L7.42,9.1 A1.1,1.1 0 0 1 7.38,6.9 Z M6.44,7.47 A1.1,1.1 0 0 1 8.36,8.53 L6.36,12.13 A1.1,1.1 0 0 1 4.44,11.07 Z M10.17,15.38 A1.3,1.3 0 0 1 11.63,13.22 L15.33,15.72 A1.3,1.3 0 0 1 13.87,17.88 Z M13.34,16.48 A1.3,1.3 0 0 1 15.86,17.12 L14.66,21.92 A1.3,1.3 0 0 1 12.14,21.28 Z M8.84,13.71 A1.3,1.3 0 0 1 11.16,14.89 L9.16,18.79 A1.3,1.3 0 0 1 6.84,17.61 Z M8,16.9 A1.3,1.3 0 0 1 8,19.5 L3.2,19.5 A1.3,1.3 0 0 1 3.2,16.9 Z");
+
     /// <summary>Level Up: two chevrons pointing up (the desktop toolbar's).</summary>
     public static readonly Geometry LevelUp = Parse("M12,2.5 L21,11.5 L18.6,13.9 L12,7.3 L5.4,13.9 L3,11.5 Z M12,10 L21,19 L18.6,21.4 L12,14.8 L5.4,21.4 L3,19 Z");
+
+    /// <summary>Level Up's buttons over the output: play, pause, and the dots it is dragged by.</summary>
+    public static readonly Geometry Play = Parse("M6,3 L21,12 L6,21 Z");
+    public static readonly Geometry Pause = Parse("M5,3 H10 V21 H5 Z M14,3 H19 V21 H14 Z");
+    public static readonly Geometry Grip = Parse("M7,2 H10.6 V5.6 H7 Z M13.4,2 H17 V5.6 H13.4 Z M7,10.2 H10.6 V13.8 H7 Z M13.4,10.2 H17 V13.8 H13.4 Z M7,18.4 H10.6 V22 H7 Z M13.4,18.4 H17 V22 H13.4 Z");
 
     /// <summary>The vitals strip's icons: a heart (HP), a star (mana), a boot (moves).</summary>
     public static readonly Geometry Heart = Parse("M12,21 C12,21 4.5,16.4 2.7,11.6 C1.4,8.1 3.6,4.5 7.2,4.5 C9.2,4.5 10.8,5.6 12,7.3 C13.2,5.6 14.8,4.5 16.8,4.5 C20.4,4.5 22.6,8.1 21.3,11.6 C19.5,16.4 12,21 12,21 Z");

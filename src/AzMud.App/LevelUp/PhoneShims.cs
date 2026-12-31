@@ -31,6 +31,7 @@ namespace AzMud.Mobile
         public static IBrush Background => R("DockSurfaceWorkbenchBrush", Brushes.Transparent);
         public static IBrush Bar => R("DockSurfaceHeaderBrush", Brushes.Transparent);
         public static IBrush Panel => R("DockSurfacePanelBrush", Brushes.Transparent);
+        public static IBrush Floating => R("DockSurfacePanelBrush", R("DockSurfaceWorkbenchBrush", Brushes.DimGray));
         public static IBrush Border => R("DockBorderStrongBrush", Grey);
         public static IBrush Line => R("DockBorderSubtleBrush", Grey);
         public static IBrush InputBackground => R("InputAreaBackgroundBrush", Brushes.Transparent);

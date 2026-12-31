@@ -152,6 +152,7 @@ public sealed class TriggerProcessor : ITriggerControl
     {
         _triggers = null;
         if (item is null) ClearPatterns();
+        if (item is ClassFolder) DropVariablePatterns();
         if (item is Trigger t) Reset(t);
         foreach (var removed in _states.Keys.Where(k => k.Parent is null).ToList()) Reset(removed);
     }
@@ -420,6 +421,19 @@ public sealed class TriggerProcessor : ITriggerControl
         if (compiled.RequiredText is not null) return compiled;
         var (text, atStart) = RegexLiterals.Find(compiled.Regex.ToString(), compiled.Regex.Options);
         return text is null ? compiled : compiled with { RequiredText = text, RequiredAtStart = atStart };
+    }
+
+    /// <summary>
+    /// A class was turned on or off (or added, moved, deleted): what the <c>@variables</c> in patterns refer to may have
+    /// changed with it, so the patterns that embed one are compiled again when next tested.
+    /// </summary>
+    private void DropVariablePatterns()
+    {
+        if (_dependents.Count == 0) return;
+        foreach (var keys in _dependents.Values)
+            foreach (var key in keys) _patterns.Remove(key);
+        _dependents.Clear();
+        _patternEpoch++;
     }
 
     private void ClearPatterns()

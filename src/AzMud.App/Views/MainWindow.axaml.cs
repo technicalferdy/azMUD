@@ -182,7 +182,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
         if (TitleBar.IsVisible && TitleBar.Bounds.Height > 0) MacWindows.PlaceTrafficLights(this, TitleBar.Bounds.Height, TrafficLightsLeft);
     }
 
-    private void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
+    internal void FocusCommandLine() => Dispatcher.UIThread.Post(() => ActiveView?.Document?.CommandInput.Focus(), DispatcherPriority.Input);
 
     /// <summary>The command line, or in character mode the output when it had the keyboard last.</summary>
     private void FocusTypingTarget() => Dispatcher.UIThread.Post(() =>
@@ -452,7 +452,7 @@ public partial class MainWindow : Window, IEditActions, IClipboardService
             return;
         }
 
-        // Ctrl+S (cMUD): the fast walk dialog, with the Control key on a Mac too (⌘S is the menu's).
+        // Ctrl+S (cMUD): the fast walk window, with the Control key on a Mac too (⌘S is the menu's).
         if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
         {
             if (vm.SpeedwalkToPathCommand.CanExecute(null)) vm.SpeedwalkToPathCommand.Execute(null);

@@ -2122,7 +2122,8 @@ internal sealed class SessionView : UserControl
         // A new page each time: the paths may have been edited.
         var view = _walkView = new FastWalkView(Session.Profile, directions =>
         {
-            CloseFastWalk();
+            // A phone's page makes way for the game; a tablet's window stays open over it.
+            if (_phone) CloseFastWalk();
             if (AzMud.App.Services.FastWalkDirections.Command(Session.Profile, directions) is { } command) Session.SubmitInput(command);
         }, CloseFastWalk);
         if (_phone)

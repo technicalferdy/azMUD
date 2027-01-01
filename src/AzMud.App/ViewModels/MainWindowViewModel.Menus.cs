@@ -191,6 +191,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task SpeedwalkToPath() => _active.SpeedwalkToPath();
 
+    /// <summary>The toolbar's Fast Walk: opens the active session's window, or closes it when open.</summary>
+    [RelayCommand]
+    private void ToggleFastWalk() => _active.ToggleFastWalk();
+
     /// <summary>Actions › Simple Trigger Wizard: a new trigger in the package editor, on the Pattern Wizard.</summary>
     [RelayCommand]
     private Task NewTriggerWizard() => NewSettingAsync(SettingKind.Trigger, EditorTab.Pattern,

@@ -912,6 +912,7 @@ public sealed partial class SessionViewModel : ViewModelBase, IDisposable
         _statusTimer.Stop();
         DetachFeatures();
         DetachStatusBar();
+        CloseFastWalk();
         DetachLevelUp();
         DetachReconnect();
         DetachAutoLog();

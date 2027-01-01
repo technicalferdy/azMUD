@@ -70,13 +70,17 @@ public static class ScriptDialogs
     }
 
     /// <summary>
-    /// The fast walk dialog (Actions › Speedwalk to Path, Ctrl+S): the saved paths and the shipped directions with a search
+    /// The fast walk window (Actions › Speedwalk to Path, Ctrl+S): the saved paths and the shipped directions with a search
     /// box over them (the keyboard starts there: ↑ and ↓ go through the list), the directions to walk (the picked path's, or
-    /// typed), and Reverse, which turns them into the way back (Ctrl+R or ⌘R too). Enter walks, Escape cancels.
+    /// typed), and Reverse, which turns them into the way back (Ctrl+R or ⌘R too). Enter walks and the window stays; Escape closes it.
     /// </summary>
-    public static Window CreateWalk(IReadOnlyList<WalkPath> paths, Func<string, string> reverse)
+    /// <param name="load">The paths to offer, asked for again when the window is come back to.</param>
+    /// <param name="go">Walks the directions.</param>
+    public static Window CreateWalk(Func<IReadOnlyList<WalkPath>> load, Func<string, string> reverse, Action<string> go)
     {
+        var paths = load();
         var window = Dialog("Fast Walk", out var walk, out var cancel);
+        cancel.Content = "Close";
         window.Width = 520;
         walk.Content = "Walk";
         walk.IsEnabled = false;
@@ -143,10 +147,10 @@ public static class ScriptDialogs
 
         void Accept()
         {
-            if (!string.IsNullOrWhiteSpace(directions.Text)) window.Close(directions.Text);
+            if (!string.IsNullOrWhiteSpace(directions.Text)) go(directions.Text);
         }
         walk.Click += (_, _) => Accept();
-        cancel.Click += (_, _) => window.Close(null);
+        cancel.Click += (_, _) => window.Close();
         list.DoubleTapped += (_, _) => Accept();
         window.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
@@ -154,6 +158,16 @@ public static class ScriptDialogs
             {
                 back.IsChecked = back.IsChecked != true;
                 e.Handled = true;
+            }
+            else if (e.Key == Key.S && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+            {
+                e.Handled = true;
+                window.Close(); // the key that opened it
+            }
+            else if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+            {
+                e.Handled = true; // not the game's Escape, which stops its scripts
+                window.Close();
             }
             else if (e.Key is Key.Enter or Key.Return && e.KeyModifiers == KeyModifiers.None && !cancel.IsFocused)
             {
@@ -177,6 +191,15 @@ public static class ScriptDialogs
             }
             Filter();
             search.Focus();
+        };
+        // A path recorded or changed while the window was open.
+        window.Activated += (_, _) =>
+        {
+            var now = load();
+            if (now.SequenceEqual(paths)) return;
+            paths = now;
+            list.IsVisible = search.IsVisible = paths.Count > 0;
+            Filter();
         };
 
         var body = new StackPanel { Spacing = 8 };

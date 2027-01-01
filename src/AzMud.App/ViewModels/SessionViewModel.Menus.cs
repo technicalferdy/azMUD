@@ -78,18 +78,7 @@ public sealed partial class SessionViewModel
         StatusText = $"Alias {name} saved: {string.Join(';', commands)}";
     }
 
-    // ------------------------------------------------------------------ Actions › Speedwalk to Path, Add Tab Word, timers
-
-    /// <summary>
-    /// Actions › Speedwalk to Path (Ctrl+S): walks one of the session's paths (#PATH) or directions typed in the dialog,
-    /// forwards or back the other way.
-    /// </summary>
-    public async Task SpeedwalkToPath()
-    {
-        if (_session?.Profile is not { } profile || Dialogs is not { } dialogs) return;
-        var picked = await dialogs.WalkAsync(FastWalkDirections.Paths(profile), AzMud.ZScript.Runtime.DirectionTable.For(profile).Reverse);
-        if (picked is not null && FastWalkDirections.Command(profile, picked) is { } command) _session.SubmitInput(command);
-    }
+    // ------------------------------------------------------------------ Actions › Add Tab Word, timers
 
     /// <summary>Actions › Add Tab Word: asks for a word and adds it to the tab-completion list (#TAB).</summary>
     public async Task AddTabWord()

@@ -70,6 +70,15 @@ public interface IWindowService
     /// </summary>
     bool ToggleToolWindow(object key, string title, Func<object> content, Action? closed = null) => false;
 
+    /// <summary>
+    /// A session's Fast Walk window: its paths or typed directions, with a Reverse switch (<paramref name="reverse"/> turns
+    /// directions into the way back). It stays open, in front of azMUD's windows, and calls <paramref name="walk"/> with
+    /// the directions each time. Open already: it gets the keyboard, or closes when it has it or with
+    /// <paramref name="toggle"/>. True when it is open now.
+    /// </summary>
+    bool ShowFastWalk(object key, string title, Func<IReadOnlyList<WalkPath>> paths, Func<string, string> reverse, Action<string> walk,
+        Action closed, bool toggle) => false;
+
     /// <summary>File › View Log…: a log in its colours, in a window of its own.</summary>
     void ShowLogViewer(LogViewerViewModel log) { }
 
@@ -114,12 +123,6 @@ public interface IScriptDialogService
     Task<IReadOnlyList<int>?> PickAsync(string? caption, IReadOnlyList<PickItem> items, bool multiple);
 
     Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons);
-
-    /// <summary>
-    /// Actions › Speedwalk to Path (Ctrl+S): a saved path or typed directions, with a Reverse switch
-    /// (<paramref name="reverse"/> turns a path into the way back). Returns the directions to walk.
-    /// </summary>
-    Task<string?> WalkAsync(IReadOnlyList<WalkPath> paths, Func<string, string> reverse);
 }
 
 /// <summary>

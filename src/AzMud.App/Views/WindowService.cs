@@ -2,6 +2,7 @@ using AzMud.App.Services;
 using AzMud.App.ViewModels;
 using AzMud.Core.Scripting;
 using Profile = AzMud.Core.Model.Profile;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
@@ -245,9 +246,6 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
     public Task<int?> YesNoAsync(string question, IReadOnlyList<DialogButton> buttons) =>
         ScriptDialog<int?>(ScriptDialogs.CreateYesNo(question, buttons));
 
-    public Task<string?> WalkAsync(IReadOnlyList<WalkPath> paths, Func<string, string> reverse) =>
-        ScriptDialog<string?>(ScriptDialogs.CreateWalk(paths, reverse));
-
     /// <summary>Shows a script dialog, modal to the main window; the script awaits the answer.</summary>
     private Task<T> ScriptDialog<T>(Window dialog) => dialog.ShowDialog<T>(Owner);
 
@@ -315,12 +313,68 @@ public sealed partial class WindowService(Window owner, ProfileLibrary library) 
             var window = new Window
             {
                 Title = title, Content = content(), Width = 380, Height = 700, MinWidth = 300, MinHeight = 360,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = owner.Icon,
+                Icon = owner.Icon,
             };
             if (closed is not null) window.Closed += (_, _) => closed();
+            StayWithGame(window, "tool", 380);
             return window;
         });
         return true;
+    }
+
+    public bool ShowFastWalk(object key, string title, Func<IReadOnlyList<WalkPath>> paths, Func<string, string> reverse, Action<string> walk,
+        Action closed, bool toggle)
+    {
+        if (_open.TryGetValue(key, out var existing) && (toggle || existing.IsActive))
+        {
+            existing.Close();
+            return false;
+        }
+        ShowTool(key, () =>
+        {
+            var window = ScriptDialogs.CreateWalk(paths, reverse, directions =>
+            {
+                walk(directions);
+                // The keyboard goes back to the game; the window stays where it is, in front.
+                Owner.Activate();
+                (owner as MainWindow)?.FocusCommandLine();
+            });
+            window.Title = title;
+            window.Icon = owner.Icon;
+            window.Closed += (_, _) => closed();
+            StayWithGame(window, "fastwalk", window.Width);
+            return window;
+        });
+        return true;
+    }
+
+    /// <summary>Where the windows that stay with the game were left, until azMUD quits.</summary>
+    private readonly Dictionary<string, PixelPoint> _places = new();
+
+    /// <summary>
+    /// A window used while playing (Level Up, Fast Walk): in front of azMUD's own windows when they are clicked, not of other
+    /// applications (as a floating panel's Stay on Top), at the right of the main window the first time, then where it
+    /// was left. The main window stays usable, and keys typed here outside a text box reach the macros and the command line.
+    /// </summary>
+    private void StayWithGame(Window window, string place, double width)
+    {
+        void Follow(object? sender, EventArgs e) => window.Topmost = AppActivation.IsActive;
+        window.Topmost = true;
+        AppActivation.Changed += Follow;
+        window.Closing += (_, _) => _places[place] = window.Position;
+        window.Closed += (_, _) => AppActivation.Changed -= Follow;
+
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        var scale = owner.DesktopScaling;
+        var step = _open.Count * 36; // beside what is open already, not exactly over it
+        window.Position = _places.TryGetValue(place, out var left) && owner.Screens.ScreenFromPoint(left) is not null
+            ? left
+            : new PixelPoint(owner.Position.X + (int)(Math.Max(0, owner.Bounds.Width - width - 24 - step) * scale), owner.Position.Y + (int)((110 + step) * scale));
+
+        if (owner is not MainWindow main) return;
+        // After the window's own controls (a button's Enter, a list's arrows): what they leave.
+        window.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (_, e) => main.RouteFloatingKey(e, window), Avalonia.Interactivity.RoutingStrategies.Bubble);
+        window.AddHandler(Avalonia.Input.InputElement.TextInputEvent, (_, e) => main.RouteFloatingText(e, window), Avalonia.Interactivity.RoutingStrategies.Bubble);
     }
 
     private void ShowTool(object key, Func<Window> create)

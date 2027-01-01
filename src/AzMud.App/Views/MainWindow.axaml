@@ -103,7 +103,7 @@
               <TextBlock Text="Map" />
             </StackPanel>
           </ToggleButton>
-          <Button Classes="toolbar" Command="{Binding SpeedwalkToPathCommand}"
+          <Button Classes="toolbar" Classes.lit="{Binding IsFastWalkOpen}" Command="{Binding ToggleFastWalkCommand}"
                   ToolTip.Tip="Fast Walk: walk a saved path or directions to an area, there or back (Ctrl+S; Actions › Speedwalk to Path…)">
             <StackPanel Classes="toolbarItem">
               <PathIcon Data="{StaticResource ToolbarIconFastWalk}" />

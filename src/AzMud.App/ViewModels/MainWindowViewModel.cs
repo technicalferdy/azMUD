@@ -277,7 +277,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         nameof(Title), nameof(SessionName), nameof(StatusText), nameof(IsConnected), nameof(TerminalColumns), nameof(TerminalRows),
         nameof(TerminalSizeText), nameof(ConnectionText), nameof(IsFrozen), nameof(IsLuaMode), nameof(SoundsOn), nameof(Find),
         nameof(IsMapperVisible), nameof(ShowTimestamps), nameof(IsReconnectPending), nameof(IsParsing), nameof(IsVerbatim),
-        nameof(IsLevelUpLit),
+        nameof(IsLevelUpLit), nameof(IsFastWalkOpen),
     ];
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -363,6 +363,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <summary>The toolbar's Level Up button is lit (the active session's Level Up window is open, or a run is going).</summary>
     public bool IsLevelUpLit => _active.IsLevelUpLit;
+
+    /// <summary>The toolbar's Fast Walk button is lit (the active session's Fast Walk window is open).</summary>
+    public bool IsFastWalkOpen => _active.IsFastWalkOpen;
 
     public bool IsMapperVisible
     {

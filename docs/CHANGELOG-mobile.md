@@ -2,6 +2,14 @@
 
 The iPad, iPhone and Android (phone and tablet) app, built from the `cross-platform` branch.
 
+## v0.3.7.5 (1 January 2027)
+
+**For every platform.** iPhone and iPad stay on 0.3.7 (build 28).
+
+### Level Up and Fast Walk
+- **They stay open in front of the game (desktop).** Click back into the game and keep typing: the window no longer blocks the game or disappears behind it. It only stays in front of azMUD, not your other apps.
+- **Fast Walk stays open after you walk (desktop and tablet),** ready for the next one. On desktop the keyboard goes straight back to the command line.
+
 ## v0.3.7.4 "If you build it, they will comme.." (30 December 2026)
 
 **For every platform.** iPhone and iPad stay on 0.3.7 (build 27).
